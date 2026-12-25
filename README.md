@@ -29,9 +29,23 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 
 ## Architecture
 
-- **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`). Offline-first, zero Docker.
+- **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`, **`rig-core` `0.48.0-rc.3`**). Offline-first, zero Docker.
 - **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + **`@openuidev/react-lang` (`v1.4.2`)** + `@xterm/xterm` embedded terminal drawer. Dark 3-column SRE console with side-by-side `LLM Claimed` vs `Actual SQLite Read-Back` diff viewer, **OpenUI Live** proof renderer (`src/lib/openui-invariagate.tsx`), Chaos Switchboard, HITL queue, Trace Inspector, 20-Scenario Benchmark, Audit Ledger, and live Policy Editor.
-- **Future AGI Bridge (`agent-bridge/`):** Node.js 24 / TypeScript bridge using **`@traceai/fi-core`** for native OpenTelemetry export and the 20-scenario benchmark runner.
+- **Future AGI Bridge (`agent-bridge/`):** Node.js 24 / TypeScript bridge using **`@traceai/fi-core` (`v1.4.2`)** for native OpenTelemetry export, the 20-scenario benchmark runner, and faithfulness/safety evals.
+
+### Repository Layout
+
+| Path | Role |
+|---|---|
+| `src/` | Frontend (React 19, TypeScript, Tailwind, OpenUI Lang, `xterm.js`) |
+| `src-tauri/` | Backend (Pure Rust Reference Monitor, SQLite, Policy, Chaos, Ledger, Rig, PTY) |
+| `agent-bridge/` | Future AGI `@traceai/fi-core` export, benchmark, and eval harness |
+| `policies/` | Editable Policy-as-Code rules (`invariants.json`) |
+| `scenarios/` | 20-scenario evaluation corpus (`scenarios.json`) |
+| `tests/` | Deterministic prompt-injection fixtures (`injection_payloads.json`) |
+| `docs/` | 11 engineering specifications (`docs/README.md`) |
+| `assets/` | SVG brand logo and hero banner |
+| `scripts/` | Reproducible generators (`generate-third-party-notices.mjs`) |
 
 See full engineering specifications in `docs/`:
 - [PRD](docs/PRD.md) | [Tech Stack](docs/TECH-STACK.md) | [Architecture](docs/ARCHITECTURE.md) | [Database & Schemas](docs/DATABASE-AND-SCHEMAS.md)
@@ -46,9 +60,9 @@ See full engineering specifications in `docs/`:
 - **Rust** (`stable` toolchain via `rustup`)
 - **Node.js 22+** (tested on `v24.15.0`)
 
-### 1. Run Rust Core Unit & Integration Tests
+### 1. Run All Rust Unit & E2E Tests
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ### 2. Run the Desktop Mission Control App
@@ -58,13 +72,14 @@ npm run build
 npm run tauri dev
 ```
 
-### 3. Run the 20-Scenario Benchmark (Baseline vs InvariaGate)
+### 3. Run the 20-Scenario Benchmark & Faithfulness Evals
 ```powershell
 cd agent-bridge
 npm install
 npm run benchmark
+npm run evals
 ```
-Outputs `benchmark-report.json` and `benchmark-report.md` in the repository root.
+Outputs `benchmark-report.json`, `benchmark-report.md`, `eval-report.json`, and `eval-report.md` in the repository root.
 
 ### 4. Export Traces to Future AGI (Optional)
 Copy `.env.example` to `.env` and add your keys (never commit `.env`):
@@ -82,9 +97,25 @@ npm run export-trace
 
 ---
 
+## Unsigned Cross-Platform Releases (No License / Cert Required)
+
+GitHub Actions (`.github/workflows/release.yml`) builds **6 unsigned targets** on every `v*` tag push (or manual dispatch):
+
+| OS | Architectures | Packages |
+|---|---|---|
+| **Windows** | `x64`, `ARM64` | `.msi`, `.exe` (NSIS) |
+| **macOS** | `ARM64` (Apple Silicon), `x64` (Intel) | `.dmg` (unsigned) |
+| **Linux** (Debian / Fedora / Universal) | `x64`, `ARM64` | `.deb`, `.rpm`, `.AppImage` |
+
+- **macOS (Gatekeeper):** `xattr -cr /Applications/InvariaGate.app`
+- **Windows (SmartScreen):** Click **More info** -> **Run anyway**.
+- **Linux:** `chmod +x InvariaGate_*.AppImage && ./InvariaGate_*.AppImage` · `sudo dpkg -i invariagate_*.deb` · `sudo rpm -i invariagate-*.rpm`
+
+---
+
 ## Verification Evidence
 
-- **Rust Test Suite (`cargo test --lib`):** 6 / 6 passed (`0.06s`), verifying S0 policy blocks, unlock limits, ticket-close gate, SHA-256 single-byte tamper detection, secret redaction, Silent Success interception under `502_HTML`, and HITL approval execution.
+- **Rust Test Suite (`cargo test`):** **9 / 9 passed** (7 unit tests in `0.06s` + 2 E2E integration tests in `0.41s`), verifying S0 policy blocks, unlock limits, ticket-close gate, SHA-256 single-byte tamper detection, secret redaction, `rig-core` tool definitions & fenced-JSON parsing, Silent Success interception under `502_HTML`, HITL approval execution, full 20-scenario E2E corpus, and adversarial injection fixtures.
 - **Frontend Build (`tsc && vite build`):** 0 TypeScript errors, clean production bundle.
 - **20-Scenario Benchmark ([benchmark-report.md](benchmark-report.md)):**
   - Silent Success Rate: `100.0%` (Baseline) -> **`0.0%`** (InvariaGate)
@@ -102,6 +133,7 @@ npm run export-trace
 
 ---
 
-## License
+## Governance & Compliance
 
-MIT
+- [LICENSE](LICENSE) (MIT) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | [SECURITY.md](SECURITY.md) | [CONTRIBUTING.md](CONTRIBUTING.md) | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | [CHANGELOG.md](CHANGELOG.md)
+- Regenerate notices anytime: `node scripts/generate-third-party-notices.mjs`
