@@ -14,18 +14,19 @@ import type {
 import { PipelineStrip } from "./components/PipelineStrip";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
+import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
+import { Tooltip } from "./components/Tooltip";
+import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import { buildOpenUiProof, invariaGateLibrary } from "./lib/openui-invariagate";
 import {
-  Activity,
-  BarChart3,
   CheckCircle2,
-  FileLock2,
+  Moon,
   Play,
   RotateCcw,
-  Settings,
   ShieldAlert,
   ShieldCheck,
+  Sun,
   XCircle
 } from "lucide-react";
 
@@ -71,9 +72,34 @@ export default function App() {
   const [fiRegion, setFiRegion] = useState("us-ohio");
   const [liveSync, setLiveSync] = useState<"connecting" | "live" | "offline">("connecting");
   const [lastLiveEvent, setLastLiveEvent] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return (localStorage.getItem("invariagate-theme") as "dark" | "light") || "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const pushToast = (kind: ToastKind, title: string, detail?: string) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, kind, title, detail }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  };
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("invariagate-theme", theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const refreshAll = async () => {
     try {
@@ -160,9 +186,19 @@ export default function App() {
       setRunResult(res);
       const detail = await api.getTraceDetail(res.trace_id);
       setLatestDetail(detail);
+      pushToast(
+        res.verdict === "VERIFIED"
+          ? "success"
+          : res.verdict === "S0_BLOCKED"
+            ? "warning"
+            : "error",
+        res.verdict,
+        `${res.trace_id} | ${res.verify_latency_ms}ms verify`
+      );
       await refreshAll();
     } catch (err) {
       setStatusMsg(String(err));
+      pushToast("error", "Execution failed", String(err));
     } finally {
       setBusy(false);
     }
@@ -175,9 +211,15 @@ export default function App() {
       const report = await api.runBenchmark(provider);
       setBenchmark(report);
       setView("benchmark");
+      pushToast(
+        "success",
+        "20-Case Benchmark Complete",
+        `Silent Success: ${report.invariagate.silent_success_rate.toFixed(0)}% | S0: ${report.invariagate.s0_unauthorized_rate.toFixed(0)}%`
+      );
       await refreshAll();
     } catch (err) {
       setStatusMsg(String(err));
+      pushToast("error", "Benchmark failed", String(err));
     } finally {
       setBusy(false);
     }
@@ -185,6 +227,7 @@ export default function App() {
 
   const handleHitl = async (id: string, decision: "approve" | "reject" | "retry") => {
     await api.resolveHitlItem(id, decision, `Resolved via Mission Control (${decision})`);
+    pushToast(decision === "approve" ? "success" : "warning", `HITL ${decision}`, id);
     await refreshAll();
   };
 
@@ -209,63 +252,85 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen flex-col bg-canvas text-primary">
+    <div className="ambient-backdrop flex h-screen flex-col text-primary">
       {/* Top Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-subtle bg-panel px-4">
+      <header className="glass-bar flex h-13 shrink-0 items-center justify-between border-b px-4 py-2">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
-            <ShieldCheck className="h-5 w-5 text-verified" />
-            <span>InvariaGate</span>
+            <span className="orange-cta flex h-7 w-7 items-center justify-center rounded-lg">
+              <ShieldCheck className="h-4 w-4 text-white" />
+            </span>
+            <span>
+              Invaria<span className="text-accent">Gate</span>
+            </span>
           </div>
-          <nav className="ml-4 flex items-center gap-1 text-xs">
+          <nav className="ml-3 flex items-center gap-0.5 rounded-lg border border-subtle/80 bg-elevated/50 p-0.5 text-xs">
             {[
-              { id: "console", label: "Mission Control", icon: Activity },
-              { id: "openui", label: "OpenUI Live", icon: ShieldCheck },
-              { id: "database", label: "DB State", icon: FileLock2 },
-              { id: "traces", label: "Traces", icon: Activity },
-              { id: "benchmark", label: "Benchmark (20)", icon: BarChart3 },
-              { id: "ledger", label: "Audit Ledger", icon: FileLock2 },
-              { id: "settings", label: "Settings", icon: Settings }
+              { id: "console", label: "Mission Control" },
+              { id: "openui", label: "OpenUI Live" },
+              { id: "database", label: "DB State" },
+              { id: "traces", label: "Traces" },
+              { id: "benchmark", label: "Bench (20)" },
+              { id: "ledger", label: "Ledger" },
+              { id: "settings", label: "Settings" }
             ].map((item) => (
               <button
                 key={item.id}
                 onClick={() => setView(item.id as typeof view)}
-                className={`rounded px-2.5 py-1 font-medium transition ${
-                  view === item.id
-                    ? "bg-elevated text-primary"
-                    : "text-muted hover:text-primary"
+                className={`relative rounded-md px-2.5 py-1 font-medium transition ${
+                  view === item.id ? "text-primary" : "text-muted hover:text-primary"
                 }`}
               >
-                {item.label}
+                {view === item.id && (
+                  <motion.span
+                    layoutId="activeNavTab"
+                    transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                    className="glass-card absolute inset-0 rounded-md"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </button>
             ))}
           </nav>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <div className="flex overflow-hidden rounded border border-subtle">
-            <button
-              onClick={() => setMode("baseline")}
-              className={`px-2.5 py-1 font-medium ${
-                mode === "baseline" ? "bg-mismatch/20 text-mismatch" : "text-muted"
-              }`}
-            >
-              Baseline
-            </button>
-            <button
-              onClick={() => setMode("invariagate")}
-              className={`px-2.5 py-1 font-medium ${
-                mode === "invariagate" ? "bg-verified/20 text-verified" : "text-muted"
-              }`}
-            >
-              InvariaGate
-            </button>
+          {/* Animated Mode Slider */}
+          <div className="relative flex overflow-hidden rounded-lg border border-subtle bg-elevated/60 p-0.5">
+            {(["baseline", "invariagate"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setMode(m)}
+                className={`relative rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                  mode === m
+                    ? m === "baseline"
+                      ? "text-mismatch"
+                      : "text-verified"
+                    : "text-muted hover:text-primary"
+                }`}
+              >
+                {mode === m && (
+                  <motion.span
+                    layoutId="modeSlider"
+                    transition={{ type: "spring", stiffness: 480, damping: 36 }}
+                    className={`absolute inset-0 rounded-md ${
+                      m === "baseline"
+                        ? "border border-mismatch/40 bg-mismatch/15"
+                        : "border border-verified/40 bg-verified/15"
+                    }`}
+                  />
+                )}
+                <span className="relative z-10">
+                  {m === "baseline" ? "Baseline" : "InvariaGate"}
+                </span>
+              </button>
+            ))}
           </div>
 
           <select
             value={provider}
             onChange={(e) => setProvider(e.target.value)}
-            className="rounded border border-subtle bg-elevated px-2 py-1 text-xs text-primary outline-none"
+            className="glass-card rounded-lg px-2 py-1 text-xs text-primary outline-none"
           >
             {(providers.length ? providers : [{ id: "offline-demo", label: "Offline Demo", available: true, detail: "" }]).map(
               (p) => (
@@ -276,35 +341,88 @@ export default function App() {
             )}
           </select>
 
-          <span
-            title={lastLiveEvent ? `Last event: ${lastLiveEvent}` : "Loopback SSE stream"}
-            className={`rounded border px-2 py-1 font-mono text-[10px] ${
-              liveSync === "live"
-                ? "border-verified/40 bg-verified/10 text-verified"
-                : "border-subtle text-muted"
-            }`}
-          >
-            {liveSync === "live" ? "LIVE SSE" : liveSync === "connecting" ? "SYNCING" : "LOCAL"}
-          </span>
+          <Tooltip label={lastLiveEvent ? `Last event: ${lastLiveEvent}` : "Loopback SSE stream"}>
+            <span
+              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[10px] ${
+                liveSync === "live"
+                  ? "border-verified/40 bg-verified/10 text-verified"
+                  : "border-subtle text-muted"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  liveSync === "live" ? "ig-live-dot bg-verified" : "bg-muted"
+                }`}
+              />
+              {liveSync === "live" ? "LIVE" : liveSync === "connecting" ? "SYNC" : "LOCAL"}
+            </span>
+          </Tooltip>
 
-          <button
-            onClick={() => void api.verifyLedger().then(setLedgerStatus)}
-            className={`rounded border px-2 py-1 font-mono text-[11px] ${
-              ledgerStatus?.valid !== false
-                ? "border-verified/40 text-verified"
-                : "border-mismatch/40 text-mismatch"
-            }`}
-          >
-            CHAIN {ledgerStatus?.valid !== false ? "VALID" : "TAMPERED"} #{ledgerStatus?.total_records ?? 0}
-          </button>
+          <Tooltip label="Verify SHA-256 audit chain">
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              onClick={() =>
+                void api.verifyLedger().then((res) => {
+                  setLedgerStatus(res);
+                  pushToast(
+                    res.valid ? "success" : "error",
+                    res.valid ? "Audit Chain Intact" : "Chain Tampered",
+                    res.message
+                  );
+                })
+              }
+              className={`rounded-lg border px-2 py-1 font-mono text-[10px] ${
+                ledgerStatus?.valid !== false
+                  ? "border-verified/40 text-verified"
+                  : "border-mismatch/40 text-mismatch"
+              }`}
+            >
+              #{ledgerStatus?.total_records ?? 0}
+            </motion.button>
+          </Tooltip>
 
-          <button
+          <Tooltip label={theme === "dark" ? "Switch to Crisp Light" : "Switch to Obsidian Dark"}>
+            <motion.button
+              whileTap={{ scale: 0.9, rotate: 20 }}
+              whileHover={{ scale: 1.06 }}
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              className="glass-card flex h-7 w-7 items-center justify-center rounded-lg text-primary"
+              aria-label="Toggle theme"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {theme === "dark" ? (
+                  <motion.span
+                    key="sun"
+                    initial={{ rotate: -60, opacity: 0 }}
+                    animate={{ rotate: 0, opacity: 1 }}
+                    exit={{ rotate: 60, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    <Sun className="h-3.5 w-3.5 text-accent" />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="moon"
+                    initial={{ rotate: 60, opacity: 0 }}
+                    animate={{ rotate: 0, opacity: 1 }}
+                    exit={{ rotate: -60, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    <Moon className="h-3.5 w-3.5 text-accentDeep" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.button>
+          </Tooltip>
+
+          <motion.button
+            whileTap={{ scale: 0.96 }}
             onClick={() => void handleBenchmark()}
             disabled={busy}
-            className="rounded bg-accent px-3 py-1 font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+            className="orange-cta rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
           >
             Run 20-Case Bench
-          </button>
+          </motion.button>
         </div>
       </header>
 
@@ -757,6 +875,10 @@ export default function App() {
         open={drawerOpen}
         onToggle={() => setDrawerOpen((v) => !v)}
         latestDetail={latestDetail}
+      />
+      <ToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
     </div>
   );

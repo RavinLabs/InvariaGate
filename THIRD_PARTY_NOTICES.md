@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-25T23:29:26.869Z.
+Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-25T23:43:10.371Z.
 
 This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). The direct open-source dependencies below retain their respective upstream licenses.
 
@@ -41,6 +41,7 @@ This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). 
 | `@xterm/addon-fit` | `0.10.0` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit) |
 | `@xterm/xterm` | `5.5.0` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/xtermjs/xterm.js) |
 | `autoprefixer` | `10.7.1` | [MIT](https://opensource.org/license/mit) | [link](postcss/autoprefixer) |
+| `framer-motion` | `15.0.3` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/motiondivision/motion/) |
 | `lucide-react` | `0.469.0` | [ISC](https://opensource.org/license/isc) | [link](https://lucide.dev) |
 | `postcss` | `8.5.35` | [MIT](https://opensource.org/license/mit) | [link](https://postcss.org/) |
 | `react` | `19.3.1` | [MIT](https://opensource.org/license/mit) | [link](https://react.dev/) |

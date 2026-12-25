@@ -66,7 +66,7 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
   };
 
   return (
-    <div className="border-t border-subtle bg-panel">
+    <div className="glass-bar border-t">
       <div className="flex h-9 items-center justify-between px-3">
         <div className="flex items-center gap-1">
           <button

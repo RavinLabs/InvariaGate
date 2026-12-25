@@ -4,16 +4,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: "#0B0D10",
-        panel: "#12161C",
-        elevated: "#181E26",
-        subtle: "#232B36",
-        primary: "#E6EDF3",
-        muted: "#8B949E",
-        verified: "#10B981",
-        blocked: "#F59E0B",
-        mismatch: "#EF4444",
-        accent: "#3B82F6"
+        canvas: "rgb(var(--bg-canvas) / <alpha-value>)",
+        panel: "rgb(var(--bg-panel) / <alpha-value>)",
+        elevated: "rgb(var(--bg-elevated) / <alpha-value>)",
+        subtle: "rgb(var(--border-subtle) / <alpha-value>)",
+        primary: "rgb(var(--text-primary) / <alpha-value>)",
+        muted: "rgb(var(--text-muted) / <alpha-value>)",
+        verified: "rgb(var(--status-verified) / <alpha-value>)",
+        blocked: "rgb(var(--status-blocked) / <alpha-value>)",
+        mismatch: "rgb(var(--status-mismatch) / <alpha-value>)",
+        accent: "rgb(var(--accent-orange) / <alpha-value>)",
+        accentDeep: "rgb(var(--accent-orange-deep) / <alpha-value>)"
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
