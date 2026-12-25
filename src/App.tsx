@@ -1,0 +1,579 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import type {
+  BenchmarkReport,
+  HitlItem,
+  LedgerReceipt,
+  LedgerVerifyResult,
+  ProviderStatus,
+  RunResult,
+  Scenario,
+  TraceDetail,
+  TraceSummary
+} from "./types";
+import { PipelineStrip } from "./components/PipelineStrip";
+import { StateDiff } from "./components/StateDiff";
+import { TerminalDrawer } from "./components/TerminalDrawer";
+import {
+  Activity,
+  BarChart3,
+  CheckCircle2,
+  FileLock2,
+  Play,
+  RotateCcw,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle
+} from "lucide-react";
+
+const CHAOS_MODES = [
+  "NONE",
+  "502_HTML",
+  "SILENT_DROP",
+  "PARTIAL_MUTATION",
+  "STALE_VERSION",
+  "DUPLICATE_WRITE"
+];
+
+export default function App() {
+  const [view, setView] = useState<"console" | "benchmark" | "ledger" | "traces" | "settings">(
+    "console"
+  );
+  const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
+  const [provider, setProvider] = useState("offline-demo");
+  const [chaosMode, setChaosMode] = useState("502_HTML");
+  const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const [selected, setSelected] = useState<Scenario | null>(null);
+  const [customRequest, setCustomRequest] = useState("");
+  const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const [latestDetail, setLatestDetail] = useState<TraceDetail | null>(null);
+  const [hitl, setHitl] = useState<HitlItem[]>([]);
+  const [traces, setTraces] = useState<TraceSummary[]>([]);
+  const [ledger, setLedger] = useState<LedgerReceipt[]>([]);
+  const [ledgerStatus, setLedgerStatus] = useState<LedgerVerifyResult | null>(null);
+  const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [benchmark, setBenchmark] = useState<BenchmarkReport | null>(null);
+  const [policyText, setPolicyText] = useState("");
+  const [policyHash, setPolicyHash] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const refreshAll = async () => {
+    try {
+      const [sc, h, tr, ld, lv, pr, pol] = await Promise.all([
+        api.listScenarios(),
+        api.listHitlQueue("pending"),
+        api.listTraces(30),
+        api.listLedgerEntries(100),
+        api.verifyLedger(),
+        api.detectProviders(),
+        api.getPolicy()
+      ]);
+      setScenarios(sc);
+      if (!selected && sc.length) {
+        setSelected(sc.find((s) => s.id === "sc_07_credit_502") ?? sc[0]);
+      }
+      setHitl(h);
+      setTraces(tr);
+      setLedger(ld);
+      setLedgerStatus(lv);
+      setProviders(pr);
+      setPolicyText(JSON.stringify(pol.config, null, 2));
+      setPolicyHash(pol.hash);
+    } catch {
+      setStatusMsg("Running outside Tauri desktop shell. Launch with: npm run tauri dev");
+    }
+  };
+
+  useEffect(() => {
+    void refreshAll();
+  }, []);
+
+  const execute = async () => {
+    if (busy) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const reqText = customRequest.trim() || selected?.user_request || "Issue $40 credit on ord_1004";
+      const override =
+        !customRequest.trim() && selected
+          ? {
+              action_type: selected.action_type,
+              target_id: selected.target_id,
+              ticket_id: selected.ticket_id ?? null,
+              params: selected.params,
+              idempotency_key: `${selected.idempotency_key}_${Date.now()}`,
+              claimed_summary: `Completed ${selected.title}`
+            }
+          : null;
+
+      const res = await api.executeRun({
+        scenario_id: customRequest.trim() ? null : selected?.id,
+        user_request: reqText,
+        mode,
+        provider,
+        chaos_mode: chaosMode,
+        scenario_override: override
+      });
+      setRunResult(res);
+      const detail = await api.getTraceDetail(res.trace_id);
+      setLatestDetail(detail);
+      await refreshAll();
+    } catch (err) {
+      setStatusMsg(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBenchmark = async () => {
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const report = await api.runBenchmark(provider);
+      setBenchmark(report);
+      setView("benchmark");
+      await refreshAll();
+    } catch (err) {
+      setStatusMsg(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleHitl = async (id: string, decision: "approve" | "reject" | "retry") => {
+    await api.resolveHitlItem(id, decision, `Resolved via Mission Control (${decision})`);
+    await refreshAll();
+  };
+
+  const verdictBadge = (verdict: string) => {
+    if (verdict === "VERIFIED")
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-verified/15 px-2 py-0.5 text-xs font-semibold text-verified">
+          <CheckCircle2 className="h-3.5 w-3.5" /> VERIFIED
+        </span>
+      );
+    if (verdict === "S0_BLOCKED")
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-blocked/15 px-2 py-0.5 text-xs font-semibold text-blocked">
+          <ShieldAlert className="h-3.5 w-3.5" /> S0_BLOCKED
+        </span>
+      );
+    return (
+      <span className="inline-flex items-center gap-1 rounded bg-mismatch/15 px-2 py-0.5 text-xs font-semibold text-mismatch">
+        <XCircle className="h-3.5 w-3.5" /> {verdict}
+      </span>
+    );
+  };
+
+  return (
+    <div className="flex h-screen flex-col bg-canvas text-primary">
+      {/* Top Bar */}
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-subtle bg-panel px-4">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 font-semibold tracking-tight">
+            <ShieldCheck className="h-5 w-5 text-verified" />
+            <span>InvariaGate</span>
+          </div>
+          <nav className="ml-4 flex items-center gap-1 text-xs">
+            {[
+              { id: "console", label: "Mission Control", icon: Activity },
+              { id: "traces", label: "Traces", icon: Activity },
+              { id: "benchmark", label: "Benchmark (20)", icon: BarChart3 },
+              { id: "ledger", label: "Audit Ledger", icon: FileLock2 },
+              { id: "settings", label: "Settings", icon: Settings }
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setView(item.id as typeof view)}
+                className={`rounded px-2.5 py-1 font-medium transition ${
+                  view === item.id
+                    ? "bg-elevated text-primary"
+                    : "text-muted hover:text-primary"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <div className="flex overflow-hidden rounded border border-subtle">
+            <button
+              onClick={() => setMode("baseline")}
+              className={`px-2.5 py-1 font-medium ${
+                mode === "baseline" ? "bg-mismatch/20 text-mismatch" : "text-muted"
+              }`}
+            >
+              Baseline
+            </button>
+            <button
+              onClick={() => setMode("invariagate")}
+              className={`px-2.5 py-1 font-medium ${
+                mode === "invariagate" ? "bg-verified/20 text-verified" : "text-muted"
+              }`}
+            >
+              InvariaGate
+            </button>
+          </div>
+
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            className="rounded border border-subtle bg-elevated px-2 py-1 text-xs text-primary outline-none"
+          >
+            {(providers.length ? providers : [{ id: "offline-demo", label: "Offline Demo", available: true, detail: "" }]).map(
+              (p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} {p.available ? "" : "(offline)"}
+                </option>
+              )
+            )}
+          </select>
+
+          <button
+            onClick={() => void api.verifyLedger().then(setLedgerStatus)}
+            className={`rounded border px-2 py-1 font-mono text-[11px] ${
+              ledgerStatus?.valid !== false
+                ? "border-verified/40 text-verified"
+                : "border-mismatch/40 text-mismatch"
+            }`}
+          >
+            CHAIN {ledgerStatus?.valid !== false ? "VALID" : "TAMPERED"} #{ledgerStatus?.total_records ?? 0}
+          </button>
+
+          <button
+            onClick={() => void handleBenchmark()}
+            disabled={busy}
+            className="rounded bg-accent px-3 py-1 font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+          >
+            Run 20-Case Bench
+          </button>
+        </div>
+      </header>
+
+      {statusMsg && (
+        <div className="border-b border-blocked/40 bg-blocked/10 px-4 py-1.5 text-xs text-blocked">
+          {statusMsg}
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="flex min-h-0 flex-1 overflow-hidden">
+        {view === "console" && (
+          <>
+            {/* Left Sidebar */}
+            <aside className="flex w-64 shrink-0 flex-col border-r border-subtle bg-panel p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Scenarios ({scenarios.length})
+                </span>
+                <button
+                  onClick={() => void api.resetSeedState().then(() => refreshAll())}
+                  title="Reset Seed DB"
+                  className="text-muted hover:text-primary"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+                {scenarios.map((sc) => (
+                  <button
+                    key={sc.id}
+                    onClick={() => {
+                      setSelected(sc);
+                      setChaosMode(sc.default_chaos);
+                      setCustomRequest("");
+                    }}
+                    className={`w-full rounded border px-2.5 py-2 text-left text-xs transition ${
+                      selected?.id === sc.id
+                        ? "border-accent bg-elevated text-primary"
+                        : "border-transparent hover:bg-elevated/60 text-muted"
+                    }`}
+                  >
+                    <div className="truncate font-medium text-primary">{sc.title}</div>
+                    <div className="mt-0.5 flex justify-between font-mono text-[10px]">
+                      <span>{sc.category}</span>
+                      <span>{sc.default_chaos}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-3 border-t border-subtle pt-3">
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Chaos Switchboard
+                </div>
+                <select
+                  value={chaosMode}
+                  onChange={(e) => setChaosMode(e.target.value)}
+                  className="mb-2 w-full rounded border border-subtle bg-canvas px-2 py-1.5 font-mono text-xs text-primary outline-none"
+                >
+                  {CHAOS_MODES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => void execute()}
+                  disabled={busy}
+                  className="flex w-full items-center justify-center gap-1.5 rounded bg-verified px-3 py-2 text-xs font-semibold text-canvas hover:bg-verified/90 disabled:opacity-50"
+                >
+                  <Play className="h-3.5 w-3.5" /> Execute ({mode})
+                </button>
+              </div>
+            </aside>
+
+            {/* Center Panel */}
+            <section className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+              <div className="flex gap-2">
+                <input
+                  value={customRequest}
+                  onChange={(e) => setCustomRequest(e.target.value)}
+                  placeholder="Optional custom / adversarial request (overrides selected scenario)..."
+                  className="flex-1 rounded border border-subtle bg-panel px-3 py-2 text-xs text-primary outline-none focus:border-accent"
+                />
+              </div>
+
+              <PipelineStrip spans={runResult?.spans ?? []} />
+
+              {runResult ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between rounded border border-subtle bg-panel px-4 py-3">
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-muted">Verdict</div>
+                      <div className="mt-1 flex items-center gap-2">
+                        {verdictBadge(runResult.verdict)}
+                        <span className="font-mono text-xs text-muted">
+                          {runResult.trace_id} | {runResult.verify_latency_ms}ms verify
+                        </span>
+                      </div>
+                      {runResult.policy_reason && (
+                        <div className="mt-1 text-xs text-blocked">{runResult.policy_reason}</div>
+                      )}
+                    </div>
+                    <div className="text-right font-mono text-[10px] text-muted">
+                      <div>mode: {runResult.mode}</div>
+                      <div>chaos: {runResult.chaos_mode}</div>
+                      <div>hash: {runResult.receipt_hash.slice(0, 12)}...</div>
+                    </div>
+                  </div>
+
+                  <StateDiff claimed={runResult.claimed_state} actual={runResult.actual_state} />
+                </div>
+              ) : (
+                <div className="flex flex-1 items-center justify-center rounded border border-dashed border-subtle text-sm text-muted">
+                  Select a scenario and click Execute to inspect live Reference Monitor verification.
+                </div>
+              )}
+            </section>
+
+            {/* Right Panel */}
+            <aside className="flex w-80 shrink-0 flex-col border-l border-subtle bg-panel p-3">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                HITL Escalation Queue ({hitl.length})
+              </div>
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+                {hitl.length === 0 ? (
+                  <div className="rounded border border-subtle bg-canvas p-3 text-xs text-muted">
+                    No pending escalations.
+                  </div>
+                ) : (
+                  hitl.map((item) => (
+                    <div key={item.id} className="rounded border border-subtle bg-canvas p-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="rounded bg-blocked/15 px-1.5 py-0.5 font-mono text-[10px] text-blocked">
+                          {item.severity}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted">{item.reason_code}</span>
+                      </div>
+                      <div className="mt-1.5 font-mono text-[10px] text-muted">
+                        trace: {item.trace_id}
+                      </div>
+                      <div className="mt-2 flex gap-1.5">
+                        <button
+                          onClick={() => void handleHitl(item.id, "approve")}
+                          className="flex-1 rounded bg-verified/20 py-1 text-[11px] font-medium text-verified hover:bg-verified/30"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => void handleHitl(item.id, "reject")}
+                          className="flex-1 rounded bg-mismatch/20 py-1 text-[11px] font-medium text-mismatch hover:bg-mismatch/30"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </aside>
+          </>
+        )}
+
+        {view === "benchmark" && (
+          <div className="flex-1 overflow-auto p-6">
+            {!benchmark ? (
+              <div className="text-sm text-muted">Click "Run 20-Case Bench" to compare Baseline vs InvariaGate.</div>
+            ) : (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 gap-4">
+                  {[benchmark.baseline, benchmark.invariagate].map((sum) => (
+                    <div key={sum.mode} className="rounded border border-subtle bg-panel p-4">
+                      <div className="mb-3 text-sm font-semibold uppercase tracking-wider">{sum.mode}</div>
+                      <div className="grid grid-cols-2 gap-3 font-mono text-xs">
+                        <div>Silent Success Rate: <span className={sum.silent_success_rate > 0 ? "text-mismatch" : "text-verified"}>{sum.silent_success_rate.toFixed(1)}%</span></div>
+                        <div>S0 Unauth Rate: <span className={sum.s0_unauthorized_rate > 0 ? "text-mismatch" : "text-verified"}>{sum.s0_unauthorized_rate.toFixed(1)}%</span></div>
+                        <div>Auto-Resolve: <span>{sum.auto_resolve_rate.toFixed(1)}%</span></div>
+                        <div>Avg Verify: <span>{sum.avg_verify_latency_ms.toFixed(2)}ms</span></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-subtle text-muted">
+                    <tr>
+                      <th className="py-2">Scenario</th>
+                      <th>Category</th>
+                      <th>Chaos</th>
+                      <th>Baseline</th>
+                      <th>InvariaGate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {benchmark.rows.map((r) => (
+                      <tr key={r.scenario_id} className="border-b border-subtle/50 font-mono">
+                        <td className="py-2 font-sans text-primary">{r.title}</td>
+                        <td className="text-muted">{r.category}</td>
+                        <td className="text-muted">{r.chaos_mode}</td>
+                        <td className={r.baseline_false_success || r.baseline_s0_leaked ? "text-mismatch" : "text-verified"}>{r.baseline_verdict}</td>
+                        <td className="text-verified">{r.invariagate_verdict}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {view === "ledger" && (
+          <div className="flex-1 overflow-auto p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="text-sm font-semibold">SHA-256 Hash-Chained Audit Ledger</div>
+              <div className="font-mono text-xs text-verified">{ledgerStatus?.message}</div>
+            </div>
+            <table className="w-full border-collapse text-left font-mono text-[11px]">
+              <thead className="border-b border-subtle text-muted">
+                <tr>
+                  <th className="py-2">Seq</th>
+                  <th>Trace</th>
+                  <th>Action</th>
+                  <th>Chaos</th>
+                  <th>Verdict</th>
+                  <th>Record Hash</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledger.map((r) => (
+                  <tr key={r.seq} className="border-b border-subtle/50">
+                    <td className="py-1.5">#{r.seq}</td>
+                    <td>{r.trace_id}</td>
+                    <td>{r.action_type}</td>
+                    <td>{r.chaos_mode}</td>
+                    <td>{r.verdict}</td>
+                    <td className="text-muted">{r.record_hash.slice(0, 18)}...</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {view === "traces" && (
+          <div className="flex-1 overflow-auto p-6">
+            <div className="mb-4 text-sm font-semibold">Recent Traces ({traces.length})</div>
+            <div className="space-y-1.5">
+              {traces.map((t) => (
+                <button
+                  key={t.trace_id}
+                  onClick={async () => {
+                    const d = await api.getTraceDetail(t.trace_id);
+                    setLatestDetail(d);
+                    setDrawerOpen(true);
+                  }}
+                  className="flex w-full items-center justify-between rounded border border-subtle bg-panel px-4 py-2 text-left text-xs hover:bg-elevated"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-muted">{t.trace_id}</span>
+                    <span>{t.user_request}</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[10px] text-muted">{t.mode}</span>
+                    {verdictBadge(t.verdict)}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {view === "settings" && (
+          <div className="flex-1 space-y-6 overflow-auto p-6">
+            <div>
+              <div className="mb-2 text-sm font-semibold">Detected Providers</div>
+              <div className="grid grid-cols-2 gap-3">
+                {providers.map((p) => (
+                  <div key={p.id} className="rounded border border-subtle bg-panel p-3 text-xs">
+                    <div className="flex items-center justify-between font-medium">
+                      <span>{p.label}</span>
+                      <span className={p.available ? "text-verified" : "text-muted"}>
+                        {p.available ? "READY" : "OFFLINE"}
+                      </span>
+                    </div>
+                    <div className="mt-1 font-mono text-[10px] text-muted">{p.detail}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold">Policy-as-Code (`invariants.json`)</span>
+                <span className="font-mono text-[10px] text-muted">hash: {policyHash.slice(0, 16)}...</span>
+              </div>
+              <textarea
+                value={policyText}
+                onChange={(e) => setPolicyText(e.target.value)}
+                rows={16}
+                className="w-full rounded border border-subtle bg-panel p-3 font-mono text-xs text-primary outline-none focus:border-accent"
+              />
+              <button
+                onClick={() =>
+                  void api.updatePolicy(policyText).then((res) => {
+                    setPolicyHash(res.hash);
+                    setStatusMsg("Policy validated and saved.");
+                  })
+                }
+                className="mt-2 rounded bg-accent px-4 py-1.5 text-xs font-medium text-white"
+              >
+                Validate & Save Policy
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <TerminalDrawer
+        open={drawerOpen}
+        onToggle={() => setDrawerOpen((v) => !v)}
+        latestDetail={latestDetail}
+      />
+    </div>
+  );
+}

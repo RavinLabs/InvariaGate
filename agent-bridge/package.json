@@ -1,0 +1,18 @@
+{
+  "name": "invariagate-agent-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "benchmark": "node --experimental-strip-types benchmark.ts",
+    "evals": "node --experimental-strip-types evals.ts",
+    "export-trace": "node --experimental-strip-types export-traces.ts"
+  },
+  "dependencies": {
+    "@traceai/fi-core": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,41 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  BenchmarkReport,
+  HitlItem,
+  LedgerReceipt,
+  LedgerVerifyResult,
+  ProviderStatus,
+  RunResult,
+  Scenario,
+  TraceDetail,
+  TraceSummary
+} from "./types";
+
+export const api = {
+  listScenarios: () => invoke<Scenario[]>("list_scenarios"),
+  resetSeedState: () => invoke("reset_seed_state"),
+  executeRun: (input: {
+    scenario_id?: string | null;
+    user_request: string;
+    mode: "baseline" | "invariagate";
+    provider: string;
+    chaos_mode: string;
+    scenario_override?: Record<string, unknown> | null;
+  }) => invoke<RunResult>("execute_run", { input }),
+  runBenchmark: (provider: string) => invoke<BenchmarkReport>("run_benchmark", { provider }),
+  listHitlQueue: (status?: string) => invoke<HitlItem[]>("list_hitl_queue", { status }),
+  resolveHitlItem: (id: string, decision: "approve" | "reject" | "retry", reviewerNote?: string) =>
+    invoke<HitlItem>("resolve_hitl_item", { id, decision, reviewerNote }),
+  listTraces: (limit = 50) => invoke<TraceSummary[]>("list_traces", { limit }),
+  getTraceDetail: (traceId: string) => invoke<TraceDetail>("get_trace_detail", { traceId }),
+  listLedgerEntries: (limit = 100) => invoke<LedgerReceipt[]>("list_ledger_entries", { limit }),
+  verifyLedger: () => invoke<LedgerVerifyResult>("verify_ledger"),
+  detectProviders: () => invoke<ProviderStatus[]>("detect_providers"),
+  getPolicy: () => invoke<{ config: Record<string, unknown>; hash: string }>("get_policy"),
+  updatePolicy: (policyJson: string) =>
+    invoke<{ config: Record<string, unknown>; hash: string }>("update_policy", { policyJson }),
+  ptySpawn: (cols: number, rows: number) => invoke<string>("pty_spawn", { cols, rows }),
+  ptyWrite: (sessionId: string, data: string) => invoke("pty_write", { sessionId, data }),
+  ptyResize: (sessionId: string, cols: number, rows: number) =>
+    invoke("pty_resize", { sessionId, cols, rows })
+};
