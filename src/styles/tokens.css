@@ -1,0 +1,72 @@
+/*
+ * InvariaGate Design System Tokens
+ * Dual Theme: Minimal Deep Obsidian Dark (non-AMOLED) + Crisp White Light
+ * Accent Palette: Black, White & Signature Orange Gradient (#F97316 -> #EA580C)
+ */
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: 14 16 20;
+  --bg-panel: 20 23 29;
+  --bg-elevated: 27 31 39;
+  --border-subtle: 41 47 58;
+  --border-strong: 62 71 86;
+
+  --text-primary: 241 243 246;
+  --text-muted: 146 156 170;
+
+  /* Signature Black / White / Orange Accent */
+  --accent-orange: 249 115 22;
+  --accent-orange-deep: 234 88 12;
+  --accent-orange-soft: 251 146 60;
+  --accent-gradient: linear-gradient(135deg, #f97316 0%, #ea580c 55%, #c2410c 100%);
+  --accent-glow: rgba(249, 115, 22, 0.22);
+
+  /* Semantic Status */
+  --status-verified: 16 185 129;
+  --status-blocked: 245 158 11;
+  --status-mismatch: 239 68 68;
+  --status-info: 59 130 246;
+
+  /* Liquid Glass Surfaces (Dark) */
+  --glass-bg: rgba(20, 23, 29, 0.72);
+  --glass-bg-strong: rgba(24, 28, 36, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
+  --ambient-orb-1: rgba(249, 115, 22, 0.09);
+  --ambient-orb-2: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="light"] {
+  --bg-canvas: 246 247 249;
+  --bg-panel: 255 255 255;
+  --bg-elevated: 239 241 245;
+  --border-subtle: 222 226 233;
+  --border-strong: 196 202 212;
+
+  --text-primary: 17 20 26;
+  --text-muted: 94 102 115;
+
+  /* Signature Black / White / Orange Accent */
+  --accent-orange: 234 88 12;
+  --accent-orange-deep: 194 65 12;
+  --accent-orange-soft: 249 115 22;
+  --accent-gradient: linear-gradient(135deg, #fb923c 0%, #f97316 52%, #ea580c 100%);
+  --accent-glow: rgba(234, 88, 12, 0.18);
+
+  /* Semantic Status */
+  --status-verified: 5 150 105;
+  --status-blocked: 217 119 6;
+  --status-mismatch: 220 38 38;
+  --status-info: 37 99 235;
+
+  /* Liquid Glass Surfaces (Light Frost) */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(17, 20, 26, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 12px 32px rgba(17, 20, 26, 0.08);
+  --ambient-orb-1: rgba(249, 115, 22, 0.1);
+  --ambient-orb-2: rgba(17, 20, 26, 0.04);
+}

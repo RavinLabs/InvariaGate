@@ -1,3 +1,7 @@
+@import "./styles/tokens.css";
+@import "./styles/glass.css";
+@import "./styles/animations.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,10 +12,11 @@
   #root {
     height: 100%;
     margin: 0;
-    background-color: #0b0d10;
-    color: #e6edf3;
+    background-color: rgb(var(--bg-canvas));
+    color: rgb(var(--text-primary));
     font-family: Inter, system-ui, -apple-system, sans-serif;
     overflow: hidden;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 }
 
@@ -20,12 +25,12 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b0d10;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #232b36;
+  background: rgb(var(--border-subtle));
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #303b4a;
+  background: rgb(var(--accent-orange) / 0.55);
 }
