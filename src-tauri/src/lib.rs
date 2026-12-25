@@ -530,4 +530,18 @@ mod tests {
         assert_eq!(resolved.status, "approved");
         assert_eq!(db.read_entity_state("role.update", "acc_103").unwrap()["role"], "admin");
     }
+
+    #[test]
+    fn rig_tool_definitions_and_json_parser_work() {
+        let defs = providers::rig_tool_definitions();
+        assert_eq!(defs.len(), 5);
+        assert!(defs.iter().any(|d| d.name.as_str() == "credit_issue"));
+        assert!(defs.iter().any(|d| d.name.as_str() == "role_update"));
+
+        let fenced = "```json\n{\"action_type\":\"credit.issue\",\"target_id\":\"ord_1001\",\"params\":{\"amount_cents\":2500},\"claimed_summary\":\"Issued $25 credit\"}\n```";
+        let parsed = providers::parse_action_proposal_from_text(fenced, "idem_fallback").unwrap();
+        assert_eq!(parsed.action_type, "credit.issue");
+        assert_eq!(parsed.target_id, "ord_1001");
+        assert_eq!(parsed.idempotency_key, "idem_fallback");
+    }
 }
