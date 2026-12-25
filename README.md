@@ -1,7 +1,17 @@
-# InvariaGate
+<p align="center">
+  <img src="./assets/banner.svg" alt="InvariaGate - Zero-Trust Runtime Verification & Reference Monitor" width="100%" />
+</p>
 
-**Zero-trust runtime verification and Anderson Reference Monitor for autonomous AI operations agents.**  
-Built for **Future AGI Hacks** (Geek Room x Future AGI) - **Track 04: Customer Support and Experience**.
+<p align="center">
+  <img src="./assets/logo.svg" alt="InvariaGate Logo" width="76" />
+</p>
+
+<h1 align="center">InvariaGate</h1>
+
+<p align="center">
+  <strong>Zero-trust runtime verification and Anderson Reference Monitor for autonomous AI operations agents.</strong><br/>
+  Built for <strong>Future AGI Hacks</strong> (Geek Room x Future AGI) - <strong>Track 04: Customer Support and Experience</strong>.
+</p>
 
 ---
 
