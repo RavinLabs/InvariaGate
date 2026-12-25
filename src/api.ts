@@ -21,6 +21,7 @@ export const api = {
       tickets: Record<string, unknown>[];
     }>("get_state_snapshot"),
   resetSeedState: () => invoke("reset_seed_state"),
+  clearTraces: () => invoke("clear_traces"),
   executeRun: (input: {
     scenario_id?: string | null;
     user_request: string;
@@ -46,6 +47,7 @@ export const api = {
     nvidiaModel?: string;
     fiApiKey?: string;
     fiSecretKey?: string;
+    fiRegion?: string;
   }) => invoke<ProviderStatus[]>("save_settings", params),
   ptySpawn: (cols: number, rows: number) => invoke<string>("pty_spawn", { cols, rows }),
   ptyWrite: (sessionId: string, data: string) => invoke("pty_write", { sessionId, data }),

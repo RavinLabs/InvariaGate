@@ -68,6 +68,9 @@ export default function App() {
   const [nvidiaModel, setNvidiaModel] = useState("meta/llama-3.3-70b-instruct");
   const [fiKey, setFiKey] = useState("");
   const [fiSecret, setFiSecret] = useState("");
+  const [fiRegion, setFiRegion] = useState("us-ohio");
+  const [liveSync, setLiveSync] = useState<"connecting" | "live" | "offline">("connecting");
+  const [lastLiveEvent, setLastLiveEvent] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -103,6 +106,29 @@ export default function App() {
 
   useEffect(() => {
     void refreshAll();
+
+    // Real-time zero-reload sync via loopback SSE event server (127.0.0.1:8787)
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource("http://127.0.0.1:8787/api/events/sse");
+      es.addEventListener("connected", () => setLiveSync("live"));
+      es.addEventListener("monitor", (ev) => {
+        setLiveSync("live");
+        try {
+          const parsed = JSON.parse((ev as MessageEvent).data) as { event?: string };
+          if (parsed.event) setLastLiveEvent(parsed.event);
+        } catch {
+          // ignore malformed payload
+        }
+        void refreshAll();
+      });
+      es.onerror = () => setLiveSync("offline");
+    } catch {
+      setLiveSync("offline");
+    }
+    return () => {
+      if (es) es.close();
+    };
   }, []);
 
   const execute = async () => {
@@ -249,6 +275,17 @@ export default function App() {
               )
             )}
           </select>
+
+          <span
+            title={lastLiveEvent ? `Last event: ${lastLiveEvent}` : "Loopback SSE stream"}
+            className={`rounded border px-2 py-1 font-mono text-[10px] ${
+              liveSync === "live"
+                ? "border-verified/40 bg-verified/10 text-verified"
+                : "border-subtle text-muted"
+            }`}
+          >
+            {liveSync === "live" ? "LIVE SSE" : liveSync === "connecting" ? "SYNCING" : "LOCAL"}
+          </span>
 
           <button
             onClick={() => void api.verifyLedger().then(setLedgerStatus)}
@@ -645,24 +682,47 @@ export default function App() {
                   placeholder="FI_SECRET_KEY"
                   className="rounded border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
                 />
-                <button
-                  onClick={() =>
-                    void api
-                      .saveSettings({
-                        nvidiaApiKey: nvidiaKey,
-                        nvidiaModel,
-                        fiApiKey: fiKey,
-                        fiSecretKey: fiSecret
-                      })
-                      .then((updated) => {
-                        setProviders(updated);
-                        setStatusMsg("Runtime keys updated in memory.");
-                      })
-                  }
-                  className="col-span-2 rounded bg-verified px-4 py-1.5 font-semibold text-canvas hover:bg-verified/90"
+                <select
+                  value={fiRegion}
+                  onChange={(e) => setFiRegion(e.target.value)}
+                  className="col-span-2 rounded border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
                 >
-                  Apply Runtime Keys
-                </button>
+                  <option value="us-ohio">Future AGI Region: US (Ohio)</option>
+                  <option value="eu-frankfurt">Future AGI Region: EU (Frankfurt)</option>
+                </select>
+                <div className="col-span-2 flex gap-2">
+                  <button
+                    onClick={() =>
+                      void api
+                        .saveSettings({
+                          nvidiaApiKey: nvidiaKey,
+                          nvidiaModel,
+                          fiApiKey: fiKey,
+                          fiSecretKey: fiSecret,
+                          fiRegion
+                        })
+                        .then((updated) => {
+                          setProviders(updated);
+                          setStatusMsg(`Runtime keys and region (${fiRegion}) updated in memory.`);
+                        })
+                    }
+                    className="flex-1 rounded bg-verified px-4 py-1.5 font-semibold text-canvas hover:bg-verified/90"
+                  >
+                    Apply Runtime Keys
+                  </button>
+                  <button
+                    onClick={() =>
+                      void api.clearTraces().then(() => {
+                        setLatestDetail(null);
+                        setRunResult(null);
+                        setStatusMsg("Local trace history and HITL queue cleared.");
+                      })
+                    }
+                    className="rounded border border-mismatch/40 bg-mismatch/10 px-4 py-1.5 font-medium text-mismatch hover:bg-mismatch/20"
+                  >
+                    Clear Local Traces
+                  </button>
+                </div>
               </div>
             </div>
 

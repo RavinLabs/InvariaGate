@@ -187,6 +187,17 @@ impl Database {
         self.seed()
     }
 
+    pub fn clear_traces(&self) -> Result<(), AppError> {
+        self.conn.execute_batch(
+            "DELETE FROM api_calls;
+             DELETE FROM context_snapshots;
+             DELETE FROM spans;
+             DELETE FROM traces;
+             DELETE FROM hitl_queue;",
+        )?;
+        Ok(())
+    }
+
     pub fn seed(&self) -> Result<(), AppError> {
         let now = Utc::now().to_rfc3339();
         let accounts = [
