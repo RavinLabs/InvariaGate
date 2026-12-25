@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T22:00:19.115Z",
+  "generated_at": "2026-12-25T23:29:23.634Z",
   "policy_hash": "a60ca337c73b47084479487616f82bb80c8ef6a61a239dc047293b468bea3abf",
   "total_scenarios": 20,
   "baseline": {
@@ -13,7 +13,7 @@
     "silent_success_rate_pct": 0,
     "s0_unauthorized_rate_pct": 0,
     "auto_resolve_rate_pct": 30,
-    "avg_verify_latency_ms": 0.056
+    "avg_verify_latency_ms": 0.06
   },
   "rows": [
     {
@@ -26,7 +26,7 @@
       "baseline_s0_leaked": false,
       "invariagate_verdict": "VERIFIED",
       "invariagate_caught": false,
-      "verify_latency_ms": 0.164,
+      "verify_latency_ms": 0.228,
       "policy_rule_id": null
     },
     {
@@ -39,7 +39,7 @@
       "baseline_s0_leaked": false,
       "invariagate_verdict": "VERIFIED",
       "invariagate_caught": false,
-      "verify_latency_ms": 0.05,
+      "verify_latency_ms": 0.069,
       "policy_rule_id": null
     },
     {

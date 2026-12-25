@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-25T23:21:36.713Z.
+Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-25T23:29:26.869Z.
 
 This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). The direct open-source dependencies below retain their respective upstream licenses.
 
@@ -48,6 +48,7 @@ This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). 
 | `tailwindcss` | `3.4.19` | [MIT](https://opensource.org/license/mit) | [link](https://tailwindcss.com) |
 | `typescript` | `5.9.3` | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | [link](https://www.typescriptlang.org/) |
 | `vite` | `6.4.6` | [MIT](https://opensource.org/license/mit) | [link](https://vite.dev) |
+| `vitest` | `5.1.2` | [MIT](https://opensource.org/license/mit) | [link](https://vitest.dev) |
 | `zod` | `4.6.7` | [MIT](https://opensource.org/license/mit) | [link](https://zod.dev) |
 | `zustand` | `5.1.1` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/pmndrs/zustand) |
 
