@@ -14,6 +14,8 @@ import type {
 import { PipelineStrip } from "./components/PipelineStrip";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
+import { Renderer } from "@openuidev/react-lang";
+import { buildOpenUiProof, invariaGateLibrary } from "./lib/openui-invariagate";
 import {
   Activity,
   BarChart3,
@@ -37,7 +39,7 @@ const CHAOS_MODES = [
 ];
 
 export default function App() {
-  const [view, setView] = useState<"console" | "benchmark" | "ledger" | "traces" | "settings">(
+  const [view, setView] = useState<"console" | "openui" | "benchmark" | "ledger" | "traces" | "settings">(
     "console"
   );
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
@@ -180,6 +182,7 @@ export default function App() {
           <nav className="ml-4 flex items-center gap-1 text-xs">
             {[
               { id: "console", label: "Mission Control", icon: Activity },
+              { id: "openui", label: "OpenUI Live", icon: ShieldCheck },
               { id: "traces", label: "Traces", icon: Activity },
               { id: "benchmark", label: "Benchmark (20)", icon: BarChart3 },
               { id: "ledger", label: "Audit Ledger", icon: FileLock2 },
@@ -414,6 +417,35 @@ export default function App() {
               </div>
             </aside>
           </>
+        )}
+
+        {view === "openui" && (
+          <div className="grid flex-1 grid-cols-2 gap-4 overflow-auto p-6">
+            <div className="rounded border border-subtle bg-panel p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-sm font-semibold">OpenUI Lang Live Proof Renderer</span>
+                <span className="rounded bg-accent/15 px-2 py-0.5 font-mono text-[10px] text-accent">
+                  @openuidev/react-lang v1.4.2
+                </span>
+              </div>
+              {!runResult ? (
+                <div className="text-xs text-muted">
+                  Run any scenario in Mission Control to render its live OpenUI Lang proof card.
+                </div>
+              ) : (
+                <Renderer library={invariaGateLibrary} response={buildOpenUiProof(runResult)} />
+              )}
+            </div>
+
+            <div className="rounded border border-subtle bg-panel p-4">
+              <div className="mb-3 text-sm font-semibold">Generated OpenUI Lang Source</div>
+              <pre className="overflow-auto rounded border border-subtle bg-canvas p-3 font-mono text-[11px] leading-relaxed text-primary/90">
+                {runResult
+                  ? buildOpenUiProof(runResult)
+                  : "// Execute a scenario in Mission Control to generate OpenUI Lang output."}
+              </pre>
+            </div>
+          </div>
         )}
 
         {view === "benchmark" && (
