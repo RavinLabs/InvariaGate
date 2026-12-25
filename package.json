@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "verify": "node scripts/verify-all.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
