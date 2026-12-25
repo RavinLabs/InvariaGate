@@ -43,14 +43,14 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 | `policies/` | Editable Policy-as-Code rules (`invariants.json`) |
 | `scenarios/` | 20-scenario evaluation corpus (`scenarios.json`) |
 | `tests/` | Deterministic prompt-injection fixtures (`injection_payloads.json`) |
-| `docs/` | 11 engineering specifications (`docs/README.md`) |
+| `docs/plan/` | 11 engineering specifications (`docs/plan/README.md`) |
 | `assets/` | SVG brand logo and hero banner |
 | `scripts/` | Reproducible generators (`generate-third-party-notices.mjs`) |
 
-See full engineering specifications in `docs/`:
-- [PRD](docs/PRD.md) | [Tech Stack](docs/TECH-STACK.md) | [Architecture](docs/ARCHITECTURE.md) | [Database & Schemas](docs/DATABASE-AND-SCHEMAS.md)
-- [Frontend Design](docs/FRONTEND-DESIGN.md) | [Tracing & Evals](docs/TRACING-AND-EVALS.md) | [Agent Topology](docs/AGENT-TOPOLOGY.md) | [API & IPC Contract](docs/API-AND-IPC-CONTRACT.md)
-- [Security & Testing](docs/SECURITY-AND-TESTING.md) | [MoSCoW Requirements](docs/REQUIREMENTS-AND-MOSCOW.md) | [Implementation Plan](docs/IMPLEMENTATION-PLAN.md)
+See full engineering specifications in `docs/plan/` ([index](docs/plan/README.md)):
+- [PRD](docs/plan/PRD.md) | [Tech Stack](docs/plan/TECH-STACK.md) | [Architecture](docs/plan/ARCHITECTURE.md) | [Database & Schemas](docs/plan/DATABASE-AND-SCHEMAS.md)
+- [Frontend Design](docs/plan/FRONTEND-DESIGN.md) | [Tracing & Evals](docs/plan/TRACING-AND-EVALS.md) | [Agent Topology](docs/plan/AGENT-TOPOLOGY.md) | [API & IPC Contract](docs/plan/API-AND-IPC-CONTRACT.md)
+- [Security & Testing](docs/plan/SECURITY-AND-TESTING.md) | [MoSCoW Requirements](docs/plan/REQUIREMENTS-AND-MOSCOW.md) | [Implementation Plan](docs/plan/IMPLEMENTATION-PLAN.md)
 
 ---
 
