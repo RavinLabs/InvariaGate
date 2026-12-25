@@ -28,12 +28,37 @@ pub struct AppState {
     pub terminal: TerminalManager,
 }
 
+fn load_dotenv_file() {
+    let candidates = [PathBuf::from(".env"), PathBuf::from("../.env")];
+    for p in candidates {
+        if let Ok(content) = std::fs::read_to_string(&p) {
+            for line in content.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                if let Some((k, v)) = trimmed.split_once('=') {
+                    let key = k.trim();
+                    let val = v.trim().trim_matches('"').trim_matches('\'');
+                    if !key.is_empty() && !val.is_empty() && std::env::var(key).is_err() {
+                        std::env::set_var(key, val);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn data_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
         PathBuf::from(appdata).join("InvariaGate")
     } else {
         PathBuf::from(".invariagate-data")
     }
+}
+
+fn policy_file_path() -> PathBuf {
+    data_dir().join("invariants.json")
 }
 
 #[tauri::command]
@@ -272,11 +297,38 @@ fn get_policy(state: State<'_, AppState>) -> serde_json::Value {
 fn update_policy(state: State<'_, AppState>, policy_json: String) -> Result<serde_json::Value, AppError> {
     let cfg = PolicyConfig::from_json_str(&policy_json)?;
     let hash = cfg.sha256_hash();
+    let p_path = policy_file_path();
+    if let Some(parent) = p_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&p_path, serde_json::to_string_pretty(&cfg)?)?;
     *state.policy.lock().unwrap() = cfg.clone();
     Ok(serde_json::json!({
         "config": cfg,
         "hash": hash
     }))
+}
+
+#[tauri::command]
+fn save_settings(
+    nvidia_api_key: Option<String>,
+    nvidia_model: Option<String>,
+    fi_api_key: Option<String>,
+    fi_secret_key: Option<String>,
+) -> Result<Vec<ProviderStatus>, AppError> {
+    if let Some(v) = nvidia_api_key.filter(|s| !s.trim().is_empty()) {
+        std::env::set_var("NVIDIA_API_KEY", v.trim());
+    }
+    if let Some(v) = nvidia_model.filter(|s| !s.trim().is_empty()) {
+        std::env::set_var("NVIDIA_MODEL", v.trim());
+    }
+    if let Some(v) = fi_api_key.filter(|s| !s.trim().is_empty()) {
+        std::env::set_var("FI_API_KEY", v.trim());
+    }
+    if let Some(v) = fi_secret_key.filter(|s| !s.trim().is_empty()) {
+        std::env::set_var("FI_SECRET_KEY", v.trim());
+    }
+    Ok(providers::detect_providers())
 }
 
 #[tauri::command]
@@ -296,10 +348,14 @@ fn pty_resize(state: State<'_, AppState>, session_id: String, cols: u16, rows: u
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    load_dotenv_file();
     let dir = data_dir();
     let db = Database::open(&dir.join("invariagate.db")).expect("failed to init SQLite");
     let ledger = AuditLedger::new(dir.join("audit-ledger.jsonl")).expect("failed to init ledger");
-    let policy = PolicyConfig::default_config();
+    let policy = std::fs::read_to_string(policy_file_path())
+        .ok()
+        .and_then(|s| PolicyConfig::from_json_str(&s).ok())
+        .unwrap_or_else(PolicyConfig::default_config);
 
     tauri::Builder::default()
         .manage(AppState {
@@ -323,6 +379,7 @@ pub fn run() {
             detect_providers,
             get_policy,
             update_policy,
+            save_settings,
             pty_spawn,
             pty_write,
             pty_resize

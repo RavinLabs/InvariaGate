@@ -39,7 +39,7 @@ const CHAOS_MODES = [
 ];
 
 export default function App() {
-  const [view, setView] = useState<"console" | "openui" | "benchmark" | "ledger" | "traces" | "settings">(
+  const [view, setView] = useState<"console" | "openui" | "database" | "benchmark" | "ledger" | "traces" | "settings">(
     "console"
   );
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
@@ -58,20 +58,31 @@ export default function App() {
   const [benchmark, setBenchmark] = useState<BenchmarkReport | null>(null);
   const [policyText, setPolicyText] = useState("");
   const [policyHash, setPolicyHash] = useState("");
+  const [snapshot, setSnapshot] = useState<{
+    accounts: Record<string, unknown>[];
+    subscriptions: Record<string, unknown>[];
+    orders: Record<string, unknown>[];
+    tickets: Record<string, unknown>[];
+  } | null>(null);
+  const [nvidiaKey, setNvidiaKey] = useState("");
+  const [nvidiaModel, setNvidiaModel] = useState("meta/llama-3.3-70b-instruct");
+  const [fiKey, setFiKey] = useState("");
+  const [fiSecret, setFiSecret] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const refreshAll = async () => {
     try {
-      const [sc, h, tr, ld, lv, pr, pol] = await Promise.all([
+      const [sc, h, tr, ld, lv, pr, pol, snap] = await Promise.all([
         api.listScenarios(),
         api.listHitlQueue("pending"),
         api.listTraces(30),
         api.listLedgerEntries(100),
         api.verifyLedger(),
         api.detectProviders(),
-        api.getPolicy()
+        api.getPolicy(),
+        api.getStateSnapshot()
       ]);
       setScenarios(sc);
       if (!selected && sc.length) {
@@ -84,6 +95,7 @@ export default function App() {
       setProviders(pr);
       setPolicyText(JSON.stringify(pol.config, null, 2));
       setPolicyHash(pol.hash);
+      setSnapshot(snap);
     } catch {
       setStatusMsg("Running outside Tauri desktop shell. Launch with: npm run tauri dev");
     }
@@ -183,6 +195,7 @@ export default function App() {
             {[
               { id: "console", label: "Mission Control", icon: Activity },
               { id: "openui", label: "OpenUI Live", icon: ShieldCheck },
+              { id: "database", label: "DB State", icon: FileLock2 },
               { id: "traces", label: "Traces", icon: Activity },
               { id: "benchmark", label: "Benchmark (20)", icon: BarChart3 },
               { id: "ledger", label: "Audit Ledger", icon: FileLock2 },
@@ -448,6 +461,34 @@ export default function App() {
           </div>
         )}
 
+        {view === "database" && (
+          <div className="flex-1 space-y-5 overflow-auto p-6">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold">Live SQLite Operational State</div>
+              <button
+                onClick={() => void api.resetSeedState().then(() => refreshAll())}
+                className="rounded border border-subtle px-3 py-1 text-xs text-muted hover:text-primary"
+              >
+                Reset Seed Data
+              </button>
+            </div>
+            {!snapshot ? (
+              <div className="text-xs text-muted">Launch via Tauri desktop app to inspect live SQLite state.</div>
+            ) : (
+              (["orders", "accounts", "subscriptions", "tickets"] as const).map((tbl) => (
+                <div key={tbl} className="rounded border border-subtle bg-panel p-4">
+                  <div className="mb-2 font-mono text-xs font-semibold uppercase text-verified">
+                    {tbl} ({snapshot[tbl].length})
+                  </div>
+                  <pre className="overflow-auto rounded bg-canvas p-3 font-mono text-[11px] text-primary/85">
+                    {JSON.stringify(snapshot[tbl], null, 2)}
+                  </pre>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
         {view === "benchmark" && (
           <div className="flex-1 overflow-auto p-6">
             {!benchmark ? (
@@ -571,6 +612,57 @@ export default function App() {
                     <div className="mt-1 font-mono text-[10px] text-muted">{p.detail}</div>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 text-sm font-semibold">Runtime API Keys (Memory Only, Never Logged)</div>
+              <div className="grid grid-cols-2 gap-3 rounded border border-subtle bg-panel p-4 text-xs">
+                <input
+                  type="password"
+                  value={nvidiaKey}
+                  onChange={(e) => setNvidiaKey(e.target.value)}
+                  placeholder="NVIDIA_API_KEY (nvapi-...)"
+                  className="rounded border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                />
+                <input
+                  value={nvidiaModel}
+                  onChange={(e) => setNvidiaModel(e.target.value)}
+                  placeholder="NVIDIA_MODEL"
+                  className="rounded border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                />
+                <input
+                  type="password"
+                  value={fiKey}
+                  onChange={(e) => setFiKey(e.target.value)}
+                  placeholder="FI_API_KEY"
+                  className="rounded border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                />
+                <input
+                  type="password"
+                  value={fiSecret}
+                  onChange={(e) => setFiSecret(e.target.value)}
+                  placeholder="FI_SECRET_KEY"
+                  className="rounded border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                />
+                <button
+                  onClick={() =>
+                    void api
+                      .saveSettings({
+                        nvidiaApiKey: nvidiaKey,
+                        nvidiaModel,
+                        fiApiKey: fiKey,
+                        fiSecretKey: fiSecret
+                      })
+                      .then((updated) => {
+                        setProviders(updated);
+                        setStatusMsg("Runtime keys updated in memory.");
+                      })
+                  }
+                  className="col-span-2 rounded bg-verified px-4 py-1.5 font-semibold text-canvas hover:bg-verified/90"
+                >
+                  Apply Runtime Keys
+                </button>
               </div>
             </div>
 
