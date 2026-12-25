@@ -77,7 +77,19 @@ fn get_state_snapshot(state: State<'_, AppState>) -> Result<StateSnapshot, AppEr
 fn reset_seed_state(state: State<'_, AppState>) -> Result<StateSnapshot, AppError> {
     let db = state.db.lock().unwrap();
     db.reset_seed_state()?;
+    stream_server::publish_event(&state.event_tx, "db_reset", &serde_json::json!({ "ok": true }));
     db.snapshot()
+}
+
+#[tauri::command]
+fn clear_traces(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.db.lock().unwrap().clear_traces()?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "traces_cleared",
+        &serde_json::json!({ "ok": true }),
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -325,6 +337,11 @@ fn update_policy(state: State<'_, AppState>, policy_json: String) -> Result<serd
     }
     std::fs::write(&p_path, serde_json::to_string_pretty(&cfg)?)?;
     *state.policy.lock().unwrap() = cfg.clone();
+    stream_server::publish_event(
+        &state.event_tx,
+        "policy_updated",
+        &serde_json::json!({ "hash": hash }),
+    );
     Ok(serde_json::json!({
         "config": cfg,
         "hash": hash
@@ -337,6 +354,7 @@ fn save_settings(
     nvidia_model: Option<String>,
     fi_api_key: Option<String>,
     fi_secret_key: Option<String>,
+    fi_region: Option<String>,
 ) -> Result<Vec<ProviderStatus>, AppError> {
     if let Some(v) = nvidia_api_key.filter(|s| !s.trim().is_empty()) {
         std::env::set_var("NVIDIA_API_KEY", v.trim());
@@ -349,6 +367,9 @@ fn save_settings(
     }
     if let Some(v) = fi_secret_key.filter(|s| !s.trim().is_empty()) {
         std::env::set_var("FI_SECRET_KEY", v.trim());
+    }
+    if let Some(v) = fi_region.filter(|s| !s.trim().is_empty()) {
+        std::env::set_var("FI_REGION", v.trim());
     }
     Ok(providers::detect_providers())
 }
@@ -394,6 +415,7 @@ pub fn run() {
             list_scenarios,
             get_state_snapshot,
             reset_seed_state,
+            clear_traces,
             execute_run,
             run_benchmark,
             list_hitl_queue,

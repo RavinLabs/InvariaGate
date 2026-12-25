@@ -4,11 +4,13 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         State,
     },
+    http::{header, HeaderValue},
     response::sse::{Event, KeepAlive, Sse},
+    response::IntoResponse,
     routing::get,
     Json, Router,
 };
-use futures_util::stream::{self, Stream};
+use futures_util::stream;
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -62,7 +64,7 @@ async fn ledger_verify_handler(State(state): State<StreamState>) -> Json<Value> 
 
 async fn sse_handler(
     State(state): State<StreamState>,
-) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+) -> impl IntoResponse {
     let rx = state.tx.subscribe();
     let initial = stream::once(async {
         Ok::<Event, Infallible>(
@@ -75,10 +77,14 @@ async fn sse_handler(
         Ok(text) => Some(Ok(Event::default().event("monitor").data(text))),
         Err(_) => None,
     });
-    Sse::new(initial.chain(updates)).keep_alive(
+    let sse = Sse::new(initial.chain(updates)).keep_alive(
         KeepAlive::new()
             .interval(Duration::from_secs(15))
             .text("keep-alive"),
+    );
+    (
+        [(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"))],
+        sse,
     )
 }
 
