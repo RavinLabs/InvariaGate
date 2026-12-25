@@ -2,12 +2,28 @@
 
 The trusted execution boundary of **InvariaGate**. Runs completely offline with bundled SQLite (`rusqlite`), zero Docker, and `rig-core` (`0.48.0-rc.3`) typed tool definitions.
 
-## Module Index
+## Folder Tree
+
+```text
+src-tauri/
+├── Cargo.toml         # Crate dependencies & features
+├── Cargo.lock         # Locked dependency graph
+├── build.rs           # Tauri build script
+├── rustfmt.toml       # Formatting rules (edition 2021, max_width 100)
+├── tauri.conf.json    # Window, bundle, and icon config
+├── capabilities/      # Tauri v2 capability permissions
+├── icons/             # icon.png & Windows icon.ico
+├── src/               # Rust core modules (see src/README.md)
+└── tests/
+    └── e2e_monitor.rs # 20-scenario & prompt-injection E2E tests
+```
+
+## Module Index (`src/`)
 
 | File | Responsibility |
 |---|---|
 | `src/main.rs` | Binary entry point delegating to `invariagate_lib::run()` |
-| `src/lib.rs` | Tauri IPC command registry, `AppState`, and 7 unit/integration tests |
+| `src/lib.rs` | Tauri IPC command registry, `AppState`, and 7 unit tests |
 | `src/models.rs` | Strictly typed serde structs for state, proposals, traces, spans, ledger, and benchmarks |
 | `src/db.rs` | Bundled SQLite schema, seed data, entity read-back, idempotency, and HITL queue |
 | `src/policy.rs` | Deterministic Policy-as-Code invariant evaluator (`policies/invariants.json`) |
@@ -22,6 +38,6 @@ The trusted execution boundary of **InvariaGate**. Runs completely offline with 
 ## Commands
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/Cargo.toml
 cargo check --manifest-path src-tauri/Cargo.toml --lib
 ```
