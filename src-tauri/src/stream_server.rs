@@ -1,0 +1,144 @@
+use crate::ledger::AuditLedger;
+use axum::{
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        State,
+    },
+    response::sse::{Event, KeepAlive, Sse},
+    routing::get,
+    Json, Router,
+};
+use futures_util::stream::{self, Stream};
+use serde_json::{json, Value};
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+use tokio::sync::broadcast;
+use tokio_stream::{wrappers::BroadcastStream, StreamExt};
+
+pub const STREAM_ADDR: &str = "127.0.0.1:8787";
+
+#[derive(Clone)]
+pub struct StreamState {
+    pub tx: broadcast::Sender<String>,
+    pub ledger_path: PathBuf,
+}
+
+pub fn create_event_bus() -> broadcast::Sender<String> {
+    let (tx, _rx) = broadcast::channel(256);
+    tx
+}
+
+pub fn publish_event(tx: &broadcast::Sender<String>, event_type: &str, payload: &Value) {
+    let msg = json!({
+        "event": event_type,
+        "timestamp_utc": chrono::Utc::now().to_rfc3339(),
+        "data": payload
+    });
+    let _ = tx.send(msg.to_string());
+}
+
+async fn health_handler(State(state): State<StreamState>) -> Json<Value> {
+    let chain_valid = AuditLedger::new(state.ledger_path.clone())
+        .map(|l| l.verify().valid)
+        .unwrap_or(false);
+    Json(json!({
+        "status": "ok",
+        "service": "invariagate-stream",
+        "version": "0.1.0",
+        "chain_valid": chain_valid,
+        "sse_url": format!("http://{}/api/events/sse", STREAM_ADDR),
+        "ws_url": format!("ws://{}/api/events/ws", STREAM_ADDR)
+    }))
+}
+
+async fn ledger_verify_handler(State(state): State<StreamState>) -> Json<Value> {
+    match AuditLedger::new(state.ledger_path.clone()) {
+        Ok(ledger) => Json(serde_json::to_value(ledger.verify()).unwrap_or(json!({ "valid": false }))),
+        Err(e) => Json(json!({ "valid": false, "message": e.message })),
+    }
+}
+
+async fn sse_handler(
+    State(state): State<StreamState>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let rx = state.tx.subscribe();
+    let initial = stream::once(async {
+        Ok::<Event, Infallible>(
+            Event::default()
+                .event("connected")
+                .data(json!({ "status": "ok", "transport": "sse" }).to_string()),
+        )
+    });
+    let updates = BroadcastStream::new(rx).filter_map(|msg| match msg {
+        Ok(text) => Some(Ok(Event::default().event("monitor").data(text))),
+        Err(_) => None,
+    });
+    Sse::new(initial.chain(updates)).keep_alive(
+        KeepAlive::new()
+            .interval(Duration::from_secs(15))
+            .text("keep-alive"),
+    )
+}
+
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<StreamState>) -> axum::response::Response {
+    ws.on_upgrade(move |socket| handle_ws(socket, state.tx.subscribe()))
+}
+
+async fn handle_ws(mut socket: WebSocket, mut rx: broadcast::Receiver<String>) {
+    let hello = json!({ "event": "connected", "transport": "ws", "status": "ok" }).to_string();
+    if socket.send(Message::Text(hello.into())).await.is_err() {
+        return;
+    }
+
+    loop {
+        tokio::select! {
+            msg = rx.recv() => {
+                match msg {
+                    Ok(text) => {
+                        if socket.send(Message::Text(text.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            incoming = socket.recv() => {
+                match incoming {
+                    Some(Ok(Message::Ping(p))) => {
+                        let _ = socket.send(Message::Pong(p)).await;
+                    }
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+pub fn build_router(state: StreamState) -> Router {
+    Router::new()
+        .route("/health", get(health_handler))
+        .route("/api/ledger/verify", get(ledger_verify_handler))
+        .route("/api/events/sse", get(sse_handler))
+        .route("/api/events/ws", get(ws_handler))
+        .with_state(state)
+}
+
+pub fn spawn_stream_server(tx: broadcast::Sender<String>, ledger_path: PathBuf) {
+    let state = StreamState { tx, ledger_path };
+    std::thread::spawn(move || {
+        let rt = match tokio::runtime::Runtime::new() {
+            Ok(r) => r,
+            Err(_) => return,
+        };
+        rt.block_on(async move {
+            let addr: SocketAddr = STREAM_ADDR.parse().expect("valid loopback addr");
+            if let Ok(listener) = tokio::net::TcpListener::bind(addr).await {
+                let _ = axum::serve(listener, build_router(state)).await;
+            }
+        });
+    });
+}
