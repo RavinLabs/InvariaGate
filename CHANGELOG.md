@@ -15,3 +15,4 @@ All notable changes to **InvariaGate** are documented in this file.
 - **Node 24 Future AGI bridge** (`@traceai/fi-core` v1.4.2), 20-scenario reliability benchmark, and faithfulness/safety evaluation harness (`benchmark-report.md`, `eval-report.md`).
 - Full Rust unit (7/7) and E2E integration (2/2) test suites with deterministic injection fixtures.
 - Production SVG brand assets (`assets/logo.svg`, `assets/banner.svg`), folder `README.md`s, MIT `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `THIRD_PARTY_NOTICES.md` generator, and GitHub Actions CI.
+- Cross-platform unsigned **Release Workflow** (`.github/workflows/release.yml`) building **Windows** (x64, ARM64: `.msi`, `.exe`), **macOS** (ARM64, x64: `.dmg`, no Apple cert required + Gatekeeper bypass note), and **Linux** (x64, ARM64: `.deb`, `.rpm`, `.AppImage`) directly from `CHANGELOG.md` notes on `v*` tag push or manual dispatch.
