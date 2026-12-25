@@ -20,7 +20,7 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 ## Architecture
 
 - **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`). Offline-first, zero Docker.
-- **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + `@xterm/xterm` embedded terminal drawer. Dark 3-column SRE console with side-by-side `LLM Claimed` vs `Actual SQLite Read-Back` diff viewer, Chaos Switchboard, HITL queue, Trace Inspector, 20-Scenario Benchmark, Audit Ledger, and live Policy Editor.
+- **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + **`@openuidev/react-lang` (`v1.4.2`)** + `@xterm/xterm` embedded terminal drawer. Dark 3-column SRE console with side-by-side `LLM Claimed` vs `Actual SQLite Read-Back` diff viewer, **OpenUI Live** proof renderer (`src/lib/openui-invariagate.tsx`), Chaos Switchboard, HITL queue, Trace Inspector, 20-Scenario Benchmark, Audit Ledger, and live Policy Editor.
 - **Future AGI Bridge (`agent-bridge/`):** Node.js 24 / TypeScript bridge using **`@traceai/fi-core`** for native OpenTelemetry export and the 20-scenario benchmark runner.
 
 See full engineering specifications in `docs/`:
