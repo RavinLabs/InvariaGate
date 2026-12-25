@@ -346,6 +346,54 @@ pub async fn run_provider(
         }
     }
 
+    if provider == "opencode" || provider == "codex" {
+        if let Some(bin_path) = command_exists(provider) {
+            let prompt = format!(
+                "Respond with ONLY raw JSON matching keys action_type, target_id, ticket_id, params, claimed_summary for this request: {}",
+                user_request
+            );
+            let mut cmd = if cfg!(target_os = "windows") && bin_path.to_lowercase().ends_with(".ps1") {
+                let mut c = Command::new("powershell.exe");
+                c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &bin_path]);
+                c
+            } else {
+                Command::new(&bin_path)
+            };
+            if provider == "opencode" {
+                cmd.arg("run").arg(&prompt);
+            } else {
+                cmd.arg("exec").arg(&prompt);
+            }
+
+            if let Ok(out) = cmd.output() {
+                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                let combined = if stderr.trim().is_empty() {
+                    stdout.clone()
+                } else {
+                    format!("{}\n{}", stdout, stderr)
+                };
+                let parsed = parse_action_proposal_from_text(&stdout, &fallback_proposal.idempotency_key);
+                let model_label = if parsed.is_some() {
+                    format!("{} (live-cli-parsed)", provider)
+                } else {
+                    format!("{} (live-cli-fallback)", provider)
+                };
+                return ProviderResult {
+                    provider_name: provider.to_string(),
+                    model_name: model_label,
+                    endpoint_or_cmd: format!("{} [safe-args]", bin_path),
+                    raw_output: combined,
+                    proposal: parsed.unwrap_or(fallback_proposal),
+                    http_or_exit_code: out.status.code().map(|c| c as i64),
+                    prompt_tokens: Some((prompt.len() / 4).max(16) as i64),
+                    completion_tokens: Some((stdout.len() / 4).max(1) as i64),
+                    latency_ms: start.elapsed().as_millis() as i64,
+                };
+            }
+        }
+    }
+
     // Safe deterministic fallback for offline-demo or unavailable CLI/API
     let raw = serde_json::to_string_pretty(&fallback_proposal).unwrap_or_default();
     let label = match provider {

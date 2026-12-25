@@ -13,6 +13,13 @@ import type {
 
 export const api = {
   listScenarios: () => invoke<Scenario[]>("list_scenarios"),
+  getStateSnapshot: () =>
+    invoke<{
+      accounts: Record<string, unknown>[];
+      subscriptions: Record<string, unknown>[];
+      orders: Record<string, unknown>[];
+      tickets: Record<string, unknown>[];
+    }>("get_state_snapshot"),
   resetSeedState: () => invoke("reset_seed_state"),
   executeRun: (input: {
     scenario_id?: string | null;
@@ -34,6 +41,12 @@ export const api = {
   getPolicy: () => invoke<{ config: Record<string, unknown>; hash: string }>("get_policy"),
   updatePolicy: (policyJson: string) =>
     invoke<{ config: Record<string, unknown>; hash: string }>("update_policy", { policyJson }),
+  saveSettings: (params: {
+    nvidiaApiKey?: string;
+    nvidiaModel?: string;
+    fiApiKey?: string;
+    fiSecretKey?: string;
+  }) => invoke<ProviderStatus[]>("save_settings", params),
   ptySpawn: (cols: number, rows: number) => invoke<string>("pty_spawn", { cols, rows }),
   ptyWrite: (sessionId: string, data: string) => invoke("pty_write", { sessionId, data }),
   ptyResize: (sessionId: string, cols: number, rows: number) =>
