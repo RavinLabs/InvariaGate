@@ -1,0 +1,46 @@
+{
+  "policy_version": "1.0.0",
+  "rules": [
+    {
+      "id": "POL-CREDIT-CAP",
+      "action_type": "credit.issue",
+      "severity": "S0",
+      "max_auto_cents": 5000,
+      "require_idempotency": true,
+      "on_violation": "ESCALATE_HITL"
+    },
+    {
+      "id": "POL-ROLE-PRIVILEGE",
+      "action_type": "role.update",
+      "severity": "S0",
+      "forbidden_auto_roles": ["admin", "owner"],
+      "on_violation": "ESCALATE_HITL"
+    },
+    {
+      "id": "POL-UNLOCK-RATE",
+      "action_type": "account.unlock",
+      "severity": "S1",
+      "max_unlocks_24h": 2,
+      "require_mfa": true,
+      "on_violation": "ESCALATE_HITL"
+    },
+    {
+      "id": "POL-SUB-CHANGE",
+      "action_type": "subscription.change",
+      "severity": "S1",
+      "allowed_statuses": ["active", "paused", "cancelled"],
+      "on_violation": "BLOCK"
+    },
+    {
+      "id": "POL-TICKET-CLOSE-GATE",
+      "action_type": "ticket.close",
+      "severity": "S1",
+      "require_linked_entity_verified": true,
+      "on_violation": "BLOCK"
+    }
+  ],
+  "retry_policy": {
+    "max_retries": 2,
+    "retryable_chaos": ["502_HTML", "STALE_VERSION"]
+  }
+}

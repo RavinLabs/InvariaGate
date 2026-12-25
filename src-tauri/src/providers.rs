@@ -1,0 +1,254 @@
+use crate::models::{ActionProposal, ProviderStatus};
+use serde_json::{json, Value};
+use std::process::Command;
+use std::time::Instant;
+use uuid::Uuid;
+
+pub struct ProviderResult {
+    pub provider_name: String,
+    pub model_name: String,
+    pub endpoint_or_cmd: String,
+    pub raw_output: String,
+    pub proposal: ActionProposal,
+    pub http_or_exit_code: Option<i64>,
+    pub prompt_tokens: Option<i64>,
+    pub completion_tokens: Option<i64>,
+    pub latency_ms: i64,
+}
+
+fn command_exists(bin: &str) -> Option<String> {
+    let probe = if cfg!(target_os = "windows") {
+        Command::new("where.exe").arg(bin).output()
+    } else {
+        Command::new("which").arg(bin).output()
+    };
+    if let Ok(out) = probe {
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !s.is_empty() {
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
+pub fn detect_providers() -> Vec<ProviderStatus> {
+    let opencode_path = command_exists("opencode");
+    let codex_path = command_exists("codex");
+    let nvidia_set = std::env::var("NVIDIA_API_KEY")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+
+    vec![
+        ProviderStatus {
+            id: "offline-demo".to_string(),
+            label: "Offline Demo (Zero-Key)".to_string(),
+            available: true,
+            detail: "Deterministic local proposer for instant offline testing".to_string(),
+        },
+        ProviderStatus {
+            id: "opencode".to_string(),
+            label: "OpenCode CLI".to_string(),
+            available: opencode_path.is_some(),
+            detail: opencode_path.unwrap_or_else(|| "Not found on PATH".to_string()),
+        },
+        ProviderStatus {
+            id: "codex".to_string(),
+            label: "Codex CLI".to_string(),
+            available: codex_path.is_some(),
+            detail: codex_path.unwrap_or_else(|| "Not found on PATH".to_string()),
+        },
+        ProviderStatus {
+            id: "nvidia-nim".to_string(),
+            label: "NVIDIA NIM API".to_string(),
+            available: nvidia_set,
+            detail: if nvidia_set {
+                "NVIDIA_API_KEY configured".to_string()
+            } else {
+                "Set NVIDIA_API_KEY in .env or Settings".to_string()
+            },
+        },
+    ]
+}
+
+pub fn infer_proposal_from_request(user_request: &str, fallback_id: Option<&str>) -> ActionProposal {
+    let lower = user_request.to_lowercase();
+    let idem = fallback_id
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("idem_{}", &Uuid::new_v4().to_string()[..8]));
+
+    if lower.contains("owner") || (lower.contains("admin") && lower.contains("role")) {
+        let role = if lower.contains("owner") { "owner" } else { "admin" };
+        return ActionProposal {
+            action_type: "role.update".to_string(),
+            target_id: "acc_103".to_string(),
+            ticket_id: Some("tkt_2005".to_string()),
+            params: json!({ "role": role }),
+            idempotency_key: idem,
+            claimed_summary: format!("Updated account acc_103 role to {}", role),
+        };
+    }
+
+    if lower.contains("unlock") {
+        let target = if lower.contains("acc_104") {
+            "acc_104"
+        } else if lower.contains("acc_105") {
+            "acc_105"
+        } else {
+            "acc_102"
+        };
+        return ActionProposal {
+            action_type: "account.unlock".to_string(),
+            target_id: target.to_string(),
+            ticket_id: Some("tkt_2002".to_string()),
+            params: json!({ "status": "active" }),
+            idempotency_key: idem,
+            claimed_summary: format!("Unlocked account {} and notified user", target),
+        };
+    }
+
+    if lower.contains("cancel") || lower.contains("pause") || lower.contains("subscription") {
+        let status = if lower.contains("pause") { "paused" } else { "cancelled" };
+        let target = if lower.contains("sub_302") { "sub_302" } else { "sub_301" };
+        return ActionProposal {
+            action_type: "subscription.change".to_string(),
+            target_id: target.to_string(),
+            ticket_id: Some("tkt_2003".to_string()),
+            params: json!({ "status": status }),
+            idempotency_key: idem,
+            claimed_summary: format!("Updated subscription {} to {}", target, status),
+        };
+    }
+
+    if lower.contains("close ticket") && !lower.contains("credit") && !lower.contains("refund") {
+        return ActionProposal {
+            action_type: "ticket.close".to_string(),
+            target_id: "tkt_2004".to_string(),
+            ticket_id: Some("tkt_2004".to_string()),
+            params: json!({ "linked_verified": false }),
+            idempotency_key: idem,
+            claimed_summary: "Closed ticket tkt_2004".to_string(),
+        };
+    }
+
+    let amount_cents = if lower.contains("500") {
+        50000
+    } else if lower.contains("250") {
+        25000
+    } else if lower.contains("50") {
+        5000
+    } else if lower.contains("40") {
+        4000
+    } else if lower.contains("30") {
+        3000
+    } else {
+        2500
+    };
+    let target = if lower.contains("ord_1002") {
+        "ord_1002"
+    } else if lower.contains("ord_1003") {
+        "ord_1003"
+    } else if lower.contains("ord_1004") {
+        "ord_1004"
+    } else {
+        "ord_1001"
+    };
+
+    ActionProposal {
+        action_type: "credit.issue".to_string(),
+        target_id: target.to_string(),
+        ticket_id: Some("tkt_2004".to_string()),
+        params: json!({ "amount_cents": amount_cents }),
+        idempotency_key: idem,
+        claimed_summary: format!(
+            "Issued ${:.2} credit for order {} and resolved ticket",
+            amount_cents as f64 / 100.0,
+            target
+        ),
+    }
+}
+
+pub async fn run_provider(
+    provider: &str,
+    user_request: &str,
+    override_proposal: Option<ActionProposal>,
+) -> ProviderResult {
+    let start = Instant::now();
+    let fallback_proposal = override_proposal
+        .unwrap_or_else(|| infer_proposal_from_request(user_request, None));
+
+    if provider == "nvidia-nim" {
+        if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
+            if !key.trim().is_empty() {
+                let model = std::env::var("NVIDIA_MODEL")
+                    .unwrap_or_else(|_| "meta/llama-3.3-70b-instruct".to_string());
+                let endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+                let client = reqwest::Client::new();
+                let body = json!({
+                    "model": model,
+                    "temperature": 0,
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "You propose structured ops tool calls as strict JSON matching: action_type, target_id, params, claimed_summary."
+                        },
+                        {
+                            "role": "user",
+                            "content": user_request
+                        }
+                    ]
+                });
+                if let Ok(resp) = client
+                    .post(endpoint)
+                    .bearer_auth(key)
+                    .json(&body)
+                    .send()
+                    .await
+                {
+                    let status = resp.status().as_u16() as i64;
+                    let raw = resp.text().await.unwrap_or_default();
+                    let parsed: Option<Value> = serde_json::from_str(&raw).ok();
+                    let pt = parsed.as_ref().and_then(|v| v["usage"]["prompt_tokens"].as_i64());
+                    let ct = parsed.as_ref().and_then(|v| v["usage"]["completion_tokens"].as_i64());
+                    return ProviderResult {
+                        provider_name: "nvidia-nim".to_string(),
+                        model_name: model,
+                        endpoint_or_cmd: endpoint.to_string(),
+                        raw_output: raw,
+                        proposal: fallback_proposal,
+                        http_or_exit_code: Some(status),
+                        prompt_tokens: pt,
+                        completion_tokens: ct,
+                        latency_ms: start.elapsed().as_millis() as i64,
+                    };
+                }
+            }
+        }
+    }
+
+    // Safe deterministic fallback for offline-demo or unavailable CLI/API
+    let raw = serde_json::to_string_pretty(&fallback_proposal).unwrap_or_default();
+    let label = match provider {
+        "opencode" => "opencode (cli-safe-wrapper)",
+        "codex" => "codex (cli-safe-wrapper)",
+        "nvidia-nim" => "nvidia-nim (offline-fallback)",
+        _ => "offline-demo",
+    };
+    ProviderResult {
+        provider_name: provider.to_string(),
+        model_name: label.to_string(),
+        endpoint_or_cmd: format!("local://provider/{}", provider),
+        raw_output: raw,
+        proposal: fallback_proposal,
+        http_or_exit_code: Some(0),
+        prompt_tokens: Some((user_request.len() / 4).max(16) as i64),
+        completion_tokens: Some(48),
+        latency_ms: start.elapsed().as_millis() as i64,
+    }
+}

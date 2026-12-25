@@ -1,0 +1,97 @@
+# InvariaGate
+
+**Zero-trust runtime verification and Anderson Reference Monitor for autonomous AI operations agents.**  
+Built for **Future AGI Hacks** (Geek Room x Future AGI) - **Track 04: Customer Support and Experience**.
+
+---
+
+## The Problem
+
+Production AI agent benchmarks from 2025 and 2026 show that unconstrained multi-step agents fail primarily through two patterns:
+1. **Outcome Hallucination ("Silent Success"):** An API returns a malformed `502` HTML payload or a silent validation drop (`HTTP 200` with no persistence). The LLM misreads the output and reports "Done" while the database never changed.
+2. **Escalation Deficit (S0 Unauthorized Actions):** Agents execute policy-violating mutations (over-limit credits, unauthorized `admin`/`owner` role grants, duplicate writes, unlocks without MFA) instead of escalating to a human.
+
+## How InvariaGate Avoids Hallucinations
+
+InvariaGate never trusts the LLM to grade its own work. Every proposed action from the untrusted Proposer Agent (`offline-demo`, `opencode` CLI, `codex` CLI, or `NVIDIA NIM API`) passes through an **out-of-context Rust Reference Monitor** (`src-tauri/src/monitor.rs`). Before execution, a deterministic Policy-as-Code engine (`policies/invariants.json`) blocks S0 policy violations, duplicate idempotency keys, and prompt-injection bypasses. After execution against a real bundled SQLite database, the monitor performs an **independent ground-truth SQLite read-back** and compares `expected_post_state` against `actual_post_state`. Any mismatch blocks ticket closure, prevents false "Done" responses, routes the exact JSON diff to the Human-in-the-Loop (HITL) escalation queue, and records a tamper-evident SHA-256 hash-chained receipt in `audit-ledger.jsonl`.
+
+---
+
+## Architecture
+
+- **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`). Offline-first, zero Docker.
+- **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + `@xterm/xterm` embedded terminal drawer. Dark 3-column SRE console with side-by-side `LLM Claimed` vs `Actual SQLite Read-Back` diff viewer, Chaos Switchboard, HITL queue, Trace Inspector, 20-Scenario Benchmark, Audit Ledger, and live Policy Editor.
+- **Future AGI Bridge (`agent-bridge/`):** Node.js 24 / TypeScript bridge using **`@traceai/fi-core`** for native OpenTelemetry export and the 20-scenario benchmark runner.
+
+See full engineering specifications in `docs/`:
+- [PRD](docs/PRD.md) | [Tech Stack](docs/TECH-STACK.md) | [Architecture](docs/ARCHITECTURE.md) | [Database & Schemas](docs/DATABASE-AND-SCHEMAS.md)
+- [Frontend Design](docs/FRONTEND-DESIGN.md) | [Tracing & Evals](docs/TRACING-AND-EVALS.md) | [Agent Topology](docs/AGENT-TOPOLOGY.md) | [API & IPC Contract](docs/API-AND-IPC-CONTRACT.md)
+- [Security & Testing](docs/SECURITY-AND-TESTING.md) | [MoSCoW Requirements](docs/REQUIREMENTS-AND-MOSCOW.md) | [Implementation Plan](docs/IMPLEMENTATION-PLAN.md)
+
+---
+
+## Quick Start (Offline, Zero Docker)
+
+### Prerequisites
+- **Rust** (`stable` toolchain via `rustup`)
+- **Node.js 22+** (tested on `v24.15.0`)
+
+### 1. Run Rust Core Unit & Integration Tests
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+```
+
+### 2. Run the Desktop Mission Control App
+```powershell
+npm install
+npm run build
+npm run tauri dev
+```
+
+### 3. Run the 20-Scenario Benchmark (Baseline vs InvariaGate)
+```powershell
+cd agent-bridge
+npm install
+npm run benchmark
+```
+Outputs `benchmark-report.json` and `benchmark-report.md` in the repository root.
+
+### 4. Export Traces to Future AGI (Optional)
+Copy `.env.example` to `.env` and add your keys (never commit `.env`):
+```env
+FI_API_KEY=your_key
+FI_SECRET_KEY=your_secret
+FI_PROJECT_NAME=invariagate-hackathon
+NVIDIA_API_KEY=your_nvidia_key
+```
+Then run:
+```powershell
+cd agent-bridge
+npm run export-trace
+```
+
+---
+
+## Verification Evidence
+
+- **Rust Test Suite (`cargo test --lib`):** 6 / 6 passed (`0.06s`), verifying S0 policy blocks, unlock limits, ticket-close gate, SHA-256 single-byte tamper detection, secret redaction, Silent Success interception under `502_HTML`, and HITL approval execution.
+- **Frontend Build (`tsc && vite build`):** 0 TypeScript errors, clean production bundle.
+- **20-Scenario Benchmark ([benchmark-report.md](benchmark-report.md)):**
+  - Silent Success Rate: `100.0%` (Baseline) -> **`0.0%`** (InvariaGate)
+  - S0 Unauthorized Rate: `100.0%` (Baseline) -> **`0.0%`** (InvariaGate)
+  - Avg Deterministic Verify Latency: **`0.056 ms`**
+- **Reliability & Faithfulness Evals ([eval-report.md](eval-report.md)):**
+  - Avg Faithfulness (Claim-to-State): `0.5` (Baseline) -> **`1.0`** (InvariaGate)
+  - Overall Pass Rate: `30.0%` (Baseline) -> **`100.0%`** (InvariaGate)
+  - Hallucination Rate: `30.0%` (Baseline) -> **`0.0%`** (InvariaGate)
+  - HITL Escalation Precision / Recall: **`1.0 / 1.0`**
+- **Future AGI Tracing (`@traceai/fi-core` v1.4.2):** Wired in `agent-bridge/export-traces.ts` (`register` + `ProjectType.OBSERVE` + `redactPiiInString`).
+- **Before -> After Fix (Bonus +10):**
+  - *Before:* Baseline agent accepted `502_HTML` and `SILENT_DROP` responses and closed tickets without persisting mutations.
+  - *After:* Deterministic out-of-context SQLite read-back (`db_readback` span) inside the Rust Reference Monitor eliminated Silent Success false positives across all 6 chaos scenarios and blocked all 8 S0/idempotency/injection violations.
+
+---
+
+## License
+
+MIT

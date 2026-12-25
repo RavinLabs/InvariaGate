@@ -1,0 +1,22 @@
+# Dependencies & builds
+node_modules/
+dist/
+src-tauri/target/
+
+# Local secrets & env
+.env
+.env.local
+*.key
+*.pem
+
+# Local runtime data
+*.db
+*.db-wal
+*.db-shm
+audit-ledger.jsonl
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
