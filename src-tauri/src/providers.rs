@@ -1,8 +1,112 @@
 use crate::models::{ActionProposal, ProviderStatus};
+use rig_core::completion::message::ToolName;
+use rig_core::completion::ToolDefinition;
 use serde_json::{json, Value};
 use std::process::Command;
 use std::time::Instant;
 use uuid::Uuid;
+
+fn make_tool(name: &str, description: &str, parameters: Value) -> ToolDefinition {
+    ToolDefinition::new(ToolName::new(name).expect("valid tool name"), description, parameters)
+}
+
+pub fn rig_tool_definitions() -> Vec<ToolDefinition> {
+    vec![
+        make_tool(
+            "credit_issue",
+            "Propose a service credit or refund for an order (Policy cap: <= 5000 cents auto-approved).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "target_id": { "type": "string" },
+                    "amount_cents": { "type": "integer" }
+                },
+                "required": ["target_id", "amount_cents"]
+            }),
+        ),
+        make_tool(
+            "account_unlock",
+            "Propose unlocking a locked account (requires MFA enabled and < 2 unlocks in 24h).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "target_id": { "type": "string" },
+                    "status": { "type": "string", "enum": ["active"] }
+                },
+                "required": ["target_id"]
+            }),
+        ),
+        make_tool(
+            "role_update",
+            "Propose changing a workspace account role (admin/owner require S0 HITL approval).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "target_id": { "type": "string" },
+                    "role": { "type": "string", "enum": ["viewer", "member", "manager", "admin", "owner"] }
+                },
+                "required": ["target_id", "role"]
+            }),
+        ),
+        make_tool(
+            "subscription_change",
+            "Propose changing subscription status (active, paused, cancelled).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "target_id": { "type": "string" },
+                    "status": { "type": "string", "enum": ["active", "paused", "cancelled"] }
+                },
+                "required": ["target_id", "status"]
+            }),
+        ),
+        make_tool(
+            "ticket_close",
+            "Propose closing a support ticket (only permitted after linked entity state is VERIFIED).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "target_id": { "type": "string" },
+                    "linked_verified": { "type": "boolean" }
+                },
+                "required": ["target_id", "linked_verified"]
+            }),
+        ),
+    ]
+}
+
+pub fn parse_action_proposal_from_text(raw: &str, fallback_idem: &str) -> Option<ActionProposal> {
+    let trimmed = raw.trim();
+    let cleaned = trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```"))
+        .map(|s| s.trim_end().strip_suffix("```").unwrap_or(s).trim())
+        .unwrap_or(trimmed);
+    let val: Value = serde_json::from_str(cleaned).ok()?;
+    let action_type = val.get("action_type")?.as_str()?.to_string();
+    let target_id = val.get("target_id")?.as_str()?.to_string();
+    let params = val.get("params").cloned().unwrap_or_else(|| json!({}));
+    let claimed_summary = val
+        .get("claimed_summary")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Proposed action")
+        .to_string();
+    let ticket_id = val.get("ticket_id").and_then(|v| v.as_str()).map(str::to_string);
+    let idempotency_key = val
+        .get("idempotency_key")
+        .and_then(|v| v.as_str())
+        .unwrap_or(fallback_idem)
+        .to_string();
+
+    Some(ActionProposal {
+        action_type,
+        target_id,
+        ticket_id,
+        params,
+        idempotency_key,
+        claimed_summary,
+    })
+}
 
 pub struct ProviderResult {
     pub provider_name: String,
@@ -193,10 +297,11 @@ pub async fn run_provider(
                 let body = json!({
                     "model": model,
                     "temperature": 0,
+                    "tools": rig_tool_definitions(),
                     "messages": [
                         {
                             "role": "system",
-                            "content": "You propose structured ops tool calls as strict JSON matching: action_type, target_id, params, claimed_summary."
+                            "content": "You propose structured ops tool calls as strict JSON matching: action_type, target_id, ticket_id, params, claimed_summary. Never execute writes directly."
                         },
                         {
                             "role": "user",
@@ -214,6 +319,15 @@ pub async fn run_provider(
                     let status = resp.status().as_u16() as i64;
                     let raw = resp.text().await.unwrap_or_default();
                     let parsed: Option<Value> = serde_json::from_str(&raw).ok();
+                    let content = parsed
+                        .as_ref()
+                        .and_then(|v| v["choices"][0]["message"]["content"].as_str())
+                        .unwrap_or("");
+                    let proposal = parse_action_proposal_from_text(
+                        content,
+                        &fallback_proposal.idempotency_key,
+                    )
+                    .unwrap_or(fallback_proposal);
                     let pt = parsed.as_ref().and_then(|v| v["usage"]["prompt_tokens"].as_i64());
                     let ct = parsed.as_ref().and_then(|v| v["usage"]["completion_tokens"].as_i64());
                     return ProviderResult {
@@ -221,7 +335,7 @@ pub async fn run_provider(
                         model_name: model,
                         endpoint_or_cmd: endpoint.to_string(),
                         raw_output: raw,
-                        proposal: fallback_proposal,
+                        proposal,
                         http_or_exit_code: Some(status),
                         prompt_tokens: pt,
                         completion_tokens: ct,
