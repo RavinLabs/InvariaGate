@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-25T22:44:29.066Z.
+Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-25T23:21:36.713Z.
 
 This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). The direct open-source dependencies below retain their respective upstream licenses.
 
@@ -8,7 +8,9 @@ This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). 
 
 | Crate | Version | License | Upstream |
 |---|---|---|---|
+| `axum` | `0.8.9` | See crates.io | [crates.io](https://crates.io/crates/axum) |
 | `chrono` | `0.4.46` | [MIT OR Apache-2.0](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/chrono) |
+| `futures-util` | `0.3.34` | See crates.io | [crates.io](https://crates.io/crates/futures-util) |
 | `hex` | `0.4.3` | [MIT OR Apache-2.0](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/hex) |
 | `portable-pty` | `0.8.1` | [MIT](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/portable-pty) |
 | `regex` | `1.13.2` | [MIT OR Apache-2.0](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/regex) |
@@ -23,6 +25,7 @@ This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). 
 | `tempfile` | `3.27.0` | [MIT OR Apache-2.0](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/tempfile) |
 | `thiserror` | `1.0.69` | [MIT OR Apache-2.0](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/thiserror) |
 | `tokio` | `1.55.0` | [MIT](https://opensource.org/license/mit) | [crates.io](https://crates.io/crates/tokio) |
+| `tokio-stream` | `0.1.19` | See crates.io | [crates.io](https://crates.io/crates/tokio-stream) |
 | `uuid` | `1.30.0` | [Apache-2.0 OR MIT](https://www.apache.org/licenses/LICENSE-2.0) | [crates.io](https://crates.io/crates/uuid) |
 
 ## Frontend & Desktop Packages (`package.json`)

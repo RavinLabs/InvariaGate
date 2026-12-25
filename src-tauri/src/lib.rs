@@ -6,6 +6,7 @@ pub mod monitor;
 pub mod policy;
 pub mod providers;
 pub mod redact;
+pub mod stream_server;
 pub mod terminal;
 pub mod tracing_store;
 
@@ -26,6 +27,7 @@ pub struct AppState {
     pub ledger: AuditLedger,
     pub policy: Mutex<PolicyConfig>,
     pub terminal: TerminalManager,
+    pub event_tx: tokio::sync::broadcast::Sender<String>,
 }
 
 fn load_dotenv_file() {
@@ -88,7 +90,21 @@ async fn execute_run(
         providers::run_provider(&input.provider, &input.user_request, input.scenario_override.clone())
             .await;
     let db = state.db.lock().unwrap();
-    monitor::execute_run_with_provider(&db, &state.ledger, &policy, input, provider_res)
+    let result = monitor::execute_run_with_provider(&db, &state.ledger, &policy, input, provider_res)?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "run_completed",
+        &serde_json::json!({
+            "trace_id": result.trace_id,
+            "mode": result.mode,
+            "chaos_mode": result.chaos_mode,
+            "verdict": result.verdict,
+            "s0_prevented": result.s0_prevented,
+            "silent_success_caught": result.silent_success_caught,
+            "verify_latency_ms": result.verify_latency_ms
+        }),
+    );
+    Ok(result)
 }
 
 #[tauri::command]
@@ -246,11 +262,17 @@ fn resolve_hitl_item(
     decision: String,
     reviewer_note: Option<String>,
 ) -> Result<HitlItem, AppError> {
-    state
+    let item = state
         .db
         .lock()
         .unwrap()
-        .resolve_hitl(&id, &decision, reviewer_note.as_deref())
+        .resolve_hitl(&id, &decision, reviewer_note.as_deref())?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "hitl_resolved",
+        &serde_json::json!({ "id": item.id, "decision": decision, "status": item.status }),
+    );
+    Ok(item)
 }
 
 #[tauri::command]
@@ -351,7 +373,10 @@ pub fn run() {
     load_dotenv_file();
     let dir = data_dir();
     let db = Database::open(&dir.join("invariagate.db")).expect("failed to init SQLite");
-    let ledger = AuditLedger::new(dir.join("audit-ledger.jsonl")).expect("failed to init ledger");
+    let ledger_path = dir.join("audit-ledger.jsonl");
+    let ledger = AuditLedger::new(ledger_path.clone()).expect("failed to init ledger");
+    let event_tx = stream_server::create_event_bus();
+    stream_server::spawn_stream_server(event_tx.clone(), ledger_path);
     let policy = std::fs::read_to_string(policy_file_path())
         .ok()
         .and_then(|s| PolicyConfig::from_json_str(&s).ok())
@@ -363,6 +388,7 @@ pub fn run() {
             ledger,
             policy: Mutex::new(policy),
             terminal: TerminalManager::default(),
+            event_tx,
         })
         .invoke_handler(tauri::generate_handler![
             list_scenarios,
@@ -600,5 +626,16 @@ mod tests {
         assert_eq!(parsed.action_type, "credit.issue");
         assert_eq!(parsed.target_id, "ord_1001");
         assert_eq!(parsed.idempotency_key, "idem_fallback");
+    }
+
+    #[test]
+    fn stream_event_bus_broadcasts_json_events() {
+        let tx = stream_server::create_event_bus();
+        let mut rx = tx.subscribe();
+        stream_server::publish_event(&tx, "run_completed", &json!({ "verdict": "VERIFIED" }));
+        let msg = rx.try_recv().unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(parsed["event"], "run_completed");
+        assert_eq!(parsed["data"]["verdict"], "VERIFIED");
     }
 }
