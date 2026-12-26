@@ -1,5 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ChevronDown, Eye, EyeOff, Globe, KeyRound, Link2, Search, Unlink } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Eye,
+  EyeOff,
+  Globe,
+  KeyRound,
+  Link2,
+  Minus,
+  Plus,
+  Search,
+  Unlink,
+  X
+} from "lucide-react";
 import { api } from "../api";
 
 interface ProviderFamily {
@@ -17,6 +34,41 @@ interface DiscoveredModel {
   name?: string;
   context?: string;
   capability?: string;
+}
+
+interface SavedProviderEntry {
+  id: string;
+  name: string;
+  badge: string;
+  runtimeUrl: string;
+  authProtocol: string;
+  selectedModel: string;
+  secretMask: string;
+  isLocal?: boolean;
+  status: "unchecked" | "connected" | "failed";
+  statusLabel: string;
+  statusDetail: string;
+}
+
+const INVENTORY_STORAGE_KEY = "invariagate:provider-inventory";
+
+function loadInventory(): SavedProviderEntry[] {
+  try {
+    const raw = window.localStorage.getItem(INVENTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveInventory(entries: SavedProviderEntry[]) {
+  try {
+    window.localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 const PROVIDER_FAMILIES: ProviderFamily[] = [
@@ -51,7 +103,12 @@ function formatCtx(tokens?: number): string | undefined {
 }
 
 export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelProps) {
-  const [selectedId, setSelectedId] = useState("nvidia-nim");
+  const [inventory, setInventory] = useState<SavedProviderEntry[]>(() => loadInventory());
+  const [navMode, setNavMode] = useState<"inventory" | "catalog">(() =>
+    loadInventory().length > 0 ? "inventory" : "catalog"
+  );
+  const [selectedId, setSelectedId] = useState(() => loadInventory()[0]?.id ?? "nvidia-nim");
+  const [activeId, setActiveId] = useState<string>(() => loadInventory()[0]?.id ?? "");
   const [authProtocol, setAuthProtocol] = useState("API Key");
   const [runtimeUrl, setRuntimeUrl] = useState("https://integrate.api.nvidia.com/v1");
   const [apiKey, setApiKey] = useState("");
@@ -74,6 +131,11 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
   const family = useMemo(
     () => PROVIDER_FAMILIES.find((f) => f.id === selectedId) ?? PROVIDER_FAMILIES[0],
     [selectedId]
+  );
+
+  const savedEntry = useMemo(
+    () => inventory.find((e) => e.id === family.id),
+    [inventory, family.id]
   );
 
   // Load models.dev metadata catalog once via Rust backend (enriches live discovered models with context & name)
@@ -113,17 +175,31 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
     });
   };
 
-  // Switch provider family fields cleanly (NEVER show fake models before real discovery)
+  // Switch provider family fields cleanly (restore saved metadata if present, NEVER show fake models)
   useEffect(() => {
-    setRuntimeUrl(family.defaultUrl);
-    setAuthProtocol(family.authProtocol);
-    const existing = savedSecrets[family.id] ?? "";
-    setApiKey(existing);
+    const existingEntry = inventory.find((e) => e.id === family.id);
+    setRuntimeUrl(existingEntry?.runtimeUrl ?? family.defaultUrl);
+    setAuthProtocol(existingEntry?.authProtocol ?? family.authProtocol);
+    const existingSecret = savedSecrets[family.id] ?? "";
+    setApiKey(existingSecret);
     setDiscoveredModels([]);
-    setSelectedModel("");
+    setSelectedModel(existingEntry?.selectedModel ?? "");
     setModelSearch("");
     setPickerOpen(false);
-    setPingStatus({ label: "Unknown", detail: "Last runtime check.", ok: null });
+    setPingStatus(
+      existingEntry
+        ? {
+            label: existingEntry.statusLabel,
+            detail: existingEntry.statusDetail,
+            ok:
+              existingEntry.status === "connected"
+                ? true
+                : existingEntry.status === "failed"
+                  ? false
+                  : null
+          }
+        : { label: "Unknown", detail: "Last runtime check.", ok: null }
+    );
   }, [family]);
 
   // Real auto-discovery when user enters a token (debounced 500ms) or selects a local runtime
@@ -183,20 +259,87 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
       delete next[family.id];
       return next;
     });
+    setInventory((prev) => {
+      const next = prev.map((e) =>
+        e.id === family.id
+          ? {
+              ...e,
+              selectedModel: "",
+              secretMask: "",
+              status: "unchecked" as const,
+              statusLabel: "Disconnected",
+              statusDetail: "Session secret cleared."
+            }
+          : e
+      );
+      saveInventory(next);
+      return next;
+    });
     setPingStatus({ label: "Disconnected", detail: "Session secret cleared.", ok: null });
     onToast("warning", `${family.name} Disconnected`);
+  };
+
+  const handleRemoveFromInventory = (id: string) => {
+    setInventory((prev) => {
+      const next = prev.filter((e) => e.id !== id);
+      saveInventory(next);
+      if (activeId === id) {
+        setActiveId(next[0]?.id ?? "");
+      }
+      if (selectedId === id && next[0]) {
+        setSelectedId(next[0].id);
+      }
+      return next;
+    });
+    setSavedSecrets((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    onToast("info", "Removed from Inventory", id);
   };
 
   const handleSave = async () => {
     setBusy(true);
     try {
-      if (apiKey.trim()) {
-        setSavedSecrets((prev) => ({ ...prev, [family.id]: apiKey.trim() }));
+      const trimmedKey = apiKey.trim();
+      const mask = trimmedKey ? maskSecret(trimmedKey) : savedEntry?.secretMask ?? "";
+      if (trimmedKey) {
+        setSavedSecrets((prev) => ({ ...prev, [family.id]: trimmedKey }));
       }
-      await onSaveKey(family.id, apiKey.trim(), selectedModel);
+      await onSaveKey(family.id, trimmedKey, selectedModel);
+
+      const entry: SavedProviderEntry = {
+        id: family.id,
+        name: family.name,
+        badge: family.badge,
+        runtimeUrl,
+        authProtocol,
+        selectedModel,
+        secretMask: mask,
+        isLocal: family.isLocal,
+        status:
+          pingStatus.ok === true
+            ? "connected"
+            : pingStatus.ok === false
+              ? "failed"
+              : "unchecked",
+        statusLabel: pingStatus.ok === null ? "Unknown" : pingStatus.label,
+        statusDetail: pingStatus.detail
+      };
+
+      setInventory((prev) => {
+        const idx = prev.findIndex((e) => e.id === entry.id);
+        const next = idx >= 0 ? prev.map((e, i) => (i === idx ? entry : e)) : [...prev, entry];
+        saveInventory(next);
+        return next;
+      });
+      setActiveId(entry.id);
+      setNavMode("inventory");
+
       onToast(
         "success",
-        "Connectivity Updated",
+        "Saved to Inventory",
         `${family.name}${selectedModel ? ` · ${selectedModel}` : ""}`
       );
     } finally {
@@ -221,32 +364,204 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
 
   return (
     <div className="flex h-full gap-4">
-      {/* Left Family List */}
-      <div className="flex w-56 shrink-0 flex-col rounded-2xl border border-subtle bg-canvas/70 p-2.5">
-        <div className="mb-2 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
-          Select Family
-        </div>
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
-          {PROVIDER_FAMILIES.map((f) => {
-            const active = f.id === selectedId;
-            return (
+      {/* Left Two-Mode Nav: Inventory <-> Select Family */}
+      <div className="flex w-64 shrink-0 flex-col rounded-2xl border border-subtle bg-canvas/70 p-3">
+        {navMode === "inventory" ? (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Inventory
+              </span>
               <button
-                key={f.id}
-                onClick={() => setSelectedId(f.id)}
-                className={`w-full rounded-xl border px-3 py-2 text-left transition ${
-                  active
-                    ? "border-accent/60 bg-elevated text-primary shadow-sm"
-                    : "border-transparent text-muted hover:bg-elevated/60 hover:text-primary"
-                }`}
+                type="button"
+                onClick={() => setNavMode("catalog")}
+                title="Add provider family"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-subtle bg-elevated/80 text-primary transition hover:border-accent/60 hover:text-accent"
               >
-                <div className="truncate text-xs font-semibold text-primary">{f.name}</div>
-                <div className="mt-0.5 font-mono text-[9px] uppercase tracking-wider text-muted">
-                  {f.badge}
-                </div>
+                <Plus className="h-3.5 w-3.5" />
               </button>
-            );
-          })}
-        </div>
+            </div>
+
+            <div className="mt-3 flex items-end justify-between border-b border-subtle pb-3">
+              <div>
+                <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
+                  LLM Families
+                </div>
+                <div className="text-base font-bold tracking-tight text-primary">
+                  Inventory
+                </div>
+              </div>
+              <span className="rounded-full border border-subtle bg-elevated/80 px-2.5 py-0.5 font-mono text-[10px] text-verified">
+                {inventory.length} {inventory.length === 1 ? "option" : "options"}
+              </span>
+            </div>
+
+            <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
+              {inventory.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-subtle bg-panel/40 px-4 py-8 text-center">
+                  <p className="text-[11px] font-medium text-primary">No saved providers yet</p>
+                  <p className="mt-1 text-[10px] text-muted">
+                    Select a family, enter your API key, pick a live model, and save it here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setNavMode("catalog")}
+                    className="orange-cta mt-3 flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[11px] font-semibold"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Provider
+                  </button>
+                </div>
+              ) : (
+                inventory.map((entry) => {
+                  const isSelected = entry.id === selectedId;
+                  const isActive = entry.id === activeId;
+                  return (
+                    <div
+                      key={entry.id}
+                      onClick={() => {
+                        setSelectedId(entry.id);
+                        setActiveId(entry.id);
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          setSelectedId(entry.id);
+                          setActiveId(entry.id);
+                        }
+                      }}
+                      className={`group cursor-pointer rounded-2xl border p-3 transition ${
+                        isSelected
+                          ? "border-accent/60 bg-elevated shadow-sm"
+                          : "border-subtle bg-panel/60 hover:border-accent/35 hover:bg-elevated/60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas font-mono text-[10px] font-bold uppercase text-primary">
+                          {entry.name.slice(0, 2)}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-md border border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                            {entry.isLocal ? "LOCAL" : "HOSTED"}
+                          </span>
+                          {isActive && (
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-verified" />
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveFromInventory(entry.id);
+                            }}
+                            title="Remove from Inventory"
+                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-subtle bg-canvas text-muted transition hover:border-mismatch/50 hover:text-mismatch"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`mt-2.5 truncate text-xs font-bold ${
+                          isActive ? "text-verified" : "text-primary"
+                        }`}
+                      >
+                        {entry.name}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                        {entry.id} · {entry.authProtocol.toLowerCase()}
+                      </div>
+                      {entry.selectedModel && (
+                        <div className="mt-1 truncate font-mono text-[10px] text-primary/80">
+                          {entry.selectedModel}
+                        </div>
+                      )}
+
+                      <div className="mt-2.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${
+                            entry.status === "connected"
+                              ? "border-verified/40 bg-verified/10 text-verified"
+                              : entry.status === "failed"
+                                ? "border-mismatch/40 bg-mismatch/10 text-mismatch"
+                                : "border-subtle bg-canvas text-muted"
+                          }`}
+                        >
+                          {entry.status === "connected" ? (
+                            <CheckCircle2 className="h-2.5 w-2.5" />
+                          ) : entry.status === "failed" ? (
+                            <AlertCircle className="h-2.5 w-2.5" />
+                          ) : (
+                            <Clock className="h-2.5 w-2.5" />
+                          )}
+                          {entry.status === "connected"
+                            ? "CONNECTED"
+                            : entry.status === "failed"
+                              ? "FAILED"
+                              : "UNCHECKED"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Select Family
+              </span>
+              <button
+                type="button"
+                onClick={() => setNavMode("inventory")}
+                title="Close family selector"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/90 text-white shadow-sm transition hover:bg-accent"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setNavMode("inventory")}
+              className="mt-2.5 flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-[11px] font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to Inventory
+            </button>
+
+            <div className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+              {PROVIDER_FAMILIES.map((f) => {
+                const active = f.id === selectedId;
+                const saved = inventory.some((e) => e.id === f.id);
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setSelectedId(f.id)}
+                    className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${
+                      active
+                        ? "border-accent/60 bg-elevated text-primary shadow-sm"
+                        : "border-subtle/70 bg-panel/40 text-muted hover:bg-elevated/60 hover:text-primary"
+                    }`}
+                  >
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas font-mono text-[10px] font-bold uppercase text-primary">
+                      {f.name.slice(0, 2)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-semibold text-primary">{f.name}</div>
+                      <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-wider text-muted">
+                        {f.isLocal ? "DESKTOP LOCAL" : f.badge}
+                      </div>
+                    </div>
+                    {saved && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-verified" />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Right Chat Setup Pane */}
@@ -318,7 +633,9 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
           <div className="font-mono text-[10px] text-muted">
             {savedSecrets[family.id]
               ? `Saved secret: ${maskSecret(savedSecrets[family.id])}`
-              : "Memory only for this session. Supported chat models are fetched live on entry."}
+              : savedEntry?.secretMask
+                ? `Saved secret: ${savedEntry.secretMask}`
+                : "Memory only for this session. Supported chat models are fetched live on entry."}
           </div>
         </label>
 
