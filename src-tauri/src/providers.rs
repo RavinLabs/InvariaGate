@@ -151,12 +151,6 @@ pub fn detect_providers() -> Vec<ProviderStatus> {
 
     vec![
         ProviderStatus {
-            id: "offline-demo".to_string(),
-            label: "Offline Demo (Zero-Key)".to_string(),
-            available: true,
-            detail: "Deterministic local proposer for instant offline testing".to_string(),
-        },
-        ProviderStatus {
             id: "opencode".to_string(),
             label: "OpenCode CLI".to_string(),
             available: opencode_path.is_some(),
@@ -177,6 +171,12 @@ pub fn detect_providers() -> Vec<ProviderStatus> {
             } else {
                 "Set NVIDIA_API_KEY in .env or Settings".to_string()
             },
+        },
+        ProviderStatus {
+            id: "offline-demo".to_string(),
+            label: "Deterministic Test Fixture".to_string(),
+            available: true,
+            detail: "Used for repeatable local CI & benchmark runs (not an LLM)".to_string(),
         },
     ]
 }
