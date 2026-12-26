@@ -16,7 +16,6 @@ import {
   PanelRightOpen,
   Plus,
   RotateCcw,
-  Send,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -132,8 +131,6 @@ export default function App() {
   const [customScenarios, setCustomScenarios] = useState<Scenario[]>(() => loadCustomScenarios());
   const allScenarios = [...customScenarios, ...scenarios];
   const [selected, setSelected] = useState<Scenario | null>(null);
-  const [promptText, setPromptText] = useState("");
-  const [history, setHistory] = useState<Array<{ req: string; result: RunResult }>>([]);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [latestDetail, setLatestDetail] = useState<TraceDetail | null>(null);
 
@@ -440,14 +437,13 @@ export default function App() {
 
   const enqueueScenarioJob = (sc?: Scenario) => {
     const target = sc ?? selected ?? allScenarios[Math.floor(Math.random() * Math.max(1, allScenarios.length))];
-    const reqText = promptText.trim() || target?.user_request;
-    if (!reqText) return;
+    if (!target) return;
     const job: QueuedJob = {
       id: `job_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      title: promptText.trim() ? reqText.slice(0, 44) : target?.title ?? "Custom Job",
+      title: target.title,
       chaosMode: sc ? sc.default_chaos : chaosMode,
-      userRequest: reqText,
-      scenario: promptText.trim() ? undefined : target ?? undefined,
+      userRequest: target.user_request,
+      scenario: target,
       enqueuedAt: Date.now()
     };
     setWaitingJobs((prev) => [...prev, job]);
@@ -488,32 +484,26 @@ export default function App() {
   const execute = async (overrideScenario?: Scenario) => {
     if (busy) return;
     const sc = overrideScenario ?? selected;
-    const reqText = promptText.trim() || sc?.user_request;
-    if (!reqText) return;
+    if (!sc) return;
 
     setBusy(true);
     try {
-      const useOverride = !promptText.trim() && sc;
       const res = await api.executeRun({
-        scenario_id: useOverride ? sc.id : null,
-        user_request: reqText,
+        scenario_id: sc.id,
+        user_request: sc.user_request,
         mode,
         provider: provider || "nvidia-nim",
         chaos_mode: overrideScenario ? overrideScenario.default_chaos : chaosMode,
-        scenario_override: useOverride
-          ? {
-              action_type: sc.action_type,
-              target_id: sc.target_id,
-              ticket_id: sc.ticket_id ?? null,
-              params: sc.params,
-              idempotency_key: `${sc.idempotency_key}_${Date.now()}`,
-              claimed_summary: `Completed ${sc.title}`
-            }
-          : null
+        scenario_override: {
+          action_type: sc.action_type,
+          target_id: sc.target_id,
+          ticket_id: sc.ticket_id ?? null,
+          params: sc.params,
+          idempotency_key: `${sc.idempotency_key}_${Date.now()}`,
+          claimed_summary: `Completed ${sc.title}`
+        }
       });
       setRunResult(res);
-      setHistory((prev) => [...prev, { req: reqText, result: res }]);
-      setPromptText("");
       const detail = await api.getTraceDetail(res.trace_id);
       setLatestDetail(detail);
       pushToast(
@@ -675,7 +665,6 @@ export default function App() {
               <button
                 onClick={() => {
                   setSelected(null);
-                  setPromptText("");
                   setRunResult(null);
                 }}
                 className="flex w-full items-center gap-2 rounded-xl border border-subtle bg-elevated/60 px-3 py-2 text-xs font-medium text-primary transition hover:border-accent/40 hover:bg-elevated"
@@ -691,7 +680,6 @@ export default function App() {
               onSelect={(sc) => {
                 setSelected(sc);
                 setChaosMode(sc.default_chaos);
-                setPromptText("");
               }}
               onImportFile={(file) => {
                 void file.text().then((text) => {
@@ -794,8 +782,8 @@ export default function App() {
 
       {/* CENTER WORKSPACE (Floating Rounded-Rectangle Panel) */}
       <div className="glass-surface flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-4">
-          <div className="flex items-center gap-2 min-w-0">
+        <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-subtle/70 px-4">
+          <div className="flex min-w-0 items-center gap-2">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
@@ -810,7 +798,47 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <ComposerModelPicker
+              inventory={inventory}
+              activeProviderId={activeInventoryId}
+              activeModel={activeModel}
+              thinking={thinking}
+              direction="down"
+              align="right"
+              onSelect={(entryId, model, entry) => {
+                setActiveInventoryId(entryId);
+                setActiveModel(model);
+                if (entry.isCli) {
+                  setProvider(entry.cliCommand || "opencode");
+                } else if (entryId === "nvidia-nim") {
+                  setProvider("nvidia-nim");
+                  void api
+                    .saveSettings({ nvidiaModel: model })
+                    .then((updated) => setProviders(updated))
+                    .catch(() => {});
+                }
+                pushToast("info", "Model Selected", `${entry.name} · ${model}`);
+              }}
+              onToggleThinking={setThinking}
+              onOpenProviders={() => {
+                setSettingsTab("providers");
+                setSettingsOpen(true);
+              }}
+            />
+            <AnimatedSelect
+              value={chaosMode}
+              onChange={setChaosMode}
+              direction="down"
+              align="right"
+              prefix="Chaos:"
+              title="Inject downstream fault mode"
+              options={CHAOS_MODES.map((c) => ({
+                value: c,
+                label: c
+              }))}
+            />
+
             {/* Mode Toggle Pill */}
             <div className="relative flex rounded-xl border border-subtle bg-elevated/60 p-0.5 text-[11px]">
               {(["baseline", "invariagate"] as const).map((m) => (
@@ -909,77 +937,6 @@ export default function App() {
             }}
           />
         </main>
-
-        {/* Floating Bottom Composer (FreeHand style) */}
-        <div className="min-w-0 shrink-0 px-4 pb-4 pt-1">
-          <div className="glass-surface mx-auto w-full max-w-3xl rounded-2xl p-2.5">
-            <textarea
-              rows={2}
-              value={promptText}
-              onChange={(e) => setPromptText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void execute();
-                }
-              }}
-              placeholder={
-                selected
-                  ? `Selected: ${selected.user_request} (or type a custom / adversarial prompt)`
-                  : "Describe an operation or paste an adversarial request..."
-              }
-              className="w-full resize-none bg-transparent px-2 py-1 text-xs text-primary outline-none placeholder:text-muted"
-            />
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 px-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <ComposerModelPicker
-                  inventory={inventory}
-                  activeProviderId={activeInventoryId}
-                  activeModel={activeModel}
-                  thinking={thinking}
-                  onSelect={(entryId, model, entry) => {
-                    setActiveInventoryId(entryId);
-                    setActiveModel(model);
-                    if (entry.isCli) {
-                      setProvider(entry.cliCommand || "opencode");
-                    } else if (entryId === "nvidia-nim") {
-                      setProvider("nvidia-nim");
-                      void api
-                        .saveSettings({ nvidiaModel: model })
-                        .then((updated) => setProviders(updated))
-                        .catch(() => {});
-                    }
-                    pushToast("info", "Model Selected", `${entry.name} · ${model}`);
-                  }}
-                  onToggleThinking={setThinking}
-                  onOpenProviders={() => {
-                    setSettingsTab("providers");
-                    setSettingsOpen(true);
-                  }}
-                />
-                <AnimatedSelect
-                  value={chaosMode}
-                  onChange={setChaosMode}
-                  direction="up"
-                  prefix="Chaos:"
-                  title="Inject downstream fault mode"
-                  options={CHAOS_MODES.map((c) => ({
-                    value: c,
-                    label: c
-                  }))}
-                />
-              </div>
-              <motion.button
-                whileTap={{ scale: 0.94 }}
-                onClick={() => void execute()}
-                disabled={busy}
-                className="orange-cta ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" /> Execute
-              </motion.button>
-            </div>
-          </div>
-        </div>
 
         <TerminalDrawer
           open={terminalOpen}
@@ -1453,7 +1410,7 @@ export default function App() {
                         <button
                           onClick={() =>
                             void api.clearTraces().then(() => {
-                              setHistory([]);
+                              setSlotHistory({});
                               setRunResult(null);
                               setLatestDetail(null);
                               pushToast("warning", "Local Traces Cleared");

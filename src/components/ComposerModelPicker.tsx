@@ -8,6 +8,8 @@ interface ComposerModelPickerProps {
   activeProviderId: string;
   activeModel: string;
   thinking: boolean;
+  direction?: "up" | "down";
+  align?: "left" | "right";
   onSelect: (providerId: string, model: string, entry: SavedProviderEntry) => void;
   onToggleThinking: (value: boolean) => void;
   onOpenProviders: () => void;
@@ -46,6 +48,8 @@ export function ComposerModelPicker({
   activeProviderId,
   activeModel,
   thinking,
+  direction = "up",
+  align = "left",
   onSelect,
   onToggleThinking,
   onOpenProviders
@@ -158,11 +162,13 @@ export function ComposerModelPicker({
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            initial={{ opacity: 0, y: direction === "up" ? 6 : -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            exit={{ opacity: 0, y: direction === "up" ? 6 : -6, scale: 0.98 }}
             transition={{ duration: 0.14 }}
-            className="glass-surface absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-2xl border border-subtle bg-panel/95 shadow-2xl backdrop-blur-xl"
+            className={`glass-surface absolute z-50 w-80 overflow-hidden rounded-2xl border border-subtle bg-panel/95 shadow-2xl backdrop-blur-xl ${
+              direction === "up" ? "bottom-full mb-2" : "top-full mt-2"
+            } ${align === "right" ? "right-0" : "left-0"}`}
           >
             {/* Search */}
             <div className="border-b border-subtle p-2">

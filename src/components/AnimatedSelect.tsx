@@ -15,6 +15,7 @@ interface AnimatedSelectProps {
   onChange: (value: string) => void;
   prefix?: string;
   direction?: "up" | "down";
+  align?: "left" | "right";
   title?: string;
   className?: string;
 }
@@ -25,6 +26,7 @@ export function AnimatedSelect({
   onChange,
   prefix,
   direction = "up",
+  align = "left",
   title,
   className = ""
 }: AnimatedSelectProps) {
@@ -73,9 +75,9 @@ export function AnimatedSelect({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: direction === "up" ? 6 : -6, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 520, damping: 34 }}
-            className={`glass-surface absolute left-0 z-50 min-w-[200px] overflow-hidden rounded-2xl border border-subtle bg-panel/95 p-1.5 shadow-2xl backdrop-blur-xl ${
+            className={`glass-surface absolute z-50 min-w-[200px] overflow-hidden rounded-2xl border border-subtle bg-panel/95 p-1.5 shadow-2xl backdrop-blur-xl ${
               direction === "up" ? "bottom-full mb-2" : "top-full mt-2"
-            }`}
+            } ${align === "right" ? "right-0" : "left-0"}`}
           >
             {options.map((opt) => {
               const active = opt.value === value;
