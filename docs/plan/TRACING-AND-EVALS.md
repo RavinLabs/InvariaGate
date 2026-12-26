@@ -47,7 +47,14 @@ Before any record is written to SQLite, `audit-ledger.jsonl`, or exported to Fut
 
 Future AGI provides official SDKs for **Python** and **TypeScript** (not Rust). Since Node.js v24.15.0 is installed locally, `agent-bridge/` uses `@traceai/fi-core` to export traces whenever `FI_API_KEY` and `FI_SECRET_KEY` are configured:
 
-- Maps local `trace_id` and `spans` to OpenTelemetry spans exported to `app.futureagi.com`.
+- Maps local runs to **5 real OpenTelemetry spans per scenario** (**100 spans total** across 20 scenarios) exported to `app.futureagi.com` via `provider.getTracer("invariagate-monitor", "0.1.0")` and `provider.forceFlush()`:
+  - `invariagate.run:<scenario_id>` (`fi.span.kind = AGENT`)
+  - `invariagate.policy_check` (`fi.span.kind = GUARDRAIL`)
+  - `invariagate.tool_execute` (`fi.span.kind = TOOL`)
+  - `invariagate.db_readback` (`fi.span.kind = RETRIEVER`)
+  - `invariagate.verdict` (`fi.span.kind = EVALUATOR`)
+- **Works with zero OpenAI API key:** Uses `@traceai/fi-core` directly, supporting `NVIDIA_API_KEY`, `OpenCode CLI`, and `Codex CLI`.
+- **Why Not Omega?** Future AGI Omega is explicitly optional and requires Docker for its Studio UI. InvariaGate uses an offline-first, Docker-less Rust Reference Monitor + `rig-core` desktop runtime.
 - Tags every trace with attributes:
   - `invariagate.mode`: `baseline` | `invariagate`
   - `invariagate.provider`: `opencode` | `codex` | `nvidia-nim` | `offline-demo`
