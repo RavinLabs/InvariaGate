@@ -683,30 +683,6 @@ export default function App() {
                     </span>
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (settingsOpen) {
-                      setSettingsOpen(false);
-                      setScenariosPaneOpen(true);
-                    } else {
-                      setScenariosPaneOpen((v) => !v);
-                    }
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen && scenariosPaneOpen
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ListChecks className="h-3.5 w-3.5 text-sky-400" />
-                    <span>Scenarios</span>
-                  </span>
-                  <span className="rounded-md border border-subtle bg-canvas/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
-                    {allScenarios.length}
-                  </span>
-                </button>
               </div>
 
             </nav>
