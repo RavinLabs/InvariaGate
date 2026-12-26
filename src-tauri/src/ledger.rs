@@ -128,7 +128,10 @@ impl AuditLedger {
             record_hash,
         };
 
-        let mut file = OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         writeln!(file, "{}", serde_json::to_string(&receipt)?)?;
         Ok(receipt)
     }
@@ -145,8 +148,9 @@ impl AuditLedger {
             if line.trim().is_empty() {
                 continue;
             }
-            let r: LedgerReceipt = serde_json::from_str(&line)
-                .map_err(|e| AppError::new("LEDGER_CORRUPT", format!("corrupt JSONL line: {}", e)))?;
+            let r: LedgerReceipt = serde_json::from_str(&line).map_err(|e| {
+                AppError::new("LEDGER_CORRUPT", format!("corrupt JSONL line: {}", e))
+            })?;
             out.push(r);
         }
         Ok(out)

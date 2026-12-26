@@ -1,5 +1,7 @@
 use crate::db::Database;
-use crate::models::{ApiCallRecord, AppError, ContextSnapshot, SpanRecord, TraceDetail, TraceSummary};
+use crate::models::{
+    ApiCallRecord, AppError, ContextSnapshot, SpanRecord, TraceDetail, TraceSummary,
+};
 use crate::redact::{redact_json, redact_text};
 use chrono::Utc;
 use rusqlite::params;

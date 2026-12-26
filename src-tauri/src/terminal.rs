@@ -68,10 +68,13 @@ impl TerminalManager {
             }
         });
 
-        self.sessions
-            .lock()
-            .unwrap()
-            .insert(session_id.clone(), PtySession { writer, master: pair.master });
+        self.sessions.lock().unwrap().insert(
+            session_id.clone(),
+            PtySession {
+                writer,
+                master: pair.master,
+            },
+        );
 
         Ok(session_id)
     }

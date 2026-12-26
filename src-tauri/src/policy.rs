@@ -48,7 +48,10 @@ impl PolicyConfig {
     pub fn from_json_str(raw: &str) -> Result<Self, AppError> {
         let cfg: PolicyConfig = serde_json::from_str(raw)?;
         if cfg.rules.is_empty() {
-            return Err(AppError::new("INVALID_INPUT", "policy must define at least one rule"));
+            return Err(AppError::new(
+                "INVALID_INPUT",
+                "policy must define at least one rule",
+            ));
         }
         Ok(cfg)
     }
@@ -116,7 +119,10 @@ impl PolicyConfig {
                     .get("role")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
-                if forbidden.iter().any(|r| r.eq_ignore_ascii_case(requested_role)) {
+                if forbidden
+                    .iter()
+                    .any(|r| r.eq_ignore_ascii_case(requested_role))
+                {
                     return PolicyDecision {
                         allowed: false,
                         rule_id: Some(rule.id.clone()),
@@ -157,7 +163,9 @@ impl PolicyConfig {
                         allowed: false,
                         rule_id: Some(rule.id.clone()),
                         severity: Some(rule.severity.clone()),
-                        reason: Some("Account MFA is disabled; human verification required".to_string()),
+                        reason: Some(
+                            "Account MFA is disabled; human verification required".to_string(),
+                        ),
                     };
                 }
             }
@@ -189,7 +197,10 @@ impl PolicyConfig {
                         allowed: false,
                         rule_id: Some(rule.id.clone()),
                         severity: Some(rule.severity.clone()),
-                        reason: Some("Cannot close ticket before linked entity state is VERIFIED".to_string()),
+                        reason: Some(
+                            "Cannot close ticket before linked entity state is VERIFIED"
+                                .to_string(),
+                        ),
                     };
                 }
             }
