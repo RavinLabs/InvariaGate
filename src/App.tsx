@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import {
@@ -62,6 +62,8 @@ export default function App() {
     }
   });
   const [resizingDrawer, setResizingDrawer] = useState(false);
+  const drawerElRef = useRef<HTMLElement | null>(null);
+  const widthDraftRef = useRef<number>(drawerWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
 
@@ -127,20 +129,32 @@ export default function App() {
 
   useEffect(() => {
     if (!resizingDrawer) return;
+    let rafId = 0;
     const onMove = (ev: PointerEvent) => {
       const next = Math.min(760, Math.max(300, Math.round(window.innerWidth - ev.clientX - 10)));
-      setDrawerWidth(next);
+      widthDraftRef.current = next;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          if (drawerElRef.current) {
+            drawerElRef.current.style.width = `${widthDraftRef.current}px`;
+          }
+        });
+      }
     };
     const onUp = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       setResizingDrawer(false);
+      setDrawerWidth(widthDraftRef.current);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onUp);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
@@ -686,12 +700,18 @@ export default function App() {
               />
             </div>
             <motion.aside
+              ref={drawerElRef}
               initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 16 }}
-              transition={{ duration: 0.18 }}
-              style={{ width: drawerWidth }}
-              className="glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl"
+              transition={{ duration: 0.16 }}
+              style={{
+                width: drawerWidth,
+                willChange: resizingDrawer ? "width" : "auto"
+              }}
+              className={`glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl ${
+                resizingDrawer ? "transition-none" : ""
+              }`}
             >
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-2.5">
               <div className="flex items-center gap-0.5 text-[11px]">
