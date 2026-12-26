@@ -65,6 +65,9 @@ export default function App() {
   const drawerElRef = useRef<HTMLElement | null>(null);
   const widthDraftRef = useRef<number>(drawerWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"providers" | "keys" | "policy" | "data">(
+    "providers"
+  );
   const [terminalOpen, setTerminalOpen] = useState(false);
 
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
@@ -913,7 +916,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* FREEHAND-STYLE SETTINGS MODAL DIALOG */}
+      {/* 2-PANE SETTINGS MODAL (Left Nav + Right Focused Pane) */}
       <AnimatePresence>
         {settingsOpen && (
           <motion.div
@@ -924,146 +927,242 @@ export default function App() {
             onClick={() => setSettingsOpen(false)}
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-surface max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6"
+              className="flex h-[76vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-subtle bg-panel shadow-2xl"
             >
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-base font-semibold">Settings</h2>
-                <button
-                  onClick={() => setSettingsOpen(false)}
-                  className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="space-y-5 text-xs">
-                <div>
-                  <div className="mb-2 font-semibold text-primary">Providers</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {providers.map((p) => (
-                      <div key={p.id} className="rounded-xl border border-subtle bg-canvas p-2.5">
-                        <div className="flex justify-between font-medium">
-                          <span>{p.label}</span>
-                          <span className={p.available ? "text-verified" : "text-muted"}>
-                            {p.available ? "READY" : "OFFLINE"}
-                          </span>
-                        </div>
-                        <div className="mt-1 truncate font-mono text-[10px] text-muted">
-                          {p.detail}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mb-2 font-semibold text-primary">
-                    Runtime API Keys & Future AGI Region (Memory Only)
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="password"
-                      value={nvidiaKey}
-                      onChange={(e) => setNvidiaKey(e.target.value)}
-                      placeholder="NVIDIA_API_KEY (nvapi-...)"
-                      className="rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                    />
-                    <input
-                      value={nvidiaModel}
-                      onChange={(e) => setNvidiaModel(e.target.value)}
-                      placeholder="NVIDIA_MODEL"
-                      className="rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                    />
-                    <input
-                      type="password"
-                      value={fiKey}
-                      onChange={(e) => setFiKey(e.target.value)}
-                      placeholder="FI_API_KEY"
-                      className="rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                    />
-                    <input
-                      type="password"
-                      value={fiSecret}
-                      onChange={(e) => setFiSecret(e.target.value)}
-                      placeholder="FI_SECRET_KEY"
-                      className="rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                    />
-                    <select
-                      value={fiRegion}
-                      onChange={(e) => setFiRegion(e.target.value)}
-                      className="col-span-2 rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                    >
-                      <option value="us-ohio">Future AGI Region: US (Ohio)</option>
-                      <option value="eu-frankfurt">Future AGI Region: EU (Frankfurt)</option>
-                    </select>
+              {/* Left Settings Nav */}
+              <aside className="flex w-52 shrink-0 flex-col border-r border-subtle bg-elevated/45 p-3">
+                <div className="mb-3 px-2 text-sm font-semibold text-primary">Settings</div>
+                <nav className="space-y-1 text-xs">
+                  {(
+                    [
+                      { id: "providers", label: "Providers" },
+                      { id: "keys", label: "API Keys & Region" },
+                      { id: "policy", label: "Policy Rules" },
+                      { id: "data", label: "Data & Reset" }
+                    ] as const
+                  ).map((item) => (
                     <button
-                      onClick={() =>
-                        void api
-                          .saveSettings({
-                            nvidiaApiKey: nvidiaKey,
-                            nvidiaModel,
-                            fiApiKey: fiKey,
-                            fiSecretKey: fiSecret,
-                            fiRegion
-                          })
-                          .then((updated) => {
-                            setProviders(updated);
-                            pushToast("success", "Settings Applied", `Region: ${fiRegion}`);
-                          })
-                      }
-                      className="orange-cta rounded-xl py-2 font-semibold"
+                      key={item.id}
+                      onClick={() => setSettingsTab(item.id)}
+                      className={`w-full rounded-xl px-3 py-2 text-left font-medium transition ${
+                        settingsTab === item.id
+                          ? "bg-panel text-primary shadow-sm ring-1 ring-accent/40"
+                          : "text-muted hover:bg-panel/60 hover:text-primary"
+                      }`}
                     >
-                      Apply Keys
+                      {item.label}
                     </button>
-                    <button
-                      onClick={() =>
-                        void api.clearTraces().then(() => {
-                          setHistory([]);
-                          setRunResult(null);
-                          setLatestDetail(null);
-                          pushToast("warning", "Local Traces Cleared");
-                        })
-                      }
-                      className="rounded-xl border border-mismatch/40 bg-mismatch/10 py-2 font-medium text-mismatch hover:bg-mismatch/20"
-                    >
-                      Clear Local Traces
-                    </button>
-                  </div>
+                  ))}
+                </nav>
+                <div className="mt-auto px-2 pt-3 font-mono text-[10px] text-muted">
+                  InvariaGate v0.1.0
                 </div>
+              </aside>
 
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <span className="font-semibold text-primary">
-                      Policy-as-Code (`invariants.json`)
-                    </span>
-                    <span className="font-mono text-[10px] text-muted">
-                      {policyHash.slice(0, 16)}...
-                    </span>
-                  </div>
-                  <textarea
-                    value={policyText}
-                    onChange={(e) => setPolicyText(e.target.value)}
-                    rows={10}
-                    className="w-full rounded-xl border border-subtle bg-canvas p-3 font-mono text-[11px] outline-none focus:border-accent"
-                  />
+              {/* Right Settings Content Pane */}
+              <section className="flex min-w-0 flex-1 flex-col">
+                <div className="flex h-13 shrink-0 items-center justify-between border-b border-subtle px-6">
+                  <h2 className="text-sm font-semibold text-primary">
+                    {settingsTab === "providers"
+                      ? "Connected Providers"
+                      : settingsTab === "keys"
+                        ? "Runtime API Keys & Future AGI Region"
+                        : settingsTab === "policy"
+                          ? "Policy-as-Code (invariants.json)"
+                          : "Data & Local Storage"}
+                  </h2>
                   <button
-                    onClick={() =>
-                      void api.updatePolicy(policyText).then((res) => {
-                        setPolicyHash(res.hash);
-                        pushToast("success", "Policy Saved", res.hash.slice(0, 12));
-                      })
-                    }
-                    className="mt-2 rounded-xl bg-verified px-4 py-1.5 font-semibold text-canvas hover:bg-verified/90"
+                    onClick={() => setSettingsOpen(false)}
+                    className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
+                    aria-label="Close settings"
                   >
-                    Validate & Save Policy
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
-              </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-6 text-xs">
+                  {settingsTab === "providers" && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {providers.map((p) => (
+                        <div
+                          key={p.id}
+                          className="rounded-xl border border-subtle bg-canvas p-4 transition hover:border-accent/40"
+                        >
+                          <div className="flex items-center justify-between font-medium">
+                            <span className="text-primary">{p.label}</span>
+                            <span
+                              className={`rounded-md px-2 py-0.5 font-mono text-[10px] ${
+                                p.available
+                                  ? "bg-verified/15 text-verified"
+                                  : "bg-elevated text-muted"
+                              }`}
+                            >
+                              {p.available ? "READY" : "OFFLINE"}
+                            </span>
+                          </div>
+                          <div className="mt-2 break-all font-mono text-[10px] text-muted">
+                            {p.detail}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {settingsTab === "keys" && (
+                    <div className="max-w-lg space-y-3">
+                      <p className="text-[11px] text-muted">
+                        Keys stay in memory for this session only. They are never logged, written to SQLite, or exported.
+                      </p>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-muted">NVIDIA API Key</span>
+                        <input
+                          type="password"
+                          value={nvidiaKey}
+                          onChange={(e) => setNvidiaKey(e.target.value)}
+                          placeholder="nvapi-..."
+                          className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-muted">NVIDIA Model</span>
+                        <input
+                          value={nvidiaModel}
+                          onChange={(e) => setNvidiaModel(e.target.value)}
+                          placeholder="meta/llama-3.3-70b-instruct"
+                          className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-[11px] font-medium text-muted">FI_API_KEY</span>
+                          <input
+                            type="password"
+                            value={fiKey}
+                            onChange={(e) => setFiKey(e.target.value)}
+                            placeholder="Future AGI API key"
+                            className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] font-medium text-muted">FI_SECRET_KEY</span>
+                          <input
+                            type="password"
+                            value={fiSecret}
+                            onChange={(e) => setFiSecret(e.target.value)}
+                            placeholder="Future AGI secret"
+                            className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                          />
+                        </label>
+                      </div>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-muted">Future AGI Data Region</span>
+                        <select
+                          value={fiRegion}
+                          onChange={(e) => setFiRegion(e.target.value)}
+                          className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
+                        >
+                          <option value="us-ohio">US (Ohio)</option>
+                          <option value="eu-frankfurt">EU (Frankfurt)</option>
+                        </select>
+                      </label>
+                      <button
+                        onClick={() =>
+                          void api
+                            .saveSettings({
+                              nvidiaApiKey: nvidiaKey,
+                              nvidiaModel,
+                              fiApiKey: fiKey,
+                              fiSecretKey: fiSecret,
+                              fiRegion
+                            })
+                            .then((updated) => {
+                              setProviders(updated);
+                              pushToast("success", "Settings Applied", `Region: ${fiRegion}`);
+                            })
+                        }
+                        className="orange-cta rounded-xl px-5 py-2 font-semibold"
+                      >
+                        Apply Runtime Keys
+                      </button>
+                    </div>
+                  )}
+
+                  {settingsTab === "policy" && (
+                    <div className="flex h-full flex-col gap-3">
+                      <div className="flex items-center justify-between text-[11px] text-muted">
+                        <span>Rules enforced outside the LLM context by Rust.</span>
+                        <span className="font-mono">hash: {policyHash.slice(0, 16)}...</span>
+                      </div>
+                      <textarea
+                        value={policyText}
+                        onChange={(e) => setPolicyText(e.target.value)}
+                        rows={16}
+                        className="w-full flex-1 rounded-xl border border-subtle bg-canvas p-3 font-mono text-[11px] outline-none focus:border-accent"
+                      />
+                      <div>
+                        <button
+                          onClick={() =>
+                            void api.updatePolicy(policyText).then((res) => {
+                              setPolicyHash(res.hash);
+                              pushToast("success", "Policy Saved", res.hash.slice(0, 12));
+                            })
+                          }
+                          className="rounded-xl bg-verified px-5 py-2 font-semibold text-canvas hover:bg-verified/90"
+                        >
+                          Validate & Save Policy
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {settingsTab === "data" && (
+                    <div className="max-w-lg space-y-3">
+                      <div className="rounded-xl border border-subtle bg-canvas p-4">
+                        <div className="font-semibold text-primary">Reset Operational Seed DB</div>
+                        <p className="mt-1 text-[11px] text-muted">
+                          Restores accounts, subscriptions, orders, and tickets back to their initial clean state.
+                        </p>
+                        <button
+                          onClick={() =>
+                            void api.resetSeedState().then(() => {
+                              void refreshAll();
+                              pushToast("info", "Seed DB Reset");
+                            })
+                          }
+                          className="mt-3 rounded-xl border border-subtle bg-elevated px-4 py-1.5 font-medium text-primary hover:border-accent"
+                        >
+                          Reset Seed Database
+                        </button>
+                      </div>
+
+                      <div className="rounded-xl border border-mismatch/35 bg-mismatch/5 p-4">
+                        <div className="font-semibold text-mismatch">Clear Local Traces & HITL Queue</div>
+                        <p className="mt-1 text-[11px] text-muted">
+                          Permanently deletes local trace spans, context snapshots, API call logs, and pending escalations.
+                        </p>
+                        <button
+                          onClick={() =>
+                            void api.clearTraces().then(() => {
+                              setHistory([]);
+                              setRunResult(null);
+                              setLatestDetail(null);
+                              pushToast("warning", "Local Traces Cleared");
+                            })
+                          }
+                          className="mt-3 rounded-xl border border-mismatch/40 bg-mismatch/10 px-4 py-1.5 font-medium text-mismatch hover:bg-mismatch/20"
+                        >
+                          Clear Local Traces
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
             </motion.div>
           </motion.div>
         )}
