@@ -848,7 +848,7 @@ export default function App() {
               }`}
             >
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-2.5">
-              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pr-2 text-[11px]">
+              <div className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden pr-2 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {openTabs.map((tab) => {
                   const meta = {
                     hitl: { label: `HITL (${hitl.length})`, icon: ShieldAlert },
