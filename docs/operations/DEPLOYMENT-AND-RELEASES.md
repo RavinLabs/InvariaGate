@@ -42,7 +42,19 @@ npm run tauri dev
 
 ---
 
-## 4. App Icons
+## 4. Faster Local & CI Dev/Test Builds (Windows / Linux / macOS)
+
+`src-tauri/Cargo.toml` enables cross-platform zero-compromise speedups without affecting release binaries:
+- `crate-type = ["lib"]` skips redundant `cdylib` and `staticlib` linking during desktop builds.
+- `[profile.dev]` sets `debug = "line-tables-only"` and `incremental = true` (keeps exact file:line backtraces while cutting `.pdb`/DWARF link time).
+- `[profile.dev.package."*"]` sets `opt-level = 2` so dependencies stay fast at runtime without recompiling on your edits.
+- Iterate quickly with `cargo test --manifest-path src-tauri/Cargo.toml --lib`.
+- **Windows:** Adding `src-tauri\target` to Windows Defender Exclusions typically gives the biggest local speedup (2-3x faster linking).
+- **Linux / macOS / CI:** Optional faster linkers (`mold`, `lld-link`) and `sccache` can be enabled per environment without changing `Cargo.toml`.
+
+---
+
+## 5. App Icons
 
 Desktop icons in `src-tauri/icons/` (`icon.ico`, `icon.icns`, `icon.png`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`) are generated directly from the full-bleed 1024x1024 vector source [assets/logo.svg](../../assets/logo.svg):
 
