@@ -11,9 +11,12 @@ import {
   Globe,
   KeyRound,
   Link2,
+  LogIn,
   Minus,
   Plus,
+  RefreshCw,
   Search,
+  Terminal,
   Unlink,
   X
 } from "lucide-react";
@@ -27,6 +30,9 @@ interface ProviderFamily {
   authProtocol: string;
   modelsDevKey?: string;
   isLocal?: boolean;
+  isCli?: boolean;
+  cliCommand?: string;
+  supportsChatGptLogin?: boolean;
 }
 
 interface DiscoveredModel {
@@ -36,7 +42,18 @@ interface DiscoveredModel {
   capability?: string;
 }
 
-interface SavedProviderEntry {
+interface DetectedCliInfo {
+  id: string;
+  name: string;
+  command: string;
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+  models: string[];
+  auth_hint: string;
+}
+
+export interface SavedProviderEntry {
   id: string;
   name: string;
   badge: string;
@@ -45,14 +62,17 @@ interface SavedProviderEntry {
   selectedModel: string;
   secretMask: string;
   isLocal?: boolean;
+  isCli?: boolean;
+  cliCommand?: string;
+  models?: string[];
   status: "unchecked" | "connected" | "failed";
   statusLabel: string;
   statusDetail: string;
 }
 
-const INVENTORY_STORAGE_KEY = "invariagate:provider-inventory";
+export const INVENTORY_STORAGE_KEY = "invariagate:provider-inventory";
 
-function loadInventory(): SavedProviderEntry[] {
+export function loadInventory(): SavedProviderEntry[] {
   try {
     const raw = window.localStorage.getItem(INVENTORY_STORAGE_KEY);
     if (!raw) return [];
@@ -72,6 +92,9 @@ function saveInventory(entries: SavedProviderEntry[]) {
 }
 
 const PROVIDER_FAMILIES: ProviderFamily[] = [
+  { id: "opencode-cli", name: "OpenCode CLI", badge: "LOCAL CLI", defaultUrl: "cli://opencode", authProtocol: "Local CLI (No API Key)", isLocal: true, isCli: true, cliCommand: "opencode" },
+  { id: "codex-cli", name: "Codex CLI (ChatGPT)", badge: "CHATGPT CLI", defaultUrl: "cli://codex", authProtocol: "ChatGPT Account / CLI", isLocal: true, isCli: true, cliCommand: "codex", supportsChatGptLogin: true },
+  { id: "custom-cli", name: "Custom CLI", badge: "ANY CLI", defaultUrl: "cli://custom", authProtocol: "Local CLI (No API Key)", isLocal: true, isCli: true, cliCommand: "" },
   { id: "nvidia-nim", name: "NVIDIA NIM", badge: "NVIDIA-NIM", defaultUrl: "https://integrate.api.nvidia.com/v1", authProtocol: "API Key", modelsDevKey: "nvidia" },
   { id: "openai", name: "OpenAI API", badge: "OPENAI", defaultUrl: "https://api.openai.com/v1", authProtocol: "API Key", modelsDevKey: "openai" },
   { id: "anthropic", name: "Anthropic", badge: "ANTHROPIC", defaultUrl: "https://api.anthropic.com/v1", authProtocol: "API Key", modelsDevKey: "anthropic" },
@@ -89,6 +112,7 @@ const PROVIDER_FAMILIES: ProviderFamily[] = [
 interface ProviderSetupPanelProps {
   onToast: (kind: "success" | "warning" | "error" | "info", title: string, detail?: string) => void;
   onSaveKey: (familyId: string, apiKey: string, model: string) => Promise<void>;
+  onInventoryChange?: (entries: SavedProviderEntry[]) => void;
 }
 
 function maskSecret(val: string): string {
@@ -102,21 +126,23 @@ function formatCtx(tokens?: number): string | undefined {
   return `${Math.round(tokens / 1000)}k`;
 }
 
-export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelProps) {
+export function ProviderSetupPanel({ onToast, onSaveKey, onInventoryChange }: ProviderSetupPanelProps) {
   const [inventory, setInventory] = useState<SavedProviderEntry[]>(() => loadInventory());
   const [navMode, setNavMode] = useState<"inventory" | "catalog">(() =>
     loadInventory().length > 0 ? "inventory" : "catalog"
   );
-  const [selectedId, setSelectedId] = useState(() => loadInventory()[0]?.id ?? "nvidia-nim");
+  const [selectedId, setSelectedId] = useState(() => loadInventory()[0]?.id ?? "opencode-cli");
   const [activeId, setActiveId] = useState<string>(() => loadInventory()[0]?.id ?? "");
-  const [authProtocol, setAuthProtocol] = useState("API Key");
-  const [runtimeUrl, setRuntimeUrl] = useState("https://integrate.api.nvidia.com/v1");
+  const [authProtocol, setAuthProtocol] = useState("Local CLI (No API Key)");
+  const [runtimeUrl, setRuntimeUrl] = useState("cli://opencode");
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [savedSecrets, setSavedSecrets] = useState<Record<string, string>>({});
   const [selectedModel, setSelectedModel] = useState("");
   const [discoveredModels, setDiscoveredModels] = useState<DiscoveredModel[]>([]);
   const [modelsDevCatalog, setModelsDevCatalog] = useState<Record<string, unknown> | null>(null);
+  const [detectedClis, setDetectedClis] = useState<DetectedCliInfo[]>([]);
+  const [customCliCmd, setCustomCliCmd] = useState("");
   const [discovering, setDiscovering] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
@@ -144,6 +170,10 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
       .fetchModelsDev()
       .then((catalog) => setModelsDevCatalog(catalog))
       .catch(() => setModelsDevCatalog(null));
+    api
+      .detectLocalClis()
+      .then((clis) => setDetectedClis(clis))
+      .catch(() => setDetectedClis([]));
   }, []);
 
   // Close searchable model dropdown on outside click
@@ -180,9 +210,16 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
     const existingEntry = inventory.find((e) => e.id === family.id);
     setRuntimeUrl(existingEntry?.runtimeUrl ?? family.defaultUrl);
     setAuthProtocol(existingEntry?.authProtocol ?? family.authProtocol);
+    if (family.id === "custom-cli") {
+      setCustomCliCmd(existingEntry?.cliCommand ?? "");
+    }
     const existingSecret = savedSecrets[family.id] ?? "";
     setApiKey(existingSecret);
-    setDiscoveredModels([]);
+    setDiscoveredModels(
+      existingEntry?.models?.length
+        ? existingEntry.models.map((id) => ({ id }))
+        : []
+    );
     setSelectedModel(existingEntry?.selectedModel ?? "");
     setModelSearch("");
     setPickerOpen(false);
@@ -200,10 +237,15 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
           }
         : { label: "Unknown", detail: "Last runtime check.", ok: null }
     );
+    if (family.isCli) {
+      const cmd = family.id === "custom-cli" ? existingEntry?.cliCommand : family.cliCommand;
+      void runCliDiscovery(cmd, true);
+    }
   }, [family]);
 
-  // Real auto-discovery when user enters a token (debounced 500ms) or selects a local runtime
+  // Real auto-discovery when user enters a token (debounced 500ms) or selects a local HTTP runtime
   useEffect(() => {
+    if (family.isCli) return;
     const token = apiKey.trim();
     if (!family.isLocal && token.length < 10) {
       setDiscoveredModels([]);
@@ -213,7 +255,72 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
       void runLiveDiscovery(runtimeUrl, token || undefined, true);
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [apiKey, runtimeUrl, family.id, family.isLocal]);
+  }, [apiKey, runtimeUrl, family.id, family.isLocal, family.isCli]);
+
+  const runCliDiscovery = async (extraCmd?: string, silent = false) => {
+    setDiscovering(true);
+    try {
+      const clis = await api.detectLocalClis(extraCmd);
+      setDetectedClis(clis);
+      const targetCmd = (extraCmd ?? family.cliCommand ?? "").trim().toLowerCase();
+      const match = clis.find(
+        (c) =>
+          (family.id === "opencode-cli" && c.id === "opencode") ||
+          (family.id === "codex-cli" && c.id === "codex") ||
+          (targetCmd && c.command.toLowerCase() === targetCmd)
+      );
+      if (match && match.installed) {
+        const models = match.models.map((id) => ({ id }));
+        setDiscoveredModels(models);
+        setRuntimeUrl(match.path ?? `cli://${match.command}`);
+        setPingStatus({
+          label: match.version ? `Detected (${match.version})` : "Detected",
+          detail:
+            models.length > 0
+              ? `${models.length} CLI models found`
+              : match.auth_hint,
+          ok: true
+        });
+        if (!silent) {
+          onToast(
+            "success",
+            `${match.name} Detected`,
+            `${match.version ?? "installed"}${models.length ? ` · ${models.length} models` : ""}`
+          );
+        }
+      } else {
+        setDiscoveredModels([]);
+        setPingStatus({
+          label: "Not Installed",
+          detail: targetCmd
+            ? `'${targetCmd}' not found in PATH`
+            : "Pick a detected CLI or enter a command",
+          ok: false
+        });
+        if (!silent) {
+          onToast("warning", "CLI Not Found", targetCmd || "Install or pick another CLI");
+        }
+      }
+    } catch (err) {
+      setPingStatus({ label: "Detection Failed", detail: String(err), ok: false });
+      if (!silent) onToast("error", "CLI Detection Failed", String(err));
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
+  const handleChatGptLogin = async () => {
+    try {
+      const msg = await api.launchCliLogin("codex");
+      onToast("info", "ChatGPT Login Launched", msg);
+    } catch (err) {
+      onToast(
+        "warning",
+        "Install Codex CLI First",
+        String(err)
+      );
+    }
+  };
 
   const runLiveDiscovery = async (url: string, key?: string, silent = false) => {
     setDiscovering(true);
@@ -273,6 +380,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
           : e
       );
       saveInventory(next);
+      onInventoryChange?.(next);
       return next;
     });
     setPingStatus({ label: "Disconnected", detail: "Session secret cleared.", ok: null });
@@ -283,6 +391,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
     setInventory((prev) => {
       const next = prev.filter((e) => e.id !== id);
       saveInventory(next);
+      onInventoryChange?.(next);
       if (activeId === id) {
         setActiveId(next[0]?.id ?? "");
       }
@@ -311,13 +420,21 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
 
       const entry: SavedProviderEntry = {
         id: family.id,
-        name: family.name,
+        name:
+          family.id === "custom-cli" && customCliCmd.trim()
+            ? `CLI: ${customCliCmd.trim()}`
+            : family.name,
         badge: family.badge,
         runtimeUrl,
         authProtocol,
         selectedModel,
         secretMask: mask,
         isLocal: family.isLocal,
+        isCli: family.isCli,
+        cliCommand: family.isCli
+          ? (family.id === "custom-cli" ? customCliCmd.trim() : family.cliCommand)
+          : undefined,
+        models: discoveredModels.map((m) => m.id),
         status:
           pingStatus.ok === true
             ? "connected"
@@ -332,6 +449,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
         const idx = prev.findIndex((e) => e.id === entry.id);
         const next = idx >= 0 ? prev.map((e, i) => (i === idx ? entry : e)) : [...prev, entry];
         saveInventory(next);
+        onInventoryChange?.(next);
         return next;
       });
       setActiveId(entry.id);
@@ -442,7 +560,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
                         </div>
                         <div className="flex items-center gap-1.5">
                           <span className="rounded-md border border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
-                            {entry.isLocal ? "LOCAL" : "HOSTED"}
+                            {entry.isCli ? "CLI" : entry.isLocal ? "LOCAL" : "HOSTED"}
                           </span>
                           {isActive && (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-verified" />
@@ -552,7 +670,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-semibold text-primary">{f.name}</div>
                       <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-wider text-muted">
-                        {f.isLocal ? "DESKTOP LOCAL" : f.badge}
+                        {f.isCli ? f.badge : f.isLocal ? "DESKTOP LOCAL" : f.badge}
                       </div>
                     </div>
                     {saved && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-verified" />}
@@ -574,70 +692,175 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
             {family.name}
           </h3>
           <p className="mt-0.5 text-[11px] text-muted">
-            Connect this chat provider, enter the API key, then link it.
+            {family.isCli
+              ? "No API key needed. InvariaGate detects installed CLIs and their models automatically."
+              : "Connect this chat provider, enter the API key, then link it."}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-              Authentication Protocol
-            </span>
-            <select
-              value={authProtocol}
-              onChange={(e) => setAuthProtocol(e.target.value)}
-              className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 text-xs text-primary outline-none focus:border-accent"
-            >
-              <option>API Key</option>
-              <option>Bearer Token</option>
-              <option>No Auth (Local)</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-              API / Runtime URL
-            </span>
-            <div className="relative flex items-center">
-              <input
-                value={runtimeUrl}
-                onChange={(e) => setRuntimeUrl(e.target.value)}
-                className="w-full rounded-xl border border-subtle bg-canvas py-2 pl-3 pr-8 font-mono text-[11px] text-primary outline-none focus:border-accent"
-              />
-              <Globe className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-muted" />
+        {family.isCli ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-subtle bg-canvas/70 p-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-subtle bg-panel text-accent">
+                  <Terminal className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-primary">
+                    {family.id === "custom-cli"
+                      ? customCliCmd.trim() || "Custom CLI"
+                      : family.name}
+                  </div>
+                  <div className="font-mono text-[10px] text-muted">
+                    {pingStatus.label} · {runtimeUrl}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {family.supportsChatGptLogin && (
+                  <button
+                    type="button"
+                    onClick={() => void handleChatGptLogin()}
+                    className="orange-cta flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold"
+                  >
+                    <LogIn className="h-3.5 w-3.5" /> Login with ChatGPT
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runCliDiscovery(
+                      family.id === "custom-cli" ? customCliCmd : family.cliCommand,
+                      false
+                    )
+                  }
+                  disabled={discovering}
+                  className="flex items-center gap-1.5 rounded-xl border border-subtle bg-panel px-3 py-1.5 text-[11px] font-medium text-primary hover:border-accent/50 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${discovering ? "animate-spin" : ""}`} />
+                  Re-detect
+                </button>
+              </div>
             </div>
-          </label>
-        </div>
 
-        <label className="space-y-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-            API Key / Token
-          </span>
-          <div className="relative flex items-center">
-            <KeyRound className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted" />
-            <input
-              type={showKey ? "text" : "password"}
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Enter secret value"
-              className="w-full rounded-xl border border-subtle bg-canvas py-2 pl-9 pr-9 font-mono text-xs text-primary outline-none focus:border-accent"
-            />
-            <button
-              type="button"
-              onClick={() => setShowKey((v) => !v)}
-              className="absolute right-2.5 text-muted hover:text-primary"
-              aria-label="Toggle secret visibility"
-            >
-              {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </button>
+            {family.id === "custom-cli" && (
+              <label className="block space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  CLI Command Name
+                </span>
+                <input
+                  value={customCliCmd}
+                  onChange={(e) => setCustomCliCmd(e.target.value)}
+                  placeholder="e.g. opencode, codex, claude, gemini, ollama, aider"
+                  className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs text-primary outline-none focus:border-accent"
+                />
+              </label>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Detected Local CLIs On This Machine
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {detectedClis.map((c) => (
+                  <button
+                    key={`${c.id}-${c.command}`}
+                    type="button"
+                    onClick={() => {
+                      if (family.id === "custom-cli") {
+                        setCustomCliCmd(c.command);
+                        void runCliDiscovery(c.command, false);
+                      } else if (c.id === "opencode") {
+                        setSelectedId("opencode-cli");
+                      } else if (c.id === "codex") {
+                        setSelectedId("codex-cli");
+                      } else {
+                        setSelectedId("custom-cli");
+                        setCustomCliCmd(c.command);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-mono text-[10px] transition ${
+                      c.installed
+                        ? "border-verified/40 bg-verified/10 text-verified hover:bg-verified/20"
+                        : "border-subtle bg-canvas/50 text-muted hover:text-primary"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        c.installed ? "bg-verified" : "bg-muted/40"
+                      }`}
+                    />
+                    {c.command}
+                    {c.version ? ` (${c.version})` : c.installed ? " (ready)" : " (missing)"}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="font-mono text-[10px] text-muted">
-            {savedSecrets[family.id]
-              ? `Saved secret: ${maskSecret(savedSecrets[family.id])}`
-              : savedEntry?.secretMask
-                ? `Saved secret: ${savedEntry.secretMask}`
-                : "Memory only for this session. Supported chat models are fetched live on entry."}
-          </div>
-        </label>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  Authentication Protocol
+                </span>
+                <select
+                  value={authProtocol}
+                  onChange={(e) => setAuthProtocol(e.target.value)}
+                  className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 text-xs text-primary outline-none focus:border-accent"
+                >
+                  <option>API Key</option>
+                  <option>Bearer Token</option>
+                  <option>No Auth (Local)</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  API / Runtime URL
+                </span>
+                <div className="relative flex items-center">
+                  <input
+                    value={runtimeUrl}
+                    onChange={(e) => setRuntimeUrl(e.target.value)}
+                    className="w-full rounded-xl border border-subtle bg-canvas py-2 pl-3 pr-8 font-mono text-[11px] text-primary outline-none focus:border-accent"
+                  />
+                  <Globe className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-muted" />
+                </div>
+              </label>
+            </div>
+
+            <label className="space-y-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                API Key / Token
+              </span>
+              <div className="relative flex items-center">
+                <KeyRound className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted" />
+                <input
+                  type={showKey ? "text" : "password"}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="Enter secret value"
+                  className="w-full rounded-xl border border-subtle bg-canvas py-2 pl-9 pr-9 font-mono text-xs text-primary outline-none focus:border-accent"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  className="absolute right-2.5 text-muted hover:text-primary"
+                  aria-label="Toggle secret visibility"
+                >
+                  {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+              <div className="font-mono text-[10px] text-muted">
+                {savedSecrets[family.id]
+                  ? `Saved secret: ${maskSecret(savedSecrets[family.id])}`
+                  : savedEntry?.secretMask
+                    ? `Saved secret: ${savedEntry.secretMask}`
+                    : "Memory only for this session. Supported chat models are fetched live on entry."}
+              </div>
+            </label>
+          </>
+        )}
 
         {/* Searchable Chat Model Dropdown */}
         <div ref={pickerRef} className="relative space-y-1">
@@ -800,7 +1023,14 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
         {/* Bottom Action Bar */}
         <div className="mt-auto flex items-center justify-between border-t border-subtle pt-3">
           <button
-            onClick={() => void runLiveDiscovery(runtimeUrl, apiKey.trim() || undefined, false)}
+            onClick={() =>
+              family.isCli
+                ? void runCliDiscovery(
+                    family.id === "custom-cli" ? customCliCmd : family.cliCommand,
+                    false
+                  )
+                : void runLiveDiscovery(runtimeUrl, apiKey.trim() || undefined, false)
+            }
             disabled={busy || discovering}
             className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary hover:bg-elevated disabled:opacity-50"
           >
