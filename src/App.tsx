@@ -679,20 +679,6 @@ export default function App() {
                   }}
                 />
                 <AnimatedSelect
-                  value={provider}
-                  onChange={setProvider}
-                  direction="up"
-                  title="Active backend execution provider"
-                  options={(providers.length
-                    ? providers
-                    : [{ id: "opencode", label: "OpenCode CLI", available: true, detail: "" }]
-                  ).map((p) => ({
-                    value: p.id,
-                    label: p.label,
-                    badge: p.available ? undefined : "offline"
-                  }))}
-                />
-                <AnimatedSelect
                   value={chaosMode}
                   onChange={setChaosMode}
                   direction="up"
