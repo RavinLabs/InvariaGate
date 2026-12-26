@@ -53,6 +53,31 @@ export const api = {
       }>
     >("detect_local_clis", { extraCmd: extraCmd || null }),
   launchCliLogin: (command: string) => invoke<string>("launch_cli_login", { command }),
+  executeRestTargetRun: (input: {
+    action_url: string;
+    readback_url: string;
+    method?: string;
+    payload_json: Record<string, unknown>;
+    expected_fields_json: Record<string, unknown>;
+    auth_bearer?: string;
+    headers?: Record<string, string>;
+  }) =>
+    invoke<{
+      verdict: string;
+      action_url: string;
+      readback_url: string;
+      action_status: number;
+      action_body_preview: string;
+      readback_status: number;
+      expected_state: Record<string, unknown>;
+      actual_state: Record<string, unknown>;
+      mismatches: Array<{ field: string; expected: unknown; actual: unknown }>;
+      action_latency_ms: number;
+      readback_latency_ms: number;
+      total_latency_ms: number;
+      receipt_hash: string;
+      timestamp: string;
+    }>("execute_rest_target_run", { input }),
   fetchModelsDev: () => invoke<Record<string, unknown>>("fetch_models_dev"),
   testProviderPing: (baseUrl: string, apiKey?: string) =>
     invoke<{

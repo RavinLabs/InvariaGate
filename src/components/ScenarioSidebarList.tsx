@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   CopyCheck,
@@ -7,6 +7,8 @@ import {
   Search,
   ShieldAlert,
   ShieldX,
+  Trash2,
+  Upload,
   X
 } from "lucide-react";
 import type { Scenario } from "../types";
@@ -15,8 +17,11 @@ import { Tooltip } from "./Tooltip";
 interface ScenarioSidebarListProps {
   scenarios: Scenario[];
   selectedId?: string;
+  customCount?: number;
   onSelect: (scenario: Scenario) => void;
   onResetDb: () => void;
+  onImportFile?: (file: File) => void;
+  onClearCustom?: () => void;
 }
 
 const CATEGORY_META: Record<
@@ -92,11 +97,15 @@ function formatChaos(mode: string): string {
 export function ScenarioSidebarList({
   scenarios,
   selectedId,
+  customCount = 0,
   onSelect,
-  onResetDb
+  onResetDb,
+  onImportFile,
+  onClearCustom
 }: ScenarioSidebarListProps) {
   const [query, setQuery] = useState("");
   const [activeCat, setActiveCat] = useState<string>("all");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -148,16 +157,55 @@ export function ScenarioSidebarList({
             {filtered.length}/{scenarios.length}
           </span>
         </div>
-        <Tooltip label="Reset seed database">
-          <button
-            type="button"
-            onClick={onResetDb}
-            className="rounded-lg p-1 text-muted transition hover:bg-elevated hover:text-primary"
-            aria-label="Reset seed database"
-          >
-            <RotateCcw className="h-3 w-3" />
-          </button>
-        </Tooltip>
+        <div className="flex items-center gap-0.5">
+          {onImportFile && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onImportFile(file);
+                  e.target.value = "";
+                }}
+              />
+              <Tooltip label="Import CSV / JSON dataset">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-lg p-1 text-muted transition hover:bg-elevated hover:text-accent"
+                  aria-label="Import CSV or JSON scenarios"
+                >
+                  <Upload className="h-3 w-3" />
+                </button>
+              </Tooltip>
+            </>
+          )}
+          {customCount > 0 && onClearCustom && (
+            <Tooltip label={`Clear ${customCount} imported scenarios`}>
+              <button
+                type="button"
+                onClick={onClearCustom}
+                className="rounded-lg p-1 text-muted transition hover:bg-elevated hover:text-mismatch"
+                aria-label="Clear imported scenarios"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </Tooltip>
+          )}
+          <Tooltip label="Reset seed database">
+            <button
+              type="button"
+              onClick={onResetDb}
+              className="rounded-lg p-1 text-muted transition hover:bg-elevated hover:text-primary"
+              aria-label="Reset seed database"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          </Tooltip>
+        </div>
       </div>
 
       {/* Compact Search */}

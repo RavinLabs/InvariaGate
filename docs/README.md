@@ -30,6 +30,7 @@ flowchart LR
 - [SQLITE-SCHEMA-AND-STATE.md](backend/SQLITE-SCHEMA-AND-STATE.md) - Entity-relationship diagram, table schemas, foreign-key trace lineage, and ground-truth read-back queries.
 - [CHAOS-AND-FAULT-INJECTION.md](backend/CHAOS-AND-FAULT-INJECTION.md) - All fault modes (`502_HTML`, `SILENT_DROP`, `PARTIAL_MUTATION`, `STALE_VERSION`, `DUPLICATE_WRITE`) with Baseline vs InvariaGate comparisons.
 - [PROVIDER-AND-CLI-DISCOVERY.md](backend/PROVIDER-AND-CLI-DISCOVERY.md) - `rig-core` typed tools, live `models.dev` enrichment, `detect_local_clis`, `codex login`, and command sanitization.
+- [LIVE-REST-TARGET-ADAPTER.md](backend/LIVE-REST-TARGET-ADAPTER.md) - Live staging HTTP/REST action + independent `GET` read-back verification adapter.
 
 ### 3. Frontend (`docs/frontend/`)
 - [UI-ARCHITECTURE.md](frontend/UI-ARCHITECTURE.md) - Floating rounded-square 3-panel layout, browser-style right drawer tabs, smooth `rAF` drag-to-resize, and dual-theme Liquid Glass tokens.
@@ -48,3 +49,4 @@ flowchart LR
 
 ### 7. User & Operator Guide (`docs/guides/`)
 - [USER-AND-OPERATOR-GUIDE.md](guides/USER-AND-OPERATOR-GUIDE.md) - Target users (engineers/SREs, not end customers), real enterprise use cases, operator workflow, and FAQ.
+- [CUSTOM-DATASET-IMPORT.md](guides/CUSTOM-DATASET-IMPORT.md) - Importing custom CSV/JSON support ticket datasets into the Scenarios explorer.

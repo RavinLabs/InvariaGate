@@ -6,6 +6,7 @@ pub mod monitor;
 pub mod policy;
 pub mod providers;
 pub mod redact;
+pub mod rest_adapter;
 pub mod stream_server;
 pub mod terminal;
 pub mod tracing_store;
@@ -490,6 +491,26 @@ fn launch_cli_login(command: String) -> Result<String, AppError> {
 }
 
 #[tauri::command]
+async fn execute_rest_target_run(
+    state: State<'_, AppState>,
+    input: rest_adapter::RestTargetRequest,
+) -> Result<rest_adapter::RestTargetResult, AppError> {
+    let result = rest_adapter::execute_rest_target(input).await?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "rest_target_verified",
+        &serde_json::json!({
+            "verdict": result.verdict,
+            "action_status": result.action_status,
+            "readback_status": result.readback_status,
+            "mismatches": result.mismatches.len(),
+            "receipt_hash": result.receipt_hash
+        }),
+    );
+    Ok(result)
+}
+
+#[tauri::command]
 async fn fetch_models_dev() -> Result<serde_json::Value, AppError> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
@@ -667,6 +688,7 @@ pub fn run() {
             detect_providers,
             detect_local_clis,
             launch_cli_login,
+            execute_rest_target_run,
             fetch_models_dev,
             test_provider_ping,
             get_policy,

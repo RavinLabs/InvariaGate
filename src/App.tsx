@@ -8,6 +8,7 @@ import {
   Compass,
   Database as DbIcon,
   FileLock2,
+  Globe,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -27,6 +28,7 @@ import {
 import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
+import { LiveRestPanel } from "./components/LiveRestPanel";
 import { PipelineStrip } from "./components/PipelineStrip";
 import {
   ProviderSetupPanel,
@@ -34,6 +36,12 @@ import {
   type SavedProviderEntry
 } from "./components/ProviderSetupPanel";
 import { ScenarioSidebarList } from "./components/ScenarioSidebarList";
+import {
+  clearCustomScenarios,
+  loadCustomScenarios,
+  parseScenarioDataset,
+  saveCustomScenarios
+} from "./lib/scenario-import";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
@@ -61,7 +69,7 @@ const CHAOS_MODES = [
   "DUPLICATE_WRITE"
 ];
 
-type DrawerTab = "hitl" | "openui" | "db" | "traces" | "bench" | "ledger";
+type DrawerTab = "hitl" | "openui" | "rest" | "db" | "traces" | "bench" | "ledger";
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -103,6 +111,8 @@ export default function App() {
   const [provider, setProvider] = useState("opencode");
   const [chaosMode, setChaosMode] = useState("502_HTML");
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const [customScenarios, setCustomScenarios] = useState<Scenario[]>(() => loadCustomScenarios());
+  const allScenarios = [...customScenarios, ...scenarios];
   const [selected, setSelected] = useState<Scenario | null>(null);
   const [promptText, setPromptText] = useState("");
   const [history, setHistory] = useState<Array<{ req: string; result: RunResult }>>([]);
@@ -402,12 +412,41 @@ export default function App() {
             </div>
 
             <ScenarioSidebarList
-              scenarios={scenarios}
+              scenarios={allScenarios}
               selectedId={selected?.id}
+              customCount={customScenarios.length}
               onSelect={(sc) => {
                 setSelected(sc);
                 setChaosMode(sc.default_chaos);
                 setPromptText("");
+              }}
+              onImportFile={(file) => {
+                void file.text().then((text) => {
+                  const res = parseScenarioDataset(text, file.name);
+                  if (res.scenarios.length > 0) {
+                    setCustomScenarios((prev) => {
+                      const next = [...res.scenarios, ...prev];
+                      saveCustomScenarios(next);
+                      return next;
+                    });
+                    pushToast(
+                      "success",
+                      `Imported ${res.scenarios.length} scenarios`,
+                      res.errors.length > 0 ? `${res.errors.length} row warnings` : file.name
+                    );
+                  } else {
+                    pushToast(
+                      "error",
+                      "Import Failed",
+                      res.errors[0] ?? "No valid rows found."
+                    );
+                  }
+                });
+              }}
+              onClearCustom={() => {
+                clearCustomScenarios();
+                setCustomScenarios([]);
+                pushToast("info", "Cleared imported scenarios");
               }}
               onResetDb={() => void api.resetSeedState().then(() => refreshAll())}
             />
@@ -738,6 +777,7 @@ export default function App() {
                     hitl: { label: `HITL (${hitl.length})`, icon: ShieldAlert },
                     openui: { label: "OpenUI", icon: Sparkles },
                     db: { label: "DB State", icon: DbIcon },
+                    rest: { label: "Live REST", icon: Globe },
                     traces: { label: "Traces", icon: Activity },
                     bench: { label: "Bench", icon: BarChart3 },
                     ledger: { label: "Ledger", icon: FileLock2 }
@@ -804,6 +844,7 @@ export default function App() {
                       [
                         { id: "hitl", title: "HITL Queue", sub: "Approve or reject escalated actions", badge: `${hitl.length}`, icon: ShieldAlert },
                         { id: "openui", title: "OpenUI Live", sub: "Inspect live LLM-generated OpenUI Lang", badge: "LIVE", icon: Sparkles },
+                        { id: "rest", title: "Live REST Target", sub: "POST action + GET read-back on any staging API", badge: "HTTP", icon: Globe },
                         { id: "db", title: "Database State", sub: "Browse live SQLite orders, accounts, tickets", badge: "SQL", icon: DbIcon },
                         { id: "traces", title: "Traces & Spans", sub: "Full execution trajectory & context", badge: `${traces.length}`, icon: Activity },
                         { id: "bench", title: "20-Case Benchmark", sub: "Baseline vs InvariaGate metrics", badge: "20", icon: BarChart3 },
@@ -833,6 +874,8 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+              {activeTab === "rest" && <LiveRestPanel onToast={pushToast} />}
 
               {activeTab === "hitl" && (
                 <div className="space-y-2">
