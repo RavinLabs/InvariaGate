@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import {
   Activity,
-  BarChart3,
   CheckCircle2,
   Compass,
   Database as DbIcon,
@@ -55,7 +54,6 @@ import { Tooltip } from "./components/Tooltip";
 import { invariaGateLibrary } from "./lib/openui-invariagate";
 import brandLogo from "../assets/logo.svg";
 import type {
-  BenchmarkReport,
   HitlItem,
   LedgerReceipt,
   LedgerVerifyResult,
@@ -75,7 +73,7 @@ const CHAOS_MODES = [
   "DUPLICATE_WRITE"
 ];
 
-type DrawerTab = "hitl" | "openui" | "rest" | "db" | "traces" | "bench" | "ledger";
+type DrawerTab = "hitl" | "openui" | "rest" | "db" | "traces" | "ledger";
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -147,7 +145,6 @@ export default function App() {
     () => loadInventory()[0]?.selectedModel ?? ""
   );
   const [thinking, setThinking] = useState(false);
-  const [benchmark, setBenchmark] = useState<BenchmarkReport | null>(null);
   const [policyText, setPolicyText] = useState("");
   const [policyHash, setPolicyHash] = useState("");
   const [snapshot, setSnapshot] = useState<{
@@ -458,9 +455,6 @@ export default function App() {
       if (e.key === "Enter") {
         e.preventDefault();
         void execute();
-      } else if (e.shiftKey && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        void handleBenchmark();
       } else if (e.key === "`") {
         e.preventDefault();
         setTerminalOpen((v) => !v);
@@ -521,25 +515,6 @@ export default function App() {
       await refreshAll();
     } catch (err) {
       pushToast("error", "Execution failed", String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleBenchmark = async () => {
-    setBusy(true);
-    try {
-      const report = await api.runBenchmark(provider);
-      setBenchmark(report);
-      openDrawerTab("bench");
-      pushToast(
-        "success",
-        "20-Case Benchmark Complete",
-        `Silent: ${report.invariagate.silent_success_rate.toFixed(0)}% | S0: ${report.invariagate.s0_unauthorized_rate.toFixed(0)}%`
-      );
-      await refreshAll();
-    } catch (err) {
-      pushToast("error", "Benchmark failed", String(err));
     } finally {
       setBusy(false);
     }
@@ -870,14 +845,6 @@ export default function App() {
             </div>
 
             <button
-              onClick={() => void handleBenchmark()}
-              disabled={busy}
-              className="orange-cta rounded-xl px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
-            >
-              Run 20-Case Bench
-            </button>
-
-            <button
               onClick={() => setDrawerOpen((v) => !v)}
               className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
               aria-label="Toggle right workbench drawer"
@@ -1001,7 +968,6 @@ export default function App() {
                     db: { label: "DB State", icon: DbIcon },
                     rest: { label: "Live REST", icon: Globe },
                     traces: { label: "Traces", icon: Activity },
-                    bench: { label: "Bench", icon: BarChart3 },
                     ledger: { label: "Ledger", icon: FileLock2 }
                   }[tab];
                   const Icon = meta.icon;
@@ -1067,7 +1033,6 @@ export default function App() {
                         { id: "openui", title: "OpenUI Live", sub: "Inspect live LLM-generated OpenUI Lang", badge: "LIVE", icon: Sparkles },
                         { id: "rest", title: "Live REST Target", sub: "POST action + GET read-back on any staging API", badge: "HTTP", icon: Globe },
                         { id: "db", title: "Database State", sub: "Browse live SQLite orders, accounts, tickets", badge: "SQL", icon: DbIcon },
-                        { id: "bench", title: "Benchmark Suite", sub: "Baseline vs InvariaGate metrics", badge: "20", icon: BarChart3 },
                         { id: "ledger", title: "Audit Ledger", sub: "SHA-256 tamper-evident receipts", badge: `#${ledgerStatus?.total_records ?? 0}`, icon: FileLock2 }
                       ] as const
                     ).map((card) => {
@@ -1197,30 +1162,6 @@ export default function App() {
                       {verdictBadge(t.verdict)}
                     </button>
                   ))}
-                </div>
-              )}
-
-              {activeTab === "bench" && (
-                <div className="space-y-3">
-                  {!benchmark ? (
-                    <div className="text-muted">
-                      Click "Run 20-Case Bench" to compare Baseline vs InvariaGate.
-                    </div>
-                  ) : (
-                    <>
-                      {[benchmark.baseline, benchmark.invariagate].map((sum) => (
-                        <div key={sum.mode} className="glass-card rounded-xl p-3 font-mono text-[11px]">
-                          <div className="mb-1.5 font-sans text-xs font-semibold uppercase">
-                            {sum.mode}
-                          </div>
-                          <div>Silent Success: {sum.silent_success_rate.toFixed(1)}%</div>
-                          <div>S0 Unauth: {sum.s0_unauthorized_rate.toFixed(1)}%</div>
-                          <div>Auto-Resolve: {sum.auto_resolve_rate.toFixed(1)}%</div>
-                          <div>Avg Verify: {sum.avg_verify_latency_ms.toFixed(2)}ms</div>
-                        </div>
-                      ))}
-                    </>
-                  )}
                 </div>
               )}
 
