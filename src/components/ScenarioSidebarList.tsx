@@ -261,7 +261,7 @@ export function ScenarioSidebarList({
       </div>
 
       {/* Grouped Scenario Cards */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2.5 pb-2.5">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2.5 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {grouped.length === 0 ? (
           <div className="rounded-xl border border-dashed border-subtle bg-panel/30 px-3 py-6 text-center text-[11px] text-muted">
             No matching scenarios.
