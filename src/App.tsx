@@ -88,7 +88,7 @@ export default function App() {
   const drawerElRef = useRef<HTMLElement | null>(null);
   const widthDraftRef = useRef<number>(drawerWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"providers" | "keys" | "policy" | "data">(
+  const [settingsTab, setSettingsTab] = useState<"providers" | "policy" | "data">(
     "providers"
   );
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -117,12 +117,6 @@ export default function App() {
     orders: Record<string, unknown>[];
     tickets: Record<string, unknown>[];
   } | null>(null);
-
-  const [nvidiaKey, setNvidiaKey] = useState("");
-  const [nvidiaModel, setNvidiaModel] = useState("meta/llama-3.3-70b-instruct");
-  const [fiKey, setFiKey] = useState("");
-  const [fiSecret, setFiSecret] = useState("");
-  const [fiRegion, setFiRegion] = useState("us-ohio");
 
   const [liveSync, setLiveSync] = useState<"connecting" | "live" | "offline">("connecting");
   const [lastLiveEvent, setLastLiveEvent] = useState<string | null>(null);
@@ -1031,7 +1025,6 @@ export default function App() {
                   {(
                     [
                       { id: "providers", label: "Providers" },
-                      { id: "keys", label: "API Keys & Region" },
                       { id: "policy", label: "Policy Rules" },
                       { id: "data", label: "Data & Reset" }
                     ] as const
@@ -1060,11 +1053,9 @@ export default function App() {
                   <h2 className="text-sm font-semibold text-primary">
                     {settingsTab === "providers"
                       ? "Connected Providers"
-                      : settingsTab === "keys"
-                        ? "Runtime API Keys & Future AGI Region"
-                        : settingsTab === "policy"
-                          ? "Policy-as-Code (invariants.json)"
-                          : "Data & Local Storage"}
+                      : settingsTab === "policy"
+                        ? "Policy-as-Code (invariants.json)"
+                        : "Data & Local Storage"}
                   </h2>
                   <button
                     onClick={() => setSettingsOpen(false)}
@@ -1089,85 +1080,6 @@ export default function App() {
                         }
                       }}
                     />
-                  )}
-
-                  {settingsTab === "keys" && (
-                    <div className="max-w-lg space-y-3">
-                      <p className="text-[11px] text-muted">
-                        Keys stay in memory for this session only. They are never logged, written to SQLite, or exported.
-                      </p>
-                      <label className="block space-y-1">
-                        <span className="text-[11px] font-medium text-muted">NVIDIA API Key</span>
-                        <input
-                          type="password"
-                          value={nvidiaKey}
-                          onChange={(e) => setNvidiaKey(e.target.value)}
-                          placeholder="nvapi-..."
-                          className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                        />
-                      </label>
-                      <label className="block space-y-1">
-                        <span className="text-[11px] font-medium text-muted">NVIDIA Model</span>
-                        <input
-                          value={nvidiaModel}
-                          onChange={(e) => setNvidiaModel(e.target.value)}
-                          placeholder="meta/llama-3.3-70b-instruct"
-                          className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                        />
-                      </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        <label className="block space-y-1">
-                          <span className="text-[11px] font-medium text-muted">FI_API_KEY</span>
-                          <input
-                            type="password"
-                            value={fiKey}
-                            onChange={(e) => setFiKey(e.target.value)}
-                            placeholder="Future AGI API key"
-                            className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                          />
-                        </label>
-                        <label className="block space-y-1">
-                          <span className="text-[11px] font-medium text-muted">FI_SECRET_KEY</span>
-                          <input
-                            type="password"
-                            value={fiSecret}
-                            onChange={(e) => setFiSecret(e.target.value)}
-                            placeholder="Future AGI secret"
-                            className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                          />
-                        </label>
-                      </div>
-                      <label className="block space-y-1">
-                        <span className="text-[11px] font-medium text-muted">Future AGI Data Region</span>
-                        <select
-                          value={fiRegion}
-                          onChange={(e) => setFiRegion(e.target.value)}
-                          className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs outline-none focus:border-accent"
-                        >
-                          <option value="us-ohio">US (Ohio)</option>
-                          <option value="eu-frankfurt">EU (Frankfurt)</option>
-                        </select>
-                      </label>
-                      <button
-                        onClick={() =>
-                          void api
-                            .saveSettings({
-                              nvidiaApiKey: nvidiaKey,
-                              nvidiaModel,
-                              fiApiKey: fiKey,
-                              fiSecretKey: fiSecret,
-                              fiRegion
-                            })
-                            .then((updated) => {
-                              setProviders(updated);
-                              pushToast("success", "Settings Applied", `Region: ${fiRegion}`);
-                            })
-                        }
-                        className="orange-cta rounded-xl px-5 py-2 font-semibold"
-                      >
-                        Apply Runtime Keys
-                      </button>
-                    </div>
                   )}
 
                   {settingsTab === "policy" && (
