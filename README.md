@@ -57,7 +57,7 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 | `scripts/` | Reproducible generators (`generate-third-party-notices.mjs`) |
 
 See full documentation in [docs/README.md](docs/README.md) (implemented codebase) and preserved planning specs in [docs/plan/README.md](docs/plan/README.md):
-- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md)
+- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md) | [Capability Matrix](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md) | [Headless Proxy & SDK](docs/architecture/HEADLESS-PROXY-AND-SDK.md)
 - **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Target Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md)
 - **Frontend:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md)
 - **Observability:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals & Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md)
@@ -147,6 +147,16 @@ GitHub Actions (`.github/workflows/release.yml`) builds **6 unsigned targets** o
   3. **Concrete Before -> After fixes driven by traces/evals:**
      - *Fix 1 (Silent Success):* Baseline agent accepted `502_HTML` and `SILENT_DROP` responses and closed tickets without persisting mutations (`100%` silent success). Adding deterministic out-of-context SQLite read-back (`invariagate.db_readback` span) reduced Silent Success and S0 violations to **`0.0%`**.
      - *Fix 2 (Trace Lineage FK Ordering):* Runtime trace audit caught a SQLite `FOREIGN KEY constraint failed` error when recording API telemetry before the parent span. Persisting `record_span` before `record_api_call` guarantees intact parent-child trace lineage on every live run.
+
+---
+
+## Honest MVP Scope & Known Limitations
+
+InvariaGate is a working **v0.1.0 reference implementation** (not a drop-in replacement for Datadog, Stripe, or NeMo Guardrails). See the full side-by-side matrix in [docs/architecture/CAPABILITY-AND-GAP-MATRIX.md](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md).
+
+1. **Dual Deployment (GUI + Headless):** Beyond the Tauri desktop console, teams can call the inline loopback HTTP sidecar (`POST /api/v1/verify-action`), the zero-dependency TypeScript SDK ([sdk/invariagate-sdk.ts](sdk/invariagate-sdk.ts)), and the CI/CD gate (`npm --prefix agent-bridge run ci-gate`).
+2. **Sandbox vs. Production Integrations:** The 20 benchmark scenarios run against a real bundled SQLite ops database. Native Zendesk/Stripe/Shopify OAuth plugins are out of scope for v0.1.0; connect staging REST APIs via the **Live REST** tab or `POST /api/v1/verify-action`.
+3. **Future AGI Cloud Status:** `@traceai/fi-core` emits 100 real OpenTelemetry spans (`OFFLINE_READY`). Live upload activates as soon as `FI_API_KEY` and `FI_SECRET_KEY` are placed in `.env` (currently awaiting early-access waitlist approval).
 
 ---
 

@@ -24,6 +24,8 @@ flowchart LR
 - [SYSTEM-ARCHITECTURE.md](architecture/SYSTEM-ARCHITECTURE.md) - Full 3-layer system topology, trust boundaries, data flow, and sequence diagrams.
 - [REFERENCE-MONITOR-AND-INVARIANTS.md](architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) - Formal Anderson Reference Monitor model, policy evaluation math, compounding reliability formulas, and state machine.
 - [CRYPTOGRAPHIC-LEDGER.md](architecture/CRYPTOGRAPHIC-LEDGER.md) - SHA-256 hash-chained `audit-ledger.jsonl` construction, tamper-detection proof, and verification algorithm.
+- [CAPABILITY-AND-GAP-MATRIX.md](architecture/CAPABILITY-AND-GAP-MATRIX.md) - Honest comparison vs Datadog, NeMo Guardrails, LangSmith/Future AGI, and Postman, plus explicit MVP limitations.
+- [HEADLESS-PROXY-AND-SDK.md](architecture/HEADLESS-PROXY-AND-SDK.md) - Headless HTTP sidecar (`POST /api/v1/verify-action`), zero-dependency TypeScript SDK (`sdk/`), and CI/CD reliability gate (`ci-gate.ts`).
 
 ### 2. Backend (`docs/backend/`)
 - [RUST-CORE-REFERENCE.md](backend/RUST-CORE-REFERENCE.md) - Module-by-module guide to `src-tauri/src/`, Tauri IPC command registry, concurrency, and error model.

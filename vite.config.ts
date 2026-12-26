@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   test: {
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "sdk/**/*.test.{ts,tsx}"],
     exclude: ["node_modules", "Overview", "agent-bridge", "dist", "src-tauri"]
   },
   server: {

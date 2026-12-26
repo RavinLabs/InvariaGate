@@ -6,6 +6,7 @@
   "scripts": {
     "benchmark": "node --experimental-strip-types benchmark.ts",
     "evals": "node --experimental-strip-types evals.ts",
+    "ci-gate": "node --experimental-strip-types ci-gate.ts",
     "export-trace": "node --experimental-strip-types export-traces.ts"
   },
   "dependencies": {

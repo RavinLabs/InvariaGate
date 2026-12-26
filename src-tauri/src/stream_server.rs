@@ -1,13 +1,15 @@
 use crate::ledger::AuditLedger;
+use crate::policy::PolicyConfig;
+use crate::rest_adapter::{execute_rest_target, RestTargetRequest};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         State,
     },
-    http::{header, HeaderValue},
+    http::{header, HeaderValue, StatusCode},
     response::sse::{Event, KeepAlive, Sse},
     response::IntoResponse,
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use futures_util::stream;
@@ -130,10 +132,54 @@ async fn handle_ws(mut socket: WebSocket, mut rx: broadcast::Receiver<String>) {
     }
 }
 
+async fn policy_handler() -> Json<Value> {
+    let cfg = PolicyConfig::default_config();
+    Json(json!({
+        "policy": cfg,
+        "hash": cfg.sha256_hash()
+    }))
+}
+
+async fn verify_action_handler(
+    State(state): State<StreamState>,
+    Json(input): Json<RestTargetRequest>,
+) -> (StatusCode, Json<Value>) {
+    match execute_rest_target(input).await {
+        Ok(result) => {
+            let status = if result.verdict == "VERIFIED" {
+                StatusCode::OK
+            } else {
+                StatusCode::CONFLICT
+            };
+            publish_event(
+                &state.tx,
+                "headless_verify_action",
+                &json!({
+                    "verdict": result.verdict,
+                    "action_status": result.action_status,
+                    "readback_status": result.readback_status,
+                    "mismatches": result.mismatches.len(),
+                    "receipt_hash": result.receipt_hash
+                }),
+            );
+            (
+                status,
+                Json(serde_json::to_value(result).unwrap_or(json!({ "verdict": "ERROR" }))),
+            )
+        }
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "code": err.code, "message": err.message })),
+        ),
+    }
+}
+
 pub fn build_router(state: StreamState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/api/ledger/verify", get(ledger_verify_handler))
+        .route("/api/v1/policy", get(policy_handler))
+        .route("/api/v1/verify-action", post(verify_action_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
         .with_state(state)
