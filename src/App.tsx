@@ -8,7 +8,6 @@ import {
   Compass,
   Database as DbIcon,
   FileLock2,
-  Layers,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,

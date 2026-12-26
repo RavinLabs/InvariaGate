@@ -117,7 +117,7 @@ GitHub Actions (`.github/workflows/release.yml`) builds **6 unsigned targets** o
 
 ## Verification Evidence
 
-- **Rust Test Suite (`cargo test`):** **9 / 9 passed** (7 unit tests in `0.06s` + 2 E2E integration tests in `0.41s`), verifying S0 policy blocks, unlock limits, ticket-close gate, SHA-256 single-byte tamper detection, secret redaction, `rig-core` tool definitions & fenced-JSON parsing, Silent Success interception under `502_HTML`, HITL approval execution, full 20-scenario E2E corpus, and adversarial injection fixtures.
+- **Rust Test Suite (`cargo test`):** **12 / 12 passed** (8 unit tests in `0.17s` + 4 E2E integration tests in `1.08s`), verifying S0 policy blocks, unlock limits, ticket-close gate, SHA-256 single-byte tamper detection, secret redaction, `rig-core` tool definitions & fenced-JSON parsing, stream event bus broadcast, Silent Success interception under `502_HTML`, HITL approval execution, full 20-scenario E2E corpus, chaos/db reset coverage, policy validation, and adversarial injection fixtures.
 - **Vitest Unit Tests (`npx vitest run`):** **13 / 13 passed** across 3 suites (`src/api.test.ts`, `src/components/ProviderSetupPanel.test.ts`, `src/lib/openui-invariagate.test.ts`).
 - **Playwright E2E Specs:** Configured in [playwright.config.ts](playwright.config.ts) and [e2e/smoke.spec.ts](e2e/smoke.spec.ts).
 - **Frontend Build (`tsc && vite build`):** 0 TypeScript errors, clean production bundle.
