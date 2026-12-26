@@ -79,46 +79,39 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
       className="mx-4 mb-3 overflow-hidden rounded-2xl border border-subtle/80 bg-panel/95 shadow-xl backdrop-blur-xl"
     >
       <div className="flex h-10 items-center justify-between border-b border-subtle/70 bg-elevated/45 px-3">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => {
-              setTab("pty");
-              if (!open) onToggle();
-            }}
-            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-medium transition ${
-              tab === "pty"
-                ? "bg-panel text-primary shadow-sm ring-1 ring-accent/35"
-                : "text-muted hover:bg-panel/60 hover:text-primary"
-            }`}
-          >
-            <TerminalIcon className="h-3.5 w-3.5 text-accent" /> Terminal (PTY)
-          </button>
-          <button
-            onClick={() => {
-              setTab("spans");
-              if (!open) onToggle();
-            }}
-            className={`rounded-xl px-2.5 py-1 text-xs font-medium transition ${
-              tab === "spans"
-                ? "bg-panel text-primary shadow-sm ring-1 ring-accent/35"
-                : "text-muted hover:bg-panel/60 hover:text-primary"
-            }`}
-          >
-            Trajectory & Spans
-          </button>
-          <button
-            onClick={() => {
-              setTab("context");
-              if (!open) onToggle();
-            }}
-            className={`rounded-xl px-2.5 py-1 text-xs font-medium transition ${
-              tab === "context"
-                ? "bg-panel text-primary shadow-sm ring-1 ring-accent/35"
-                : "text-muted hover:bg-panel/60 hover:text-primary"
-            }`}
-          >
-            Context & API
-          </button>
+        <div className="relative flex items-center gap-0.5 rounded-xl border border-subtle/60 bg-canvas/55 p-0.5">
+          {(
+            [
+              { id: "pty", label: "Terminal (PTY)", icon: true },
+              { id: "spans", label: "Trajectory & Spans", icon: false },
+              { id: "context", label: "Context & API", icon: false }
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTab(item.id);
+                  if (!open) onToggle();
+                }}
+                className={`relative z-10 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active ? "text-primary" : "text-muted hover:text-primary"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="terminal-tab-slider"
+                    transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                    className="absolute inset-0 -z-10 rounded-lg bg-panel shadow-sm ring-1 ring-accent/35"
+                  />
+                )}
+                {item.icon && <TerminalIcon className="h-3.5 w-3.5 text-accent" />}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2">
