@@ -273,8 +273,8 @@ export default function App() {
   };
 
   return (
-    <div className="ambient-backdrop flex h-screen overflow-hidden text-primary">
-      {/* LEFT SIDEBAR (FreeHand-inspired slim nav rail) */}
+    <div className="ambient-backdrop flex h-screen gap-2.5 overflow-hidden p-2.5 text-primary">
+      {/* LEFT SIDEBAR (Floating Rounded-Rectangle Panel) */}
       <AnimatePresence initial={false}>
         {sidebarOpen && (
           <motion.aside
@@ -282,7 +282,7 @@ export default function App() {
             animate={{ width: 256, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ type: "spring", stiffness: 400, damping: 38 }}
-            className="glass-bar flex shrink-0 flex-col overflow-hidden border-r"
+            className="glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl"
           >
             <div className="flex h-13 shrink-0 items-center justify-between px-3.5 py-2.5">
               <div className="flex items-center gap-2.5">
@@ -391,9 +391,9 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* CENTER WORKSPACE (Conversation / Run Stream + Floating Composer) */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="glass-bar flex h-12 shrink-0 items-center justify-between border-b px-4">
+      {/* CENTER WORKSPACE (Floating Rounded-Rectangle Panel) */}
+      <div className="glass-surface flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-4">
           <div className="flex items-center gap-2 min-w-0">
             {!sidebarOpen && (
               <button
@@ -626,7 +626,7 @@ export default function App() {
         )}
       </div>
 
-      {/* SWITCHABLE RIGHT WORKBENCH DRAWER */}
+      {/* SWITCHABLE RIGHT WORKBENCH DRAWER (Floating Rounded-Rectangle Panel) */}
       <AnimatePresence initial={false}>
         {drawerOpen && (
           <motion.aside
@@ -634,9 +634,9 @@ export default function App() {
             animate={{ width: 380, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ type: "spring", stiffness: 400, damping: 38 }}
-            className="glass-bar flex shrink-0 flex-col overflow-hidden border-l"
+            className="glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl"
           >
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle px-2.5">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-2.5">
               <div className="flex items-center gap-0.5 text-[11px]">
                 {(
                   [
