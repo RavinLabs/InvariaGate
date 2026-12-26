@@ -40,7 +40,7 @@ interface TerminalDrawerProps {
 
 const APP_QUICK_COMMANDS: Array<{ label: string; cmd: string }> = [
   { label: "Check CLIs & Versions", cmd: "opencode --version; node -v; cargo --version" },
-  { label: "Run 20-Case Benchmark", cmd: "npm --prefix agent-bridge run benchmark" },
+  { label: "Run Benchmark Suite", cmd: "npm --prefix agent-bridge run benchmark" },
   { label: "Run Evals Suite", cmd: "npm --prefix agent-bridge run evals" },
   { label: "Run CI Reliability Gate", cmd: "npm --prefix agent-bridge run ci-gate" },
   { label: "Export Traces (Future AGI)", cmd: "npm --prefix agent-bridge run export-trace" },
@@ -362,7 +362,7 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -4, scale: 0.96 }}
                       transition={{ duration: 0.14 }}
-                      className="glass-surface absolute right-0 top-full z-[70] mt-1.5 w-56 rounded-xl border border-subtle bg-panel p-1.5 shadow-2xl"
+                      className="glass-surface absolute right-0 top-full z-[70] mt-1.5 max-h-48 w-56 overflow-y-auto rounded-xl border border-subtle bg-panel p-1.5 shadow-2xl"
                     >
                       <div className="px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-muted">
                         System Shells ({shells[0]?.os ?? "local"})
@@ -434,7 +434,7 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -4, scale: 0.96 }}
                       transition={{ duration: 0.14 }}
-                      className="glass-surface absolute right-0 top-full z-[70] mt-1.5 w-64 rounded-xl border border-subtle bg-panel p-1.5 shadow-2xl"
+                      className="glass-surface absolute right-0 top-full z-[70] mt-1.5 max-h-48 w-64 overflow-y-auto rounded-xl border border-subtle bg-panel p-1.5 shadow-2xl"
                     >
                       <div className="px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-muted">
                         InvariaGate Commands
