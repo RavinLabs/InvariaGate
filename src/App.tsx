@@ -31,7 +31,8 @@ import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import {
   QueueControlCenter,
   type ActiveWorkerJob,
-  type QueuedJob
+  type QueuedJob,
+  type SlotLastRun
 } from "./components/QueueControlCenter";
 import { LiveRestPanel } from "./components/LiveRestPanel";
 import { PipelineStrip } from "./components/PipelineStrip";
@@ -164,6 +165,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [waitingJobs, setWaitingJobs] = useState<QueuedJob[]>([]);
   const [activeWorkers, setActiveWorkers] = useState<ActiveWorkerJob[]>([]);
+  const [slotHistory, setSlotHistory] = useState<Record<number, SlotLastRun>>({});
   const [maxWorkers, setMaxWorkers] = useState(4);
   const [queuePaused, setQueuePaused] = useState(false);
   const [depthHistory, setDepthHistory] = useState<number[]>(() => Array(24).fill(0));
@@ -406,6 +408,15 @@ export default function App() {
               : null
           });
           setRunResult(res);
+          setSlotHistory((prev) => ({
+            ...prev,
+            [slot]: {
+              title: job.title,
+              verdict: res.verdict,
+              latencyMs: res.total_latency_ms,
+              traceId: res.trace_id
+            }
+          }));
           const detail = await api.getTraceDetail(res.trace_id);
           setLatestDetail(detail);
           pushToast(
@@ -853,6 +864,7 @@ export default function App() {
           <QueueControlCenter
             waitingJobs={waitingJobs}
             activeWorkers={activeWorkers}
+            slotHistory={slotHistory}
             maxWorkers={maxWorkers}
             paused={queuePaused}
             depthHistory={depthHistory}

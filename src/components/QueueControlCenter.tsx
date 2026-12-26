@@ -33,9 +33,17 @@ export interface ActiveWorkerJob {
   startedAt: number;
 }
 
+export interface SlotLastRun {
+  title: string;
+  verdict: string;
+  latencyMs: number;
+  traceId: string;
+}
+
 interface QueueControlCenterProps {
   waitingJobs: QueuedJob[];
   activeWorkers: ActiveWorkerJob[];
+  slotHistory: Record<number, SlotLastRun>;
   maxWorkers: number;
   paused: boolean;
   depthHistory: number[];
@@ -129,6 +137,7 @@ function Sparkline({ data }: { data: number[] }) {
 export function QueueControlCenter({
   waitingJobs,
   activeWorkers,
+  slotHistory,
   maxWorkers,
   paused,
   depthHistory,
@@ -331,6 +340,7 @@ export function QueueControlCenter({
             {Array.from({ length: maxWorkers }, (_, idx) => {
               const slotNum = idx + 1;
               const active = activeWorkers.find((w) => w.slot === slotNum);
+              const last = slotHistory[slotNum];
               return (
                 <motion.div
                   key={slotNum}
@@ -338,21 +348,39 @@ export function QueueControlCenter({
                   className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] transition ${
                     active
                       ? "border-accent/50 bg-accent/10"
-                      : "border-subtle/70 bg-canvas/45 text-muted"
+                      : last
+                        ? last.verdict === "VERIFIED"
+                          ? "border-verified/35 bg-verified/5"
+                          : "border-blocked/35 bg-blocked/5"
+                        : "border-subtle/70 bg-canvas/45 text-muted"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       className={`h-2 w-2 shrink-0 rounded-full ${
-                        active ? "ig-live-dot bg-accent" : "bg-muted/35"
+                        active
+                          ? "ig-live-dot bg-accent"
+                          : last
+                            ? last.verdict === "VERIFIED"
+                              ? "bg-verified"
+                              : "bg-blocked"
+                            : "bg-muted/35"
                       }`}
                     />
                     <span className="truncate font-medium text-primary">
-                      {active ? active.job.title : `Worker #${slotNum} · Idle`}
+                      {active
+                        ? active.job.title
+                        : last
+                          ? last.title
+                          : `Worker #${slotNum} · Idle`}
                     </span>
                   </div>
                   <span className="shrink-0 font-mono text-[9px] text-muted">
-                    {active ? active.provider : activeProvider || "ready"}
+                    {active
+                      ? active.provider
+                      : last
+                        ? `${last.verdict === "VERIFIED" ? "OK" : "HELD"} · ${last.latencyMs}ms`
+                        : activeProvider || "ready"}
                   </span>
                 </motion.div>
               );
