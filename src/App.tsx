@@ -26,8 +26,13 @@ import {
   XCircle
 } from "lucide-react";
 import { api } from "./api";
+import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { PipelineStrip } from "./components/PipelineStrip";
-import { ProviderSetupPanel } from "./components/ProviderSetupPanel";
+import {
+  ProviderSetupPanel,
+  loadInventory,
+  type SavedProviderEntry
+} from "./components/ProviderSetupPanel";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
@@ -108,6 +113,14 @@ export default function App() {
   const [ledger, setLedger] = useState<LedgerReceipt[]>([]);
   const [ledgerStatus, setLedgerStatus] = useState<LedgerVerifyResult | null>(null);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [inventory, setInventory] = useState<SavedProviderEntry[]>(() => loadInventory());
+  const [activeInventoryId, setActiveInventoryId] = useState<string>(
+    () => loadInventory()[0]?.id ?? ""
+  );
+  const [activeModel, setActiveModel] = useState<string>(
+    () => loadInventory()[0]?.selectedModel ?? ""
+  );
+  const [thinking, setThinking] = useState(false);
   const [benchmark, setBenchmark] = useState<BenchmarkReport | null>(null);
   const [policyText, setPolicyText] = useState("");
   const [policyHash, setPolicyHash] = useState("");
@@ -639,10 +652,36 @@ export default function App() {
             />
             <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-1.5">
+                <ComposerModelPicker
+                  inventory={inventory}
+                  activeProviderId={activeInventoryId}
+                  activeModel={activeModel}
+                  thinking={thinking}
+                  onSelect={(entryId, model, entry) => {
+                    setActiveInventoryId(entryId);
+                    setActiveModel(model);
+                    if (entry.isCli) {
+                      setProvider(entry.cliCommand || "opencode");
+                    } else if (entryId === "nvidia-nim") {
+                      setProvider("nvidia-nim");
+                      void api
+                        .saveSettings({ nvidiaModel: model })
+                        .then((updated) => setProviders(updated))
+                        .catch(() => {});
+                    }
+                    pushToast("info", "Model Selected", `${entry.name} · ${model}`);
+                  }}
+                  onToggleThinking={setThinking}
+                  onOpenProviders={() => {
+                    setSettingsTab("providers");
+                    setSettingsOpen(true);
+                  }}
+                />
                 <select
                   value={provider}
                   onChange={(e) => setProvider(e.target.value)}
                   className="rounded-lg border border-subtle bg-elevated/80 px-2 py-1 font-mono text-[11px] text-primary outline-none"
+                  title="Active backend execution provider"
                 >
                   {(providers.length
                     ? providers
@@ -1070,6 +1109,13 @@ export default function App() {
                   {settingsTab === "providers" && (
                     <ProviderSetupPanel
                       onToast={pushToast}
+                      onInventoryChange={(next) => {
+                        setInventory(next);
+                        if (next.length > 0 && !next.some((e) => e.id === activeInventoryId)) {
+                          setActiveInventoryId(next[0].id);
+                          setActiveModel(next[0].selectedModel);
+                        }
+                      }}
                       onSaveKey={async (familyId, key, model) => {
                         if (familyId === "nvidia-nim") {
                           const updated = await api.saveSettings({
@@ -1078,6 +1124,8 @@ export default function App() {
                           });
                           setProviders(updated);
                         }
+                        setActiveInventoryId(familyId);
+                        if (model) setActiveModel(model);
                       }}
                     />
                   )}

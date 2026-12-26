@@ -340,6 +340,155 @@ fn detect_providers() -> Vec<ProviderStatus> {
     providers::detect_providers()
 }
 
+fn find_cli_path(cmd: &str) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    let out = std::process::Command::new("where.exe")
+        .arg(cmd)
+        .output()
+        .ok()?;
+    #[cfg(not(target_os = "windows"))]
+    let out = std::process::Command::new("which")
+        .arg(cmd)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|s| s.to_string())
+}
+
+fn run_cli_args(cmd: &str, args: &[&str]) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    let out = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg(cmd)
+        .args(args)
+        .output()
+        .ok()?;
+    #[cfg(not(target_os = "windows"))]
+    let out = std::process::Command::new(cmd)
+        .args(args)
+        .output()
+        .ok()?;
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if stdout.is_empty() && !out.status.success() {
+        return None;
+    }
+    Some(stdout)
+}
+
+fn discover_cli_models(id: &str, cmd: &str) -> Vec<String> {
+    match id {
+        "opencode" => run_cli_args(cmd, &["models"])
+            .map(|out| {
+                out.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty() && l.contains('/') && !l.contains(' '))
+                    .take(100)
+                    .map(|s| s.to_string())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "ollama" => run_cli_args(cmd, &["list"])
+            .map(|out| {
+                out.lines()
+                    .skip(1)
+                    .filter_map(|l| l.split_whitespace().next())
+                    .filter(|s| !s.is_empty())
+                    .take(100)
+                    .map(|s| s.to_string())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+#[tauri::command]
+fn detect_local_clis(extra_cmd: Option<String>) -> Vec<serde_json::Value> {
+    let mut specs: Vec<(&str, &str, String, &str)> = vec![
+        ("opencode", "OpenCode CLI", "opencode".to_string(), "Local CLI session"),
+        ("codex", "Codex CLI (ChatGPT)", "codex".to_string(), "Login with ChatGPT account"),
+        ("claude", "Claude Code CLI", "claude".to_string(), "Local CLI session"),
+        ("gemini", "Gemini CLI", "gemini".to_string(), "Local CLI session"),
+        ("ollama", "Ollama CLI", "ollama".to_string(), "Local desktop runtime"),
+        ("aider", "Aider CLI", "aider".to_string(), "Local CLI session"),
+    ];
+
+    if let Some(custom) = extra_cmd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+        })
+    {
+        if !specs.iter().any(|(_, _, c, _)| c.eq_ignore_ascii_case(custom)) {
+            specs.push(("custom-cli", "Custom CLI", custom.to_string(), "Custom local CLI"));
+        }
+    }
+
+    specs
+        .into_iter()
+        .map(|(id, name, command, auth_hint)| {
+            let path = find_cli_path(&command);
+            let installed = path.is_some();
+            let version = if installed {
+                run_cli_args(&command, &["--version"])
+                    .and_then(|s| s.lines().next().map(|l| l.trim().to_string()))
+            } else {
+                None
+            };
+            let models = if installed {
+                discover_cli_models(id, &command)
+            } else {
+                Vec::new()
+            };
+            serde_json::json!({
+                "id": id,
+                "name": name,
+                "command": command,
+                "installed": installed,
+                "path": path,
+                "version": version,
+                "models": models,
+                "auth_hint": auth_hint
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn launch_cli_login(command: String) -> Result<String, AppError> {
+    let normalized = command.trim().to_ascii_lowercase();
+    let args: Vec<&str> = match normalized.as_str() {
+        "codex" => vec!["codex", "login"],
+        _ => {
+            return Err(AppError::new(
+                "UNSUPPORTED_CLI",
+                format!("Interactive login is not configured for '{}'", command),
+            ));
+        }
+    };
+    #[cfg(target_os = "windows")]
+    std::process::Command::new("cmd")
+        .args(["/C", "start", ""])
+        .args(&args)
+        .spawn()
+        .map_err(|e| AppError::new("SPAWN_ERROR", format!("Failed to launch login: {}", e)))?;
+    #[cfg(not(target_os = "windows"))]
+    std::process::Command::new(args[0])
+        .args(&args[1..])
+        .spawn()
+        .map_err(|e| AppError::new("SPAWN_ERROR", format!("Failed to launch login: {}", e)))?;
+    Ok(format!("Launched '{} login'", normalized))
+}
+
 #[tauri::command]
 async fn fetch_models_dev() -> Result<serde_json::Value, AppError> {
     let client = reqwest::Client::builder()
@@ -516,6 +665,8 @@ pub fn run() {
             list_ledger_entries,
             verify_ledger,
             detect_providers,
+            detect_local_clis,
+            launch_cli_login,
             fetch_models_dev,
             test_provider_ping,
             get_policy,

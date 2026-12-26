@@ -39,6 +39,20 @@ export const api = {
   listLedgerEntries: (limit = 100) => invoke<LedgerReceipt[]>("list_ledger_entries", { limit }),
   verifyLedger: () => invoke<LedgerVerifyResult>("verify_ledger"),
   detectProviders: () => invoke<ProviderStatus[]>("detect_providers"),
+  detectLocalClis: (extraCmd?: string) =>
+    invoke<
+      Array<{
+        id: string;
+        name: string;
+        command: string;
+        installed: boolean;
+        path: string | null;
+        version: string | null;
+        models: string[];
+        auth_hint: string;
+      }>
+    >("detect_local_clis", { extraCmd: extraCmd || null }),
+  launchCliLogin: (command: string) => invoke<string>("launch_cli_login", { command }),
   fetchModelsDev: () => invoke<Record<string, unknown>>("fetch_models_dev"),
   testProviderPing: (baseUrl: string, apiKey?: string) =>
     invoke<{
