@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
+import { ApprovalDesk } from "./components/ApprovalDesk";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { LiveRestPanel } from "./components/LiveRestPanel";
 import { PipelineStrip } from "./components/PipelineStrip";
@@ -728,85 +729,32 @@ export default function App() {
           </div>
         </header>
 
-        {/* Scrollable Run Feed */}
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {history.length === 0 ? (
-            <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center text-center">
-              <img
-                src={brandLogo}
-                alt="InvariaGate"
-                className="mb-4 h-16 w-16 select-none object-contain drop-shadow-lg"
-              />
-              <h2 className="text-xl font-semibold tracking-tight">
-                Verify every agent action against ground truth
-              </h2>
-              <p className="mt-2 max-w-md text-xs text-muted">
-                Every proposal passes through the out-of-context Rust Reference Monitor before touching SQLite. Select a scenario or describe a task below.
-              </p>
-              <div className="mt-6 grid w-full grid-cols-3 gap-2.5 text-left">
-                {scenarios.slice(6, 9).map((sc) => (
-                  <button
-                    key={sc.id}
-                    onClick={() => void execute(sc)}
-                    className="glass-card rounded-xl p-3 text-xs transition hover:-translate-y-0.5"
-                  >
-                    <div className="font-semibold text-primary">{sc.title}</div>
-                    <div className="mt-1 font-mono text-[10px] text-accent">{sc.default_chaos}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-3xl space-y-5">
-              {history.map((entry, idx) => (
-                <div key={entry.result.trace_id + idx} className="space-y-3">
-                  <div className="flex justify-end">
-                    <div className="max-w-xl rounded-2xl border border-subtle bg-elevated px-4 py-2.5 text-xs text-primary">
-                      {entry.req}
-                    </div>
-                  </div>
-                  <div className="glass-card space-y-3 rounded-2xl p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        {verdictBadge(entry.result.verdict)}
-                        <span className="font-mono text-[11px] text-muted">
-                          {entry.result.trace_id} | {entry.result.verify_latency_ms}ms
-                        </span>
-                      </div>
-                      <span className="font-mono text-[10px] text-muted">
-                        {entry.result.provider} | {entry.result.chaos_mode}
-                      </span>
-                    </div>
-                    <PipelineStrip spans={entry.result.spans} />
-                    {entry.result.openui_lang ? (
-                      <div className="space-y-2 rounded-xl border border-accent/35 bg-canvas/60 p-3">
-                        <div className="flex items-center justify-between text-[10px] font-mono text-accent">
-                          <span>LLM-GENERATED OPENUI LANG (LIVE)</span>
-                          <span>@openuidev/react-lang</span>
-                        </div>
-                        <Renderer
-                          library={invariaGateLibrary}
-                          response={entry.result.openui_lang}
-                        />
-                        <details className="text-[10px]">
-                          <summary className="cursor-pointer text-muted hover:text-primary">
-                            View raw OpenUI Lang returned by {entry.result.provider}
-                          </summary>
-                          <pre className="mt-1.5 overflow-auto rounded-lg bg-panel p-2 font-mono text-primary/85">
-                            {entry.result.openui_lang}
-                          </pre>
-                        </details>
-                      </div>
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-subtle bg-canvas/50 px-3 py-2.5 text-[11px] text-muted">
-                        OpenUI Lang output unavailable for this run ({entry.result.provider}). Connect a live LLM provider (NVIDIA NIM / OpenCode CLI) to stream real <code className="font-mono text-primary">@openuidev/react-lang</code> UI output.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+        {/* Operations Execution & Approval Desk (Zero Chat Bubbles) */}
+        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          <ApprovalDesk
+            activeRun={runResult}
+            pendingHitl={hitl}
+            ledgerStatus={ledgerStatus}
+            traceCount={traces.length}
+            verifiedCount={traces.filter((t) => t.verdict === "VERIFIED").length}
+            busy={busy}
+            onResolveHitl={(id, decision, reviewerNote) => {
+              void api.resolveHitlItem(id, decision, reviewerNote).then(() => {
+                pushToast(
+                  decision === "approve" ? "success" : "warning",
+                  `Job ${decision.toUpperCase()}`,
+                  id
+                );
+                void refreshAll();
+              });
+            }}
+            onTriggerAutoRun={() => {
+              const target = selected ?? allScenarios[6] ?? allScenarios[0];
+              if (target) {
+                void execute(target);
+              }
+            }}
+          />
         </main>
 
         {/* Floating Bottom Composer (FreeHand style) */}
