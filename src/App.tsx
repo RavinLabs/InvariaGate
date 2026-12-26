@@ -752,13 +752,16 @@ export default function App() {
           </div>
         </div>
 
-        {terminalOpen && (
-          <TerminalDrawer
-            open={terminalOpen}
-            onToggle={() => setTerminalOpen(false)}
-            latestDetail={latestDetail}
-          />
-        )}
+        <AnimatePresence initial={false}>
+          {terminalOpen && (
+            <TerminalDrawer
+              key="terminal-drawer"
+              open={terminalOpen}
+              onToggle={() => setTerminalOpen(false)}
+              latestDetail={latestDetail}
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       {/* SWITCHABLE RIGHT WORKBENCH DRAWER (Resizable Floating Rounded Panel) */}
