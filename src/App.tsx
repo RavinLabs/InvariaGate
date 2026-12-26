@@ -373,7 +373,7 @@ export default function App() {
                 <img
                   src={brandLogo}
                   alt="InvariaGate"
-                  className="h-7 w-7 rounded-lg border border-subtle"
+                  className="h-7 w-7 shrink-0 select-none object-contain"
                 />
                 <span className="text-sm font-semibold tracking-tight">
                   Invaria<span className="text-accent">Gate</span>
@@ -549,7 +549,7 @@ export default function App() {
               <img
                 src={brandLogo}
                 alt="InvariaGate"
-                className="mb-4 h-16 w-16 rounded-2xl border border-subtle shadow-md"
+                className="mb-4 h-16 w-16 select-none object-contain drop-shadow-lg"
               />
               <h2 className="text-xl font-semibold tracking-tight">
                 Verify every agent action against ground truth
