@@ -5,11 +5,9 @@ import {
   Activity,
   CheckCircle2,
   Compass,
-  Cpu,
   Database as DbIcon,
   FileLock2,
   Globe,
-  HardDrive,
   ListChecks,
   Moon,
   PanelLeftClose,
@@ -20,10 +18,8 @@ import {
   RotateCcw,
   Settings,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Sun,
-  Terminal as TerminalIcon,
   Workflow,
   X,
   XCircle
@@ -714,64 +710,6 @@ export default function App() {
                 </button>
               </div>
 
-              {/* GOVERNANCE */}
-              <div className="space-y-0.5">
-                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
-                  Governance
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsTab("providers");
-                    setSettingsOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
-                >
-                  <Cpu className="h-3.5 w-3.5 text-accent" />
-                  <span>Providers</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsTab("policy");
-                    setSettingsOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Policy Rules</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsTab("data");
-                    setSettingsOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
-                >
-                  <HardDrive className="h-3.5 w-3.5 text-muted" />
-                  <span>Data &amp; Reset</span>
-                </button>
-              </div>
-
-              {/* SYSTEM */}
-              <div className="space-y-0.5">
-                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
-                  System
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTerminalOpen((v) => !v)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
-                    terminalOpen
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <TerminalIcon className="h-3.5 w-3.5 text-muted" />
-                  <span>Terminal</span>
-                </button>
-              </div>
             </nav>
 
             {/* Pinned Sidebar Footer (FreeHand style) */}
