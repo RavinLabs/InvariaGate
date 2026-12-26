@@ -344,67 +344,87 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [waitingJobs.length, activeWorkers.length]);
 
-  // Automatic parallel worker dispatcher: picks waiting jobs into free slots up to maxWorkers
+  // Automatic parallel worker dispatcher: fills ALL free worker slots up to maxWorkers immediately
   useEffect(() => {
     if (queuePaused) return;
     if (waitingJobs.length === 0) return;
-    if (activeWorkers.length >= maxWorkers) return;
+    const freeCount = maxWorkers - activeWorkers.length;
+    if (freeCount <= 0) return;
 
     const usedSlots = new Set(activeWorkers.map((w) => w.slot));
-    let freeSlot = 1;
-    while (usedSlots.has(freeSlot) && freeSlot <= maxWorkers) {
-      freeSlot += 1;
+    const toLaunch: Array<{ slot: number; job: QueuedJob }> = [];
+    let slotCursor = 1;
+    for (const job of waitingJobs) {
+      if (toLaunch.length >= freeCount) break;
+      while (usedSlots.has(slotCursor) && slotCursor <= maxWorkers) {
+        slotCursor += 1;
+      }
+      if (slotCursor > maxWorkers) break;
+      usedSlots.add(slotCursor);
+      toLaunch.push({ slot: slotCursor, job });
     }
-    if (freeSlot > maxWorkers) return;
+    if (toLaunch.length === 0) return;
 
-    const [nextJob, ...rest] = waitingJobs;
+    const launchedIds = new Set(toLaunch.map((x) => x.job.id));
+    const remaining = waitingJobs.filter((j) => !launchedIds.has(j.id));
     const workerProvider = provider || "nvidia-nim";
-    setWaitingJobs(rest);
+
+    setWaitingJobs(remaining);
     setActiveWorkers((prev) => [
       ...prev,
-      { slot: freeSlot, job: nextJob, provider: workerProvider, startedAt: Date.now() }
+      ...toLaunch.map(({ slot, job }) => ({
+        slot,
+        job,
+        provider: workerProvider,
+        startedAt: Date.now()
+      }))
     ]);
-    setDepthHistory((prev) => [...prev.slice(-29), rest.length + activeWorkers.length + 1]);
+    setDepthHistory((prev) => [
+      ...prev.slice(-29),
+      remaining.length + activeWorkers.length + toLaunch.length
+    ]);
 
-    void (async () => {
-      try {
-        const sc = nextJob.scenario;
-        const res = await api.executeRun({
-          scenario_id: sc ? sc.id : null,
-          user_request: nextJob.userRequest,
-          mode,
-          provider: workerProvider,
-          chaos_mode: nextJob.chaosMode,
-          scenario_override: sc
-            ? {
-                action_type: sc.action_type,
-                target_id: sc.target_id,
-                ticket_id: sc.ticket_id ?? null,
-                params: sc.params,
-                idempotency_key: `${sc.idempotency_key}_${Date.now()}_${freeSlot}`,
-                claimed_summary: `Completed ${sc.title}`
-              }
-            : null
-        });
-        setRunResult(res);
-        const detail = await api.getTraceDetail(res.trace_id);
-        setLatestDetail(detail);
-        pushToast(
-          res.verdict === "VERIFIED"
-            ? "success"
-            : res.verdict === "S0_BLOCKED"
-              ? "warning"
-              : "error",
-          res.verdict,
-          `${nextJob.title} · ${res.verify_latency_ms}ms`
-        );
-        await refreshAll();
-      } catch (err) {
-        pushToast("error", "Worker failed", String(err));
-      } finally {
-        setActiveWorkers((prev) => prev.filter((w) => w.job.id !== nextJob.id));
-      }
-    })();
+    for (const { slot, job } of toLaunch) {
+      void (async () => {
+        try {
+          const sc = job.scenario;
+          const res = await api.executeRun({
+            scenario_id: sc ? sc.id : null,
+            user_request: job.userRequest,
+            mode,
+            provider: workerProvider,
+            chaos_mode: job.chaosMode,
+            scenario_override: sc
+              ? {
+                  action_type: sc.action_type,
+                  target_id: sc.target_id,
+                  ticket_id: sc.ticket_id ?? null,
+                  params: sc.params,
+                  idempotency_key: `${sc.idempotency_key}_${Date.now()}_${slot}`,
+                  claimed_summary: `Completed ${sc.title}`
+                }
+              : null
+          });
+          setRunResult(res);
+          const detail = await api.getTraceDetail(res.trace_id);
+          setLatestDetail(detail);
+          pushToast(
+            res.verdict === "VERIFIED"
+              ? "success"
+              : res.verdict === "S0_BLOCKED"
+                ? "warning"
+                : "error",
+            res.verdict,
+            `${job.title} · ${res.verify_latency_ms}ms`
+          );
+          await refreshAll();
+        } catch (err) {
+          pushToast("error", "Worker failed", String(err));
+        } finally {
+          setActiveWorkers((prev) => prev.filter((w) => w.job.id !== job.id));
+        }
+      })();
+    }
   }, [queuePaused, waitingJobs, activeWorkers, maxWorkers, mode, provider]);
 
   const enqueueScenarioJob = (sc?: Scenario) => {
@@ -848,7 +868,21 @@ export default function App() {
             ledgerStatus={ledgerStatus}
             activeRun={runResult}
             activeProvider={provider || "nvidia-nim"}
-            onTogglePause={() => setQueuePaused((p) => !p)}
+            onTogglePause={() => {
+              setQueuePaused((p) => {
+                const next = !p;
+                pushToast(
+                  next ? "warning" : "success",
+                  next ? "Queue Paused" : "Queue Resumed",
+                  next
+                    ? "New waiting jobs will stay queued until resumed."
+                    : waitingJobs.length > 0
+                      ? `Dispatching ${waitingJobs.length} waiting job(s) across ${maxWorkers} worker(s).`
+                      : "Ready — click Enqueue Job or Execute to run."
+                );
+                return next;
+              });
+            }}
             onChangeMaxWorkers={setMaxWorkers}
             onEnqueueSample={() => enqueueScenarioJob()}
             onResolveHitl={(id, decision, reviewerNote) => {
