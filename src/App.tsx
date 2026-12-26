@@ -5,9 +5,12 @@ import {
   Activity,
   CheckCircle2,
   Compass,
+  Cpu,
   Database as DbIcon,
   FileLock2,
   Globe,
+  HardDrive,
+  ListChecks,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,9 +20,11 @@ import {
   RotateCcw,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Sun,
   Terminal as TerminalIcon,
+  Workflow,
   X,
   XCircle
 } from "lucide-react";
@@ -117,6 +122,7 @@ export default function App() {
   const sidebarElRef = useRef<HTMLElement | null>(null);
   const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<"providers" | "policy" | "data">(
     "providers"
   );
@@ -598,7 +604,7 @@ export default function App() {
     <div className="ambient-backdrop flex h-screen flex-col overflow-hidden text-primary">
       <TitleBar liveSync={liveSync} />
       <div className="flex min-h-0 flex-1 gap-2.5 overflow-hidden p-2.5">
-      {/* LEFT SIDEBAR (Floating Rounded-Rectangle Panel) */}
+      {/* LEFT SIDEBAR: App Navigation Bar (Floating Rounded-Rectangle Panel) */}
       <AnimatePresence initial={false}>
         {sidebarOpen && (
           <div className="flex shrink-0 items-stretch">
@@ -609,7 +615,7 @@ export default function App() {
               exit={{ opacity: 0, x: -16 }}
               transition={{ duration: 0.16 }}
               style={{
-                width: sidebarWidth,
+                width: Math.min(260, Math.max(190, sidebarWidth)),
                 willChange: resizingSidebar ? "width" : "auto"
               }}
               className={`glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl ${
@@ -641,6 +647,7 @@ export default function App() {
                 onClick={() => {
                   setSelected(null);
                   setRunResult(null);
+                  setScenariosPaneOpen(true);
                 }}
                 className="flex w-full items-center gap-2 rounded-xl border border-subtle bg-elevated/60 px-3 py-2 text-xs font-medium text-primary transition hover:border-accent/40 hover:bg-elevated"
               >
@@ -648,44 +655,184 @@ export default function App() {
               </button>
             </div>
 
-            <ScenarioSidebarList
-              scenarios={allScenarios}
-              selectedId={selected?.id}
-              customCount={customScenarios.length}
-              onSelect={(sc) => {
-                setSelected(sc);
-                setChaosMode(sc.default_chaos);
-              }}
-              onImportFile={(file) => {
-                void file.text().then((text) => {
-                  const res = parseScenarioDataset(text, file.name);
-                  if (res.scenarios.length > 0) {
-                    setCustomScenarios((prev) => {
-                      const next = [...res.scenarios, ...prev];
-                      saveCustomScenarios(next);
-                      return next;
-                    });
-                    pushToast(
-                      "success",
-                      `Imported ${res.scenarios.length} scenarios`,
-                      res.errors.length > 0 ? `${res.errors.length} row warnings` : file.name
-                    );
-                  } else {
-                    pushToast(
-                      "error",
-                      "Import Failed",
-                      res.errors[0] ?? "No valid rows found."
-                    );
-                  }
-                });
-              }}
-              onClearCustom={() => {
-                clearCustomScenarios();
-                setCustomScenarios([]);
-                pushToast("info", "Cleared imported scenarios");
-              }}
-              onResetDb={() => void api.resetSeedState().then(() => refreshAll())}
-            />
+            <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-2 text-xs">
+              {/* WORKSPACE */}
+              <div className="space-y-0.5">
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
+                  Workspace
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScenariosPaneOpen(true)}
+                  className="flex w-full items-center justify-between rounded-xl border border-accent/35 bg-accent/10 px-2.5 py-2 font-medium text-primary transition"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Workflow className="h-3.5 w-3.5 text-accent" />
+                    <span>Queue &amp; Workers</span>
+                  </span>
+                  {activeWorkers.length + waitingJobs.length > 0 && (
+                    <span className="rounded-md bg-accent/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-accent">
+                      {activeWorkers.length + waitingJobs.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScenariosPaneOpen((v) => !v)}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    scenariosPaneOpen
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ListChecks className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Scenarios</span>
+                  </span>
+                  <span className="rounded-md border border-subtle bg-canvas/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                    {allScenarios.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrawerTab("hitl")}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    activeTab === "hitl"
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Approval Queue</span>
+                  </span>
+                  {hitl.length > 0 && (
+                    <span className="rounded-md bg-blocked/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-blocked">
+                      {hitl.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* INTEGRATIONS */}
+              <div className="space-y-0.5">
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
+                  Integrations
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openDrawerTab("rest")}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
+                    activeTab === "rest"
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Live REST Target</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrawerTab("db")}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
+                    activeTab === "db"
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <DbIcon className="h-3.5 w-3.5 text-verified" />
+                  <span>Database State</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrawerTab("openui")}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
+                    activeTab === "openui"
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-accent" />
+                  <span>OpenUI Live</span>
+                </button>
+              </div>
+
+              {/* GOVERNANCE */}
+              <div className="space-y-0.5">
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
+                  Governance
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openDrawerTab("ledger")}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    activeTab === "ledger"
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <FileLock2 className="h-3.5 w-3.5 text-verified" />
+                    <span>Audit Ledger</span>
+                  </span>
+                  <span className="font-mono text-[9px] text-muted">
+                    #{ledgerStatus?.total_records ?? 0}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsTab("providers");
+                    setSettingsOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
+                >
+                  <Cpu className="h-3.5 w-3.5 text-accent" />
+                  <span>Providers</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsTab("policy");
+                    setSettingsOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Policy Rules</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsTab("data");
+                    setSettingsOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium text-muted transition hover:bg-elevated/60 hover:text-primary"
+                >
+                  <HardDrive className="h-3.5 w-3.5 text-muted" />
+                  <span>Data &amp; Reset</span>
+                </button>
+              </div>
+
+              {/* SYSTEM */}
+              <div className="space-y-0.5">
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
+                  System
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTerminalOpen((v) => !v)}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
+                    terminalOpen
+                      ? "bg-elevated/80 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <TerminalIcon className="h-3.5 w-3.5 text-muted" />
+                  <span>Terminal</span>
+                </button>
+              </div>
+            </nav>
 
             {/* Pinned Sidebar Footer (FreeHand style) */}
             <footer className="flex shrink-0 items-center justify-between border-t border-subtle px-3 py-2.5 text-xs">
@@ -768,8 +915,21 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setScenariosPaneOpen((v) => !v)}
+              title="Toggle Scenarios pane"
+              className={`flex h-7 items-center gap-1.5 rounded-xl border px-2 text-[11px] font-medium transition ${
+                scenariosPaneOpen
+                  ? "border-accent/40 bg-accent/10 text-accent"
+                  : "border-subtle bg-elevated/60 text-muted hover:text-primary"
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Scenarios</span>
+            </button>
             <h1 className="truncate text-sm font-semibold">
-              {selected ? selected.title : "New verification run"}
+              {selected ? selected.title : "Queue Control Center"}
             </h1>
           </div>
 
@@ -854,8 +1014,63 @@ export default function App() {
           </div>
         </header>
 
-        {/* Real-Time Queue + Worker Pool + Sparkline + Approval Desk */}
-        <main className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {/* Middle Panel Body: Inner Scenarios Left Rail + Live Queue Control Center */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <AnimatePresence initial={false}>
+            {scenariosPaneOpen && (
+              <motion.div
+                initial={{ opacity: 0, width: 0 }}
+                animate={{ opacity: 1, width: 256 }}
+                exit={{ opacity: 0, width: 0 }}
+                transition={{ duration: 0.16 }}
+                className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-subtle/70 bg-canvas/25"
+              >
+                <div className="flex min-h-0 w-[256px] flex-1 flex-col">
+                  <ScenarioSidebarList
+                    scenarios={allScenarios}
+                    selectedId={selected?.id}
+                    customCount={customScenarios.length}
+                    onSelect={(sc) => {
+                      setSelected(sc);
+                      setChaosMode(sc.default_chaos);
+                    }}
+                    onImportFile={(file) => {
+                      void file.text().then((text) => {
+                        const res = parseScenarioDataset(text, file.name);
+                        if (res.scenarios.length > 0) {
+                          setCustomScenarios((prev) => {
+                            const next = [...res.scenarios, ...prev];
+                            saveCustomScenarios(next);
+                            return next;
+                          });
+                          pushToast(
+                            "success",
+                            `Imported ${res.scenarios.length} scenarios`,
+                            res.errors.length > 0 ? `${res.errors.length} row warnings` : file.name
+                          );
+                        } else {
+                          pushToast(
+                            "error",
+                            "Import Failed",
+                            res.errors[0] ?? "No valid rows found."
+                          );
+                        }
+                      });
+                    }}
+                    onClearCustom={() => {
+                      clearCustomScenarios();
+                      setCustomScenarios([]);
+                      pushToast("info", "Cleared imported scenarios");
+                    }}
+                    onResetDb={() => void api.resetSeedState().then(() => refreshAll())}
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Real-Time Queue + Worker Pool + Sparkline + Approval Desk */}
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4">
           <QueueControlCenter
             waitingJobs={waitingJobs}
             activeWorkers={activeWorkers}
@@ -903,7 +1118,8 @@ export default function App() {
               });
             }}
           />
-        </main>
+          </main>
+        </div>
 
         <TerminalDrawer
           open={terminalOpen}

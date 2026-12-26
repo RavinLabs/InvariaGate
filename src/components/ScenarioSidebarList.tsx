@@ -148,7 +148,7 @@ export function ScenarioSidebarList({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 pb-1.5 pt-2">
+      <div className="relative z-20 flex items-center justify-between px-3 pb-1.5 pt-2">
         <div className="flex items-center gap-1.5">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
             Scenarios
