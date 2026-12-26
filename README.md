@@ -47,10 +47,12 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 | `assets/` | SVG brand logo and hero banner |
 | `scripts/` | Reproducible generators (`generate-third-party-notices.mjs`) |
 
-See full engineering specifications in `docs/plan/` ([index](docs/plan/README.md)):
-- [PRD](docs/plan/PRD.md) | [Tech Stack](docs/plan/TECH-STACK.md) | [Architecture](docs/plan/ARCHITECTURE.md) | [Database & Schemas](docs/plan/DATABASE-AND-SCHEMAS.md)
-- [Frontend Design](docs/plan/FRONTEND-DESIGN.md) | [Tracing & Evals](docs/plan/TRACING-AND-EVALS.md) | [Agent Topology](docs/plan/AGENT-TOPOLOGY.md) | [API & IPC Contract](docs/plan/API-AND-IPC-CONTRACT.md)
-- [Security & Testing](docs/plan/SECURITY-AND-TESTING.md) | [MoSCoW Requirements](docs/plan/REQUIREMENTS-AND-MOSCOW.md) | [Implementation Plan](docs/plan/IMPLEMENTATION-PLAN.md)
+See full documentation in [docs/README.md](docs/README.md) (implemented codebase) and preserved planning specs in [docs/plan/README.md](docs/plan/README.md):
+- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md)
+- **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md)
+- **Frontend:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md)
+- **Observability:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals & Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md)
+- **Testing & Ops:** [Test Strategy & Coverage](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment & Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md)
 
 ---
 
@@ -116,6 +118,8 @@ GitHub Actions (`.github/workflows/release.yml`) builds **6 unsigned targets** o
 ## Verification Evidence
 
 - **Rust Test Suite (`cargo test`):** **9 / 9 passed** (7 unit tests in `0.06s` + 2 E2E integration tests in `0.41s`), verifying S0 policy blocks, unlock limits, ticket-close gate, SHA-256 single-byte tamper detection, secret redaction, `rig-core` tool definitions & fenced-JSON parsing, Silent Success interception under `502_HTML`, HITL approval execution, full 20-scenario E2E corpus, and adversarial injection fixtures.
+- **Vitest Unit Tests (`npx vitest run`):** **13 / 13 passed** across 3 suites (`src/api.test.ts`, `src/components/ProviderSetupPanel.test.ts`, `src/lib/openui-invariagate.test.ts`).
+- **Playwright E2E Specs:** Configured in [playwright.config.ts](playwright.config.ts) and [e2e/smoke.spec.ts](e2e/smoke.spec.ts).
 - **Frontend Build (`tsc && vite build`):** 0 TypeScript errors, clean production bundle.
 - **20-Scenario Benchmark ([benchmark-report.md](benchmark-report.md)):**
   - Silent Success Rate: `100.0%` (Baseline) -> **`0.0%`** (InvariaGate)

@@ -1,3 +1,50 @@
-# docs/ - Documentation Index
+# InvariaGate Documentation Portal
 
-All engineering planning specifications live under [`docs/plan/`](plan/README.md).
+Complete technical, architectural, operational, and user documentation for **InvariaGate** (zero-trust runtime verification and Anderson Reference Monitor for autonomous AI operations agents).
+
+> **Note:** Original planning specifications remain preserved untouched inside [docs/plan/](plan/README.md). This portal documents the implemented production codebase end to end.
+
+---
+
+## Documentation Map
+
+```mermaid
+flowchart LR
+  Root["docs/README.md"] --> Arch["architecture/"]
+  Root --> Back["backend/"]
+  Root --> Front["frontend/"]
+  Root --> Obs["observability/"]
+  Root --> Test["testing/"]
+  Root --> Ops["operations/"]
+  Root --> Guide["guides/"]
+  Root --> Plan["plan/ (preserved specs)"]
+```
+
+### 1. Architecture (`docs/architecture/`)
+- [SYSTEM-ARCHITECTURE.md](architecture/SYSTEM-ARCHITECTURE.md) - Full 3-layer system topology, trust boundaries, data flow, and sequence diagrams.
+- [REFERENCE-MONITOR-AND-INVARIANTS.md](architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) - Formal Anderson Reference Monitor model, policy evaluation math, compounding reliability formulas, and state machine.
+- [CRYPTOGRAPHIC-LEDGER.md](architecture/CRYPTOGRAPHIC-LEDGER.md) - SHA-256 hash-chained `audit-ledger.jsonl` construction, tamper-detection proof, and verification algorithm.
+
+### 2. Backend (`docs/backend/`)
+- [RUST-CORE-REFERENCE.md](backend/RUST-CORE-REFERENCE.md) - Module-by-module guide to `src-tauri/src/`, Tauri IPC command registry, concurrency, and error model.
+- [SQLITE-SCHEMA-AND-STATE.md](backend/SQLITE-SCHEMA-AND-STATE.md) - Entity-relationship diagram, table schemas, foreign-key trace lineage, and ground-truth read-back queries.
+- [CHAOS-AND-FAULT-INJECTION.md](backend/CHAOS-AND-FAULT-INJECTION.md) - All fault modes (`502_HTML`, `SILENT_DROP`, `PARTIAL_MUTATION`, `STALE_VERSION`, `DUPLICATE_WRITE`) with Baseline vs InvariaGate comparisons.
+- [PROVIDER-AND-CLI-DISCOVERY.md](backend/PROVIDER-AND-CLI-DISCOVERY.md) - `rig-core` typed tools, live `models.dev` enrichment, `detect_local_clis`, `codex login`, and command sanitization.
+
+### 3. Frontend (`docs/frontend/`)
+- [UI-ARCHITECTURE.md](frontend/UI-ARCHITECTURE.md) - Floating rounded-square 3-panel layout, browser-style right drawer tabs, smooth `rAF` drag-to-resize, and dual-theme Liquid Glass tokens.
+- [COMPONENTS-GUIDE.md](frontend/COMPONENTS-GUIDE.md) - Component contracts for `ProviderSetupPanel`, `ComposerModelPicker`, `AnimatedSelect`, `ScenarioSidebarList`, `TerminalDrawer`, `PipelineStrip`, `StateDiff`, and `OpenUI Live`.
+
+### 4. Observability & Evaluation (`docs/observability/`)
+- [FUTURE-AGI-TRACING.md](observability/FUTURE-AGI-TRACING.md) - `@traceai/fi-core` 5-span OpenTelemetry waterfall, `fi.span.kind` mappings, zero-OpenAI-key support, `.env` auto-loading, and PII redaction.
+- [EVALS-AND-BENCHMARKS.md](observability/EVALS-AND-BENCHMARKS.md) - 20-scenario corpus, evaluation formulas, visual score chart, and Before -> After evidence.
+
+### 5. Testing (`docs/testing/`)
+- [TEST-STRATEGY-AND-COVERAGE.md](testing/TEST-STRATEGY-AND-COVERAGE.md) - Test pyramid covering Rust unit/E2E, Vitest unit tests, Playwright smoke specs, prompt-injection fixtures, and CI verification.
+
+### 6. Operations & Security (`docs/operations/`)
+- [DEPLOYMENT-AND-RELEASES.md](operations/DEPLOYMENT-AND-RELEASES.md) - Offline-first Docker-less setup, unsigned 6-target GitHub Actions release matrix, and Gatekeeper/SmartScreen instructions.
+- [SECURITY-MODEL.md](operations/SECURITY-MODEL.md) - Zero-trust threat model, prompt-injection containment, secret redaction rules, and subprocess safety.
+
+### 7. User & Operator Guide (`docs/guides/`)
+- [USER-AND-OPERATOR-GUIDE.md](guides/USER-AND-OPERATOR-GUIDE.md) - Target users (engineers/SREs, not end customers), real enterprise use cases, operator workflow, and FAQ.
