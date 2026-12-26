@@ -26,6 +26,7 @@ import {
   XCircle
 } from "lucide-react";
 import { api } from "./api";
+import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { PipelineStrip } from "./components/PipelineStrip";
 import {
@@ -631,8 +632,8 @@ export default function App() {
         </main>
 
         {/* Floating Bottom Composer (FreeHand style) */}
-        <div className="shrink-0 px-6 pb-4 pt-1">
-          <div className="glass-surface mx-auto max-w-3xl rounded-2xl p-2.5">
+        <div className="min-w-0 shrink-0 px-4 pb-4 pt-1">
+          <div className="glass-surface mx-auto w-full max-w-3xl rounded-2xl p-2.5">
             <textarea
               rows={2}
               value={promptText}
@@ -650,8 +651,8 @@ export default function App() {
               }
               className="w-full resize-none bg-transparent px-2 py-1 text-xs text-primary outline-none placeholder:text-muted"
             />
-            <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
-              <div className="flex items-center gap-1.5">
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 px-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <ComposerModelPicker
                   inventory={inventory}
                   activeProviderId={activeInventoryId}
@@ -677,38 +678,37 @@ export default function App() {
                     setSettingsOpen(true);
                   }}
                 />
-                <select
+                <AnimatedSelect
                   value={provider}
-                  onChange={(e) => setProvider(e.target.value)}
-                  className="rounded-lg border border-subtle bg-elevated/80 px-2 py-1 font-mono text-[11px] text-primary outline-none"
+                  onChange={setProvider}
+                  direction="up"
                   title="Active backend execution provider"
-                >
-                  {(providers.length
+                  options={(providers.length
                     ? providers
                     : [{ id: "opencode", label: "OpenCode CLI", available: true, detail: "" }]
-                  ).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label} {p.available ? "" : "(offline)"}
-                    </option>
-                  ))}
-                </select>
-                <select
+                  ).map((p) => ({
+                    value: p.id,
+                    label: p.label,
+                    badge: p.available ? undefined : "offline"
+                  }))}
+                />
+                <AnimatedSelect
                   value={chaosMode}
-                  onChange={(e) => setChaosMode(e.target.value)}
-                  className="rounded-lg border border-subtle bg-elevated/80 px-2 py-1 font-mono text-[11px] text-primary outline-none"
-                >
-                  {CHAOS_MODES.map((c) => (
-                    <option key={c} value={c}>
-                      Chaos: {c}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setChaosMode}
+                  direction="up"
+                  prefix="Chaos:"
+                  title="Inject downstream fault mode"
+                  options={CHAOS_MODES.map((c) => ({
+                    value: c,
+                    label: c
+                  }))}
+                />
                 <button
                   onClick={() => setTerminalOpen((v) => !v)}
-                  className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] transition ${
+                  className={`flex h-7 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-medium transition ${
                     terminalOpen
                       ? "border-accent/50 bg-accent/15 text-accent"
-                      : "border-subtle text-muted hover:text-primary"
+                      : "border-subtle bg-panel/90 text-muted hover:border-accent/45 hover:text-primary"
                   }`}
                 >
                   <TerminalIcon className="h-3 w-3" /> Terminal
@@ -718,7 +718,7 @@ export default function App() {
                 whileTap={{ scale: 0.94 }}
                 onClick={() => void execute()}
                 disabled={busy}
-                className="orange-cta flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                className="orange-cta ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" /> Execute
               </motion.button>
