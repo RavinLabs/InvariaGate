@@ -44,6 +44,7 @@ import {
 } from "./lib/scenario-import";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
+import { TitleBar } from "./components/TitleBar";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
 import { invariaGateLibrary } from "./lib/openui-invariagate";
@@ -398,7 +399,9 @@ export default function App() {
   };
 
   return (
-    <div className="ambient-backdrop flex h-screen gap-2.5 overflow-hidden p-2.5 text-primary">
+    <div className="ambient-backdrop flex h-screen flex-col overflow-hidden text-primary">
+      <TitleBar liveSync={liveSync} />
+      <div className="flex min-h-0 flex-1 gap-2.5 overflow-hidden p-2.5">
       {/* LEFT SIDEBAR (Floating Rounded-Rectangle Panel) */}
       <AnimatePresence initial={false}>
         {sidebarOpen && (
@@ -1237,6 +1240,7 @@ export default function App() {
         toasts={toasts}
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
+      </div>
     </div>
   );
 }
