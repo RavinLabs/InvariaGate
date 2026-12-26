@@ -215,6 +215,7 @@ pub async fn generate_openui_via_llm(
                 let body = json!({
                     "model": model,
                     "temperature": 0,
+                    "max_tokens": 2048,
                     "messages": [
                         { "role": "system", "content": system_prompt },
                         { "role": "user", "content": user_prompt }
@@ -229,8 +230,11 @@ pub async fn generate_openui_via_llm(
                 {
                     if let Ok(raw) = resp.text().await {
                         if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                            if let Some(content) = v["choices"][0]["message"]["content"].as_str() {
-                                return extract_openui_lang(content);
+                            let content = v["choices"][0]["message"]["content"]
+                                .as_str()
+                                .or_else(|| v["choices"][0]["message"]["reasoning_content"].as_str());
+                            if let Some(text) = content {
+                                return extract_openui_lang(text);
                             }
                         }
                     }

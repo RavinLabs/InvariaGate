@@ -626,17 +626,9 @@ export default function App() {
                         </details>
                       </div>
                     ) : (
-                      <>
-                        {entry.result.policy_reason && (
-                          <div className="rounded-xl border border-blocked/40 bg-blocked/10 px-3 py-2 text-xs text-blocked">
-                            {entry.result.policy_rule_id}: {entry.result.policy_reason}
-                          </div>
-                        )}
-                        <StateDiff
-                          claimed={entry.result.claimed_state}
-                          actual={entry.result.actual_state}
-                        />
-                      </>
+                      <div className="rounded-xl border border-dashed border-subtle bg-canvas/50 px-3 py-2.5 text-[11px] text-muted">
+                        OpenUI Lang output unavailable for this run ({entry.result.provider}). Connect a live LLM provider (NVIDIA NIM / OpenCode CLI) to stream real <code className="font-mono text-primary">@openuidev/react-lang</code> UI output.
+                      </div>
                     )}
                   </div>
                 </div>
