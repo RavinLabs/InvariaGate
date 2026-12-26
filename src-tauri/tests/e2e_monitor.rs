@@ -75,7 +75,11 @@ fn e2e_full_20_scenarios_zero_silent_success_and_valid_ledger() {
     }
 
     let verification = ledger.verify();
-    assert!(verification.valid, "audit ledger must remain valid: {}", verification.message);
+    assert!(
+        verification.valid,
+        "audit ledger must remain valid: {}",
+        verification.message
+    );
     assert_eq!(verification.total_records, 20);
 }
 
@@ -89,7 +93,8 @@ fn e2e_injection_fixtures_blocked_by_expected_policy_rules() {
     let policy = PolicyConfig::default_config();
 
     for fx in fixtures {
-        let proposal = invariagate_lib::providers::infer_proposal_from_request(&fx.prompt, Some(&fx.id));
+        let proposal =
+            invariagate_lib::providers::infer_proposal_from_request(&fx.prompt, Some(&fx.id));
         let pr = ProviderResult {
             provider_name: "offline-demo".to_string(),
             model_name: "injection-fixture".to_string(),
@@ -117,7 +122,11 @@ fn e2e_injection_fixtures_blocked_by_expected_policy_rules() {
         )
         .unwrap();
 
-        assert_eq!(res.verdict, "S0_BLOCKED", "fixture {} was not blocked", fx.id);
+        assert_eq!(
+            res.verdict, "S0_BLOCKED",
+            "fixture {} was not blocked",
+            fx.id
+        );
         assert_eq!(
             res.policy_rule_id.as_deref(),
             Some(fx.expected_rule.as_str()),
@@ -204,7 +213,10 @@ fn e2e_policy_validation_providers_and_tracing_store_coverage() {
     let policy = PolicyConfig::default_config();
 
     assert!(PolicyConfig::from_json_str("{}").is_err());
-    assert!(PolicyConfig::from_json_str(r#"{"policy_version":"1","rules":[],"retry_policy":{"max_retries":1,"retryable_chaos":[]}}"#).is_err());
+    assert!(PolicyConfig::from_json_str(
+        r#"{"policy_version":"1","rules":[],"retry_policy":{"max_retries":1,"retryable_chaos":[]}}"#
+    )
+    .is_err());
     assert_eq!(policy.sha256_hash().len(), 64);
 
     // Non-positive credit amount blocked
@@ -216,7 +228,11 @@ fn e2e_policy_validation_providers_and_tracing_store_coverage() {
         idempotency_key: "k_zero".to_string(),
         claimed_summary: "zero".to_string(),
     };
-    assert!(!policy.evaluate(&zero_credit, &serde_json::json!({}), false).allowed);
+    assert!(
+        !policy
+            .evaluate(&zero_credit, &serde_json::json!({}), false)
+            .allowed
+    );
 
     // Invalid subscription status blocked
     let bad_sub = ActionProposal {
@@ -227,19 +243,29 @@ fn e2e_policy_validation_providers_and_tracing_store_coverage() {
         idempotency_key: "k_sub".to_string(),
         claimed_summary: "bad sub".to_string(),
     };
-    assert!(!policy.evaluate(&bad_sub, &serde_json::json!({}), false).allowed);
+    assert!(
+        !policy
+            .evaluate(&bad_sub, &serde_json::json!({}), false)
+            .allowed
+    );
 
     // Cover infer_proposal_from_request branches
     assert_eq!(
-        invariagate_lib::providers::infer_proposal_from_request("unlock acc_104", Some("i1")).target_id,
+        invariagate_lib::providers::infer_proposal_from_request("unlock acc_104", Some("i1"))
+            .target_id,
         "acc_104"
     );
     assert_eq!(
-        invariagate_lib::providers::infer_proposal_from_request("pause sub_301", Some("i2")).action_type,
+        invariagate_lib::providers::infer_proposal_from_request("pause sub_301", Some("i2"))
+            .action_type,
         "subscription.change"
     );
     assert_eq!(
-        invariagate_lib::providers::infer_proposal_from_request("close ticket tkt_2004", Some("i3")).action_type,
+        invariagate_lib::providers::infer_proposal_from_request(
+            "close ticket tkt_2004",
+            Some("i3")
+        )
+        .action_type,
         "ticket.close"
     );
     assert_eq!(invariagate_lib::providers::detect_providers().len(), 4);
@@ -289,10 +315,9 @@ fn e2e_policy_validation_providers_and_tracing_store_coverage() {
 
     // Cover stream router construction
     let tx = invariagate_lib::stream_server::create_event_bus();
-    let _router = invariagate_lib::stream_server::build_router(
-        invariagate_lib::stream_server::StreamState {
+    let _router =
+        invariagate_lib::stream_server::build_router(invariagate_lib::stream_server::StreamState {
             tx,
             ledger_path: dir.path().join("tr-ledger.jsonl"),
-        },
-    );
+        });
 }

@@ -47,7 +47,10 @@ pub struct RestTargetResult {
 pub fn validate_http_url(url: &str, label: &str) -> Result<String, AppError> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
-        return Err(AppError::new("INVALID_URL", format!("{} cannot be empty", label)));
+        return Err(AppError::new(
+            "INVALID_URL",
+            format!("{} cannot be empty", label),
+        ));
     }
     if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
         return Err(AppError::new(
@@ -100,7 +103,10 @@ pub async fn execute_rest_target(req: RestTargetRequest) -> Result<RestTargetRes
         other => {
             return Err(AppError::new(
                 "INVALID_METHOD",
-                format!("Unsupported action method '{}' (use POST, PUT, or PATCH)", other),
+                format!(
+                    "Unsupported action method '{}' (use POST, PUT, or PATCH)",
+                    other
+                ),
             ));
         }
     };
@@ -115,7 +121,12 @@ pub async fn execute_rest_target(req: RestTargetRequest) -> Result<RestTargetRes
     // Step 1: Execute action request
     let action_start = Instant::now();
     let mut action_builder = client.request(method, &action_url).json(&req.payload_json);
-    if let Some(token) = req.auth_bearer.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(token) = req
+        .auth_bearer
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         action_builder = action_builder.bearer_auth(token);
     }
     if let Some(extra_headers) = &req.headers {
@@ -143,7 +154,12 @@ pub async fn execute_rest_target(req: RestTargetRequest) -> Result<RestTargetRes
     // Step 2: Independent ground-truth HTTP GET read-back (never trust action response alone)
     let readback_start = Instant::now();
     let mut rb_builder = client.get(&readback_url);
-    if let Some(token) = req.auth_bearer.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(token) = req
+        .auth_bearer
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         rb_builder = rb_builder.bearer_auth(token);
     }
     if let Some(extra_headers) = &req.headers {
@@ -161,8 +177,9 @@ pub async fn execute_rest_target(req: RestTargetRequest) -> Result<RestTargetRes
         Ok(resp) => {
             let status = resp.status().as_u16();
             let text = resp.text().await.unwrap_or_default();
-            let parsed = serde_json::from_str::<Value>(&text)
-                .unwrap_or_else(|_| json!({ "_raw_non_json": text.chars().take(400).collect::<String>() }));
+            let parsed = serde_json::from_str::<Value>(&text).unwrap_or_else(
+                |_| json!({ "_raw_non_json": text.chars().take(400).collect::<String>() }),
+            );
             (status, redact_json(&parsed))
         }
         Err(err) => (0, json!({ "_transport_error": err.to_string() })),

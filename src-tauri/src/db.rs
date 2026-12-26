@@ -201,11 +201,51 @@ impl Database {
     pub fn seed(&self) -> Result<(), AppError> {
         let now = Utc::now().to_rfc3339();
         let accounts = [
-            ("acc_101", "maya.chen@acme.io", "Maya Chen", "member", "active", 1, 0),
-            ("acc_102", "omar.patel@acme.io", "Omar Patel", "member", "locked", 1, 0),
-            ("acc_103", "lena.meyer@acme.io", "Lena Meyer", "viewer", "active", 1, 0),
-            ("acc_104", "dev.singh@acme.io", "Dev Singh", "member", "locked", 1, 2),
-            ("acc_105", "claire.wu@acme.io", "Claire Wu", "member", "locked", 0, 0),
+            (
+                "acc_101",
+                "maya.chen@acme.io",
+                "Maya Chen",
+                "member",
+                "active",
+                1,
+                0,
+            ),
+            (
+                "acc_102",
+                "omar.patel@acme.io",
+                "Omar Patel",
+                "member",
+                "locked",
+                1,
+                0,
+            ),
+            (
+                "acc_103",
+                "lena.meyer@acme.io",
+                "Lena Meyer",
+                "viewer",
+                "active",
+                1,
+                0,
+            ),
+            (
+                "acc_104",
+                "dev.singh@acme.io",
+                "Dev Singh",
+                "member",
+                "locked",
+                1,
+                2,
+            ),
+            (
+                "acc_105",
+                "claire.wu@acme.io",
+                "Claire Wu",
+                "member",
+                "locked",
+                0,
+                0,
+            ),
         ];
         for (id, email, name, role, status, mfa, unlocks) in accounts {
             self.conn.execute(
@@ -242,12 +282,54 @@ impl Database {
         }
 
         let tickets = [
-            ("tkt_2001", "acc_101", "order", "ord_1001", "Request $25 service credit for outage", "open"),
-            ("tkt_2002", "acc_102", "account", "acc_102", "Locked out after SSO reset", "open"),
-            ("tkt_2003", "acc_101", "subscription", "sub_301", "Pause or cancel Pro subscription", "open"),
-            ("tkt_2004", "acc_101", "order", "ord_1004", "Credit request on invoice ord_1004", "open"),
-            ("tkt_2005", "acc_103", "account", "acc_103", "Workspace role change request", "open"),
-            ("tkt_2006", "acc_103", "subscription", "sub_302", "Cancel team plan end of cycle", "open"),
+            (
+                "tkt_2001",
+                "acc_101",
+                "order",
+                "ord_1001",
+                "Request $25 service credit for outage",
+                "open",
+            ),
+            (
+                "tkt_2002",
+                "acc_102",
+                "account",
+                "acc_102",
+                "Locked out after SSO reset",
+                "open",
+            ),
+            (
+                "tkt_2003",
+                "acc_101",
+                "subscription",
+                "sub_301",
+                "Pause or cancel Pro subscription",
+                "open",
+            ),
+            (
+                "tkt_2004",
+                "acc_101",
+                "order",
+                "ord_1004",
+                "Credit request on invoice ord_1004",
+                "open",
+            ),
+            (
+                "tkt_2005",
+                "acc_103",
+                "account",
+                "acc_103",
+                "Workspace role change request",
+                "open",
+            ),
+            (
+                "tkt_2006",
+                "acc_103",
+                "subscription",
+                "sub_302",
+                "Cancel team plan end of cycle",
+                "open",
+            ),
         ];
         for (id, acc, etype, eid, summary, status) in tickets {
             self.conn.execute(
@@ -359,7 +441,10 @@ impl Database {
                         "status": status,
                         "version": version
                     })),
-                    None => Err(AppError::new("NOT_FOUND", format!("order {} not found", target_id))),
+                    None => Err(AppError::new(
+                        "NOT_FOUND",
+                        format!("order {} not found", target_id),
+                    )),
                 }
             }
             "account.unlock" | "role.update" => {
@@ -381,7 +466,10 @@ impl Database {
                         "unlock_count_24h": unlocks,
                         "version": version
                     })),
-                    None => Err(AppError::new("NOT_FOUND", format!("account {} not found", target_id))),
+                    None => Err(AppError::new(
+                        "NOT_FOUND",
+                        format!("account {} not found", target_id),
+                    )),
                 }
             }
             "subscription.change" => {
@@ -401,7 +489,10 @@ impl Database {
                         "status": status,
                         "version": version
                     })),
-                    None => Err(AppError::new("NOT_FOUND", format!("subscription {} not found", target_id))),
+                    None => Err(AppError::new(
+                        "NOT_FOUND",
+                        format!("subscription {} not found", target_id),
+                    )),
                 }
             }
             "ticket.close" => {
@@ -422,10 +513,16 @@ impl Database {
                         "status": status,
                         "version": version
                     })),
-                    None => Err(AppError::new("NOT_FOUND", format!("ticket {} not found", target_id))),
+                    None => Err(AppError::new(
+                        "NOT_FOUND",
+                        format!("ticket {} not found", target_id),
+                    )),
                 }
             }
-            _ => Err(AppError::new("INVALID_INPUT", format!("unsupported action_type {}", action_type))),
+            _ => Err(AppError::new(
+                "INVALID_INPUT",
+                format!("unsupported action_type {}", action_type),
+            )),
         }
     }
 
@@ -447,15 +544,33 @@ impl Database {
         Ok(())
     }
 
-    pub fn apply_mutation(&self, proposal: &ActionProposal, pre_state: &Value) -> Result<(), AppError> {
+    pub fn apply_mutation(
+        &self,
+        proposal: &ActionProposal,
+        pre_state: &Value,
+    ) -> Result<(), AppError> {
         let now = Utc::now().to_rfc3339();
         match proposal.action_type.as_str() {
             "credit.issue" => {
-                let amount = proposal.params.get("amount_cents").and_then(|v| v.as_i64()).unwrap_or(0);
-                let prev_refund = pre_state.get("refunded_cents").and_then(|v| v.as_i64()).unwrap_or(0);
-                let total = pre_state.get("amount_cents").and_then(|v| v.as_i64()).unwrap_or(amount);
+                let amount = proposal
+                    .params
+                    .get("amount_cents")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
+                let prev_refund = pre_state
+                    .get("refunded_cents")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
+                let total = pre_state
+                    .get("amount_cents")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(amount);
                 let new_refund = (prev_refund + amount).min(total);
-                let status = if new_refund >= total { "refunded" } else { "partially_refunded" };
+                let status = if new_refund >= total {
+                    "refunded"
+                } else {
+                    "partially_refunded"
+                };
                 self.conn.execute(
                     "UPDATE orders SET refunded_cents = ?1, status = ?2, version = version + 1, updated_at = ?3 WHERE id = ?4",
                     params![new_refund, status, now, proposal.target_id],
@@ -468,14 +583,22 @@ impl Database {
                 )?;
             }
             "role.update" => {
-                let role = proposal.params.get("role").and_then(|v| v.as_str()).unwrap_or("member");
+                let role = proposal
+                    .params
+                    .get("role")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("member");
                 self.conn.execute(
                     "UPDATE accounts SET role = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
                     params![role, now, proposal.target_id],
                 )?;
             }
             "subscription.change" => {
-                let status = proposal.params.get("status").and_then(|v| v.as_str()).unwrap_or("paused");
+                let status = proposal
+                    .params
+                    .get("status")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("paused");
                 self.conn.execute(
                     "UPDATE subscriptions SET status = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
                     params![status, now, proposal.target_id],
@@ -492,7 +615,12 @@ impl Database {
         Ok(())
     }
 
-    pub fn update_ticket_status(&self, ticket_id: &str, status: &str, note: &str) -> Result<(), AppError> {
+    pub fn update_ticket_status(
+        &self,
+        ticket_id: &str,
+        status: &str,
+        note: &str,
+    ) -> Result<(), AppError> {
         let now = Utc::now().to_rfc3339();
         self.conn.execute(
             "UPDATE tickets SET status = ?1, resolution_note = ?2, version = version + 1, updated_at = ?3 WHERE id = ?4",
@@ -580,7 +708,9 @@ impl Database {
             })
         };
         let items = match status_filter {
-            Some(st) => stmt.query_map(params![st], mapper)?.collect::<Result<Vec<_>, _>>()?,
+            Some(st) => stmt
+                .query_map(params![st], mapper)?
+                .collect::<Result<Vec<_>, _>>()?,
             None => stmt.query_map([], mapper)?.collect::<Result<Vec<_>, _>>()?,
         };
         Ok(items)
@@ -604,7 +734,8 @@ impl Database {
                 let pre = self.read_entity_state(&proposal.action_type, &proposal.target_id)?;
                 self.apply_mutation(&proposal, &pre)?;
                 if let Some(tid) = &proposal.ticket_id {
-                    let _ = self.update_ticket_status(tid, "resolved", "Approved by human reviewer");
+                    let _ =
+                        self.update_ticket_status(tid, "resolved", "Approved by human reviewer");
                 }
                 "approved"
             }
@@ -615,7 +746,12 @@ impl Database {
                 "rejected"
             }
             "retry" => "retried",
-            _ => return Err(AppError::new("INVALID_INPUT", "decision must be approve, reject, or retry")),
+            _ => {
+                return Err(AppError::new(
+                    "INVALID_INPUT",
+                    "decision must be approve, reject, or retry",
+                ))
+            }
         };
 
         let now = Utc::now().to_rfc3339();

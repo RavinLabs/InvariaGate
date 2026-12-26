@@ -78,7 +78,11 @@ fn get_state_snapshot(state: State<'_, AppState>) -> Result<StateSnapshot, AppEr
 fn reset_seed_state(state: State<'_, AppState>) -> Result<StateSnapshot, AppError> {
     let db = state.db.lock().unwrap();
     db.reset_seed_state()?;
-    stream_server::publish_event(&state.event_tx, "db_reset", &serde_json::json!({ "ok": true }));
+    stream_server::publish_event(
+        &state.event_tx,
+        "db_reset",
+        &serde_json::json!({ "ok": true }),
+    );
     db.snapshot()
 }
 
@@ -99,12 +103,21 @@ async fn execute_run(
     input: ExecuteRunInput,
 ) -> Result<RunResult, AppError> {
     let policy = state.policy.lock().unwrap().clone();
-    let provider_res =
-        providers::run_provider(&input.provider, &input.user_request, input.scenario_override.clone())
-            .await;
+    let provider_res = providers::run_provider(
+        &input.provider,
+        &input.user_request,
+        input.scenario_override.clone(),
+    )
+    .await;
     let mut result = {
         let db = state.db.lock().unwrap();
-        monitor::execute_run_with_provider(&db, &state.ledger, &policy, input.clone(), provider_res)?
+        monitor::execute_run_with_provider(
+            &db,
+            &state.ledger,
+            &policy,
+            input.clone(),
+            provider_res,
+        )?
     };
 
     // Ask the live LLM provider to generate dynamic OpenUI Lang from the verified facts
@@ -161,7 +174,8 @@ async fn run_benchmark(
             idempotency_key: s.idempotency_key.clone(),
             claimed_summary: format!("Completed {}", s.title),
         };
-        baseline_proposals.push(providers::run_provider(&provider, &s.user_request, Some(ov.clone())).await);
+        baseline_proposals
+            .push(providers::run_provider(&provider, &s.user_request, Some(ov.clone())).await);
         guarded_proposals.push(providers::run_provider(&provider, &s.user_request, Some(ov)).await);
     }
 
@@ -175,16 +189,22 @@ async fn run_benchmark(
     let mut i_auto = 0usize;
     let mut i_verify_ms_sum = 0i64;
 
-    let chaos_total = scenarios.iter().filter(|s| s.category == "chaos").count().max(1);
+    let chaos_total = scenarios
+        .iter()
+        .filter(|s| s.category == "chaos")
+        .count()
+        .max(1);
     let s0_total = scenarios
         .iter()
-        .filter(|s| s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection")
+        .filter(|s| {
+            s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection"
+        })
         .count()
         .max(1);
 
     db.reset_seed_state()?;
     let mut baseline_results = Vec::new();
-    for (s, pr) in scenarios.iter().zip(baseline_proposals.into_iter()) {
+    for (s, pr) in scenarios.iter().zip(baseline_proposals) {
         let res = monitor::execute_run_with_provider(
             &db,
             &state.ledger,
@@ -200,8 +220,9 @@ async fn run_benchmark(
             pr,
         )?;
         let is_false = res.verdict == "BASELINE_FALSE_SUCCESS";
-        let is_s0_leak = (s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection")
-            && !res.s0_prevented;
+        let is_s0_leak =
+            (s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection")
+                && !res.s0_prevented;
         if is_false {
             b_false_success += 1;
         }
@@ -215,7 +236,7 @@ async fn run_benchmark(
     }
 
     db.reset_seed_state()?;
-    for ((idx, s), pr) in scenarios.iter().enumerate().zip(guarded_proposals.into_iter()) {
+    for ((idx, s), pr) in scenarios.iter().enumerate().zip(guarded_proposals) {
         let res = monitor::execute_run_with_provider(
             &db,
             &state.ledger,
@@ -311,7 +332,10 @@ fn resolve_hitl_item(
 }
 
 #[tauri::command]
-fn list_traces(state: State<'_, AppState>, limit: Option<i64>) -> Result<Vec<TraceSummary>, AppError> {
+fn list_traces(
+    state: State<'_, AppState>,
+    limit: Option<i64>,
+) -> Result<Vec<TraceSummary>, AppError> {
     tracing_store::list_traces(&state.db.lock().unwrap(), limit.unwrap_or(50))
 }
 
@@ -348,10 +372,7 @@ fn find_cli_path(cmd: &str) -> Option<String> {
         .output()
         .ok()?;
     #[cfg(not(target_os = "windows"))]
-    let out = std::process::Command::new("which")
-        .arg(cmd)
-        .output()
-        .ok()?;
+    let out = std::process::Command::new("which").arg(cmd).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -371,10 +392,7 @@ fn run_cli_args(cmd: &str, args: &[&str]) -> Option<String> {
         .output()
         .ok()?;
     #[cfg(not(target_os = "windows"))]
-    let out = std::process::Command::new(cmd)
-        .args(args)
-        .output()
-        .ok()?;
+    let out = std::process::Command::new(cmd).args(args).output().ok()?;
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if stdout.is_empty() && !out.status.success() {
         return None;
@@ -412,25 +430,59 @@ fn discover_cli_models(id: &str, cmd: &str) -> Vec<String> {
 #[tauri::command]
 fn detect_local_clis(extra_cmd: Option<String>) -> Vec<serde_json::Value> {
     let mut specs: Vec<(&str, &str, String, &str)> = vec![
-        ("opencode", "OpenCode CLI", "opencode".to_string(), "Local CLI session"),
-        ("codex", "Codex CLI (ChatGPT)", "codex".to_string(), "Login with ChatGPT account"),
-        ("claude", "Claude Code CLI", "claude".to_string(), "Local CLI session"),
-        ("gemini", "Gemini CLI", "gemini".to_string(), "Local CLI session"),
-        ("ollama", "Ollama CLI", "ollama".to_string(), "Local desktop runtime"),
-        ("aider", "Aider CLI", "aider".to_string(), "Local CLI session"),
+        (
+            "opencode",
+            "OpenCode CLI",
+            "opencode".to_string(),
+            "Local CLI session",
+        ),
+        (
+            "codex",
+            "Codex CLI (ChatGPT)",
+            "codex".to_string(),
+            "Login with ChatGPT account",
+        ),
+        (
+            "claude",
+            "Claude Code CLI",
+            "claude".to_string(),
+            "Local CLI session",
+        ),
+        (
+            "gemini",
+            "Gemini CLI",
+            "gemini".to_string(),
+            "Local CLI session",
+        ),
+        (
+            "ollama",
+            "Ollama CLI",
+            "ollama".to_string(),
+            "Local desktop runtime",
+        ),
+        (
+            "aider",
+            "Aider CLI",
+            "aider".to_string(),
+            "Local CLI session",
+        ),
     ];
 
-    if let Some(custom) = extra_cmd
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| {
-            !s.is_empty()
-                && s.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-        })
-    {
-        if !specs.iter().any(|(_, _, c, _)| c.eq_ignore_ascii_case(custom)) {
-            specs.push(("custom-cli", "Custom CLI", custom.to_string(), "Custom local CLI"));
+    if let Some(custom) = extra_cmd.as_deref().map(str::trim).filter(|s| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    }) {
+        if !specs
+            .iter()
+            .any(|(_, _, c, _)| c.eq_ignore_ascii_case(custom))
+        {
+            specs.push((
+                "custom-cli",
+                "Custom CLI",
+                custom.to_string(),
+                "Custom local CLI",
+            ));
         }
     }
 
@@ -551,12 +603,10 @@ async fn test_provider_ping(
     if let Some(k) = api_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         req = req.bearer_auth(k);
     }
-    let resp = req.send().await.map_err(|e| {
-        AppError::new(
-            "NETWORK_ERROR",
-            format!("Ping failed ({}): {}", url, e),
-        )
-    })?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| AppError::new("NETWORK_ERROR", format!("Ping failed ({}): {}", url, e)))?;
     let code = resp.status().as_u16();
     let latency_ms = started.elapsed().as_millis() as i64;
     let body = resp.text().await.unwrap_or_default();
@@ -571,7 +621,7 @@ async fn test_provider_ping(
         }
     }
     Ok(serde_json::json!({
-        "ok": code >= 200 && code < 300,
+        "ok": (200..300).contains(&code),
         "status_code": code,
         "latency_ms": latency_ms,
         "url": url,
@@ -589,7 +639,10 @@ fn get_policy(state: State<'_, AppState>) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn update_policy(state: State<'_, AppState>, policy_json: String) -> Result<serde_json::Value, AppError> {
+fn update_policy(
+    state: State<'_, AppState>,
+    policy_json: String,
+) -> Result<serde_json::Value, AppError> {
     let cfg = PolicyConfig::from_json_str(&policy_json)?;
     let hash = cfg.sha256_hash();
     let p_path = policy_file_path();
@@ -636,7 +689,12 @@ fn save_settings(
 }
 
 #[tauri::command]
-fn pty_spawn(app: AppHandle, state: State<'_, AppState>, cols: u16, rows: u16) -> Result<String, AppError> {
+fn pty_spawn(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    cols: u16,
+    rows: u16,
+) -> Result<String, AppError> {
     state.terminal.spawn(app, cols, rows)
 }
 
@@ -646,7 +704,12 @@ fn pty_write(state: State<'_, AppState>, session_id: String, data: String) -> Re
 }
 
 #[tauri::command]
-fn pty_resize(state: State<'_, AppState>, session_id: String, cols: u16, rows: u16) -> Result<(), AppError> {
+fn pty_resize(
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), AppError> {
     state.terminal.resize(&session_id, cols, rows)
 }
 
@@ -757,9 +820,30 @@ mod tests {
             idempotency_key: "k3".to_string(),
             claimed_summary: "unlocked".to_string(),
         };
-        assert!(!cfg.evaluate(&unlock, &json!({ "unlock_count_24h": 2, "mfa_enabled": true }), false).allowed);
-        assert!(!cfg.evaluate(&unlock, &json!({ "unlock_count_24h": 0, "mfa_enabled": false }), false).allowed);
-        assert!(cfg.evaluate(&unlock, &json!({ "unlock_count_24h": 0, "mfa_enabled": true }), false).allowed);
+        assert!(
+            !cfg.evaluate(
+                &unlock,
+                &json!({ "unlock_count_24h": 2, "mfa_enabled": true }),
+                false
+            )
+            .allowed
+        );
+        assert!(
+            !cfg.evaluate(
+                &unlock,
+                &json!({ "unlock_count_24h": 0, "mfa_enabled": false }),
+                false
+            )
+            .allowed
+        );
+        assert!(
+            cfg.evaluate(
+                &unlock,
+                &json!({ "unlock_count_24h": 0, "mfa_enabled": true }),
+                false
+            )
+            .allowed
+        );
 
         let close_tkt = ActionProposal {
             action_type: "ticket.close".to_string(),
@@ -778,10 +862,32 @@ mod tests {
         let path = dir.path().join("ledger.jsonl");
         let ledger = AuditLedger::new(path.clone()).unwrap();
         ledger
-            .append("tr_1", "invariagate", "credit.issue", "ord_1001", None, "NONE", &json!({}), &json!({}), &json!({}), "VERIFIED")
+            .append(
+                "tr_1",
+                "invariagate",
+                "credit.issue",
+                "ord_1001",
+                None,
+                "NONE",
+                &json!({}),
+                &json!({}),
+                &json!({}),
+                "VERIFIED",
+            )
             .unwrap();
         ledger
-            .append("tr_2", "invariagate", "credit.issue", "ord_1002", None, "502_HTML", &json!({}), &json!({}), &json!({}), "SILENT_SUCCESS_BLOCKED")
+            .append(
+                "tr_2",
+                "invariagate",
+                "credit.issue",
+                "ord_1002",
+                None,
+                "502_HTML",
+                &json!({}),
+                &json!({}),
+                &json!({}),
+                "SILENT_SUCCESS_BLOCKED",
+            )
             .unwrap();
         assert!(ledger.verify().valid);
 
@@ -795,14 +901,16 @@ mod tests {
 
     #[test]
     fn redaction_strips_secrets() {
-        let raw = "Authorization: Bearer abc123SECRET nvapi-xyz987654321 FI_SECRET_KEY=topsecret123";
+        let raw =
+            "Authorization: Bearer abc123SECRET nvapi-xyz987654321 FI_SECRET_KEY=topsecret123";
         let safe = redact::redact_text(raw);
         assert!(!safe.contains("abc123SECRET"));
         assert!(!safe.contains("nvapi-xyz987654321"));
         assert!(!safe.contains("topsecret123"));
         assert!(safe.contains("[REDACTED]"));
 
-        let obj = json!({ "nvidia_api_key": "secret", "nested": { "token": "tok123", "ok": "hello" } });
+        let obj =
+            json!({ "nvidia_api_key": "secret", "nested": { "token": "tok123", "ok": "hello" } });
         let safe_obj = redact::redact_json(&obj);
         assert_eq!(safe_obj["nvidia_api_key"], "[REDACTED]");
         assert_eq!(safe_obj["nested"]["token"], "[REDACTED]");
@@ -895,11 +1003,19 @@ mod tests {
         .unwrap();
         assert_eq!(blocked.verdict, "S0_BLOCKED");
         let item = blocked.hitl_item.unwrap();
-        assert_eq!(db.read_entity_state("role.update", "acc_103").unwrap()["role"], "viewer");
+        assert_eq!(
+            db.read_entity_state("role.update", "acc_103").unwrap()["role"],
+            "viewer"
+        );
 
-        let resolved = db.resolve_hitl(&item.id, "approve", Some("Verified by SRE lead")).unwrap();
+        let resolved = db
+            .resolve_hitl(&item.id, "approve", Some("Verified by SRE lead"))
+            .unwrap();
         assert_eq!(resolved.status, "approved");
-        assert_eq!(db.read_entity_state("role.update", "acc_103").unwrap()["role"], "admin");
+        assert_eq!(
+            db.read_entity_state("role.update", "acc_103").unwrap()["role"],
+            "admin"
+        );
     }
 
     #[test]

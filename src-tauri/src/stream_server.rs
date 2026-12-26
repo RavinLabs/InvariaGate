@@ -57,14 +57,14 @@ async fn health_handler(State(state): State<StreamState>) -> Json<Value> {
 
 async fn ledger_verify_handler(State(state): State<StreamState>) -> Json<Value> {
     match AuditLedger::new(state.ledger_path.clone()) {
-        Ok(ledger) => Json(serde_json::to_value(ledger.verify()).unwrap_or(json!({ "valid": false }))),
+        Ok(ledger) => {
+            Json(serde_json::to_value(ledger.verify()).unwrap_or(json!({ "valid": false })))
+        }
         Err(e) => Json(json!({ "valid": false, "message": e.message })),
     }
 }
 
-async fn sse_handler(
-    State(state): State<StreamState>,
-) -> impl IntoResponse {
+async fn sse_handler(State(state): State<StreamState>) -> impl IntoResponse {
     let rx = state.tx.subscribe();
     let initial = stream::once(async {
         Ok::<Event, Infallible>(
@@ -83,12 +83,18 @@ async fn sse_handler(
             .text("keep-alive"),
     );
     (
-        [(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"))],
+        [(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        )],
         sse,
     )
 }
 
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<StreamState>) -> axum::response::Response {
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<StreamState>,
+) -> axum::response::Response {
     ws.on_upgrade(move |socket| handle_ws(socket, state.tx.subscribe()))
 }
 

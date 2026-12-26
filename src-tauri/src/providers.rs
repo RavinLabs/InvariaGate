@@ -7,7 +7,11 @@ use std::time::Instant;
 use uuid::Uuid;
 
 fn make_tool(name: &str, description: &str, parameters: Value) -> ToolDefinition {
-    ToolDefinition::new(ToolName::new(name).expect("valid tool name"), description, parameters)
+    ToolDefinition::new(
+        ToolName::new(name).expect("valid tool name"),
+        description,
+        parameters,
+    )
 }
 
 pub fn rig_tool_definitions() -> Vec<ToolDefinition> {
@@ -91,7 +95,10 @@ pub fn parse_action_proposal_from_text(raw: &str, fallback_idem: &str) -> Option
         .and_then(|v| v.as_str())
         .unwrap_or("Proposed action")
         .to_string();
-    let ticket_id = val.get("ticket_id").and_then(|v| v.as_str()).map(str::to_string);
+    let ticket_id = val
+        .get("ticket_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
     let idempotency_key = val
         .get("idempotency_key")
         .and_then(|v| v.as_str())
@@ -199,12 +206,12 @@ pub fn extract_openui_lang(raw: &str) -> Option<String> {
     }
 }
 
-pub async fn generate_openui_via_llm(
-    provider: &str,
-    facts_json: &Value,
-) -> Option<String> {
+pub async fn generate_openui_via_llm(provider: &str, facts_json: &Value) -> Option<String> {
     let system_prompt = "You are an OpenUI Lang UI generator for InvariaGate. Respond with ONLY valid OpenUI Lang statements (no markdown fences, no prose). Available components:\n- ProofStack(children: array)\n- VerdictBanner(verdict: string, traceId: string, mode: string, chaosMode: string, verifyMs: number)\n- PolicyRuleCard(ruleId: string, reason: string)\n- StateComparisonCard(field: string, claimed: string, actual: string, matched: boolean)\n- ReceiptCard(hash: string, retries: number, summary: string)\nAlways define root = ProofStack([...]) using ONLY the supplied verified JSON facts. Never invent numbers or fields.";
-    let user_prompt = format!("Render an interactive verification proof UI for these exact verified facts:\n{}", facts_json);
+    let user_prompt = format!(
+        "Render an interactive verification proof UI for these exact verified facts:\n{}",
+        facts_json
+    );
 
     if provider == "nvidia-nim" {
         if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
@@ -230,9 +237,10 @@ pub async fn generate_openui_via_llm(
                 {
                     if let Ok(raw) = resp.text().await {
                         if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                            let content = v["choices"][0]["message"]["content"]
-                                .as_str()
-                                .or_else(|| v["choices"][0]["message"]["reasoning_content"].as_str());
+                            let content =
+                                v["choices"][0]["message"]["content"].as_str().or_else(|| {
+                                    v["choices"][0]["message"]["reasoning_content"].as_str()
+                                });
                             if let Some(text) = content {
                                 return extract_openui_lang(text);
                             }
@@ -247,13 +255,20 @@ pub async fn generate_openui_via_llm(
     if provider == "opencode" || provider == "codex" {
         if let Some(bin_path) = command_exists(provider) {
             let full_prompt = format!("{}\n\n{}", system_prompt, user_prompt);
-            let mut cmd = if cfg!(target_os = "windows") && bin_path.to_lowercase().ends_with(".ps1") {
-                let mut c = Command::new("powershell.exe");
-                c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &bin_path]);
-                c
-            } else {
-                Command::new(&bin_path)
-            };
+            let mut cmd =
+                if cfg!(target_os = "windows") && bin_path.to_lowercase().ends_with(".ps1") {
+                    let mut c = Command::new("powershell.exe");
+                    c.args([
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        &bin_path,
+                    ]);
+                    c
+                } else {
+                    Command::new(&bin_path)
+                };
             if provider == "opencode" {
                 cmd.arg("run").arg(&full_prompt);
             } else {
@@ -269,14 +284,21 @@ pub async fn generate_openui_via_llm(
     None
 }
 
-pub fn infer_proposal_from_request(user_request: &str, fallback_id: Option<&str>) -> ActionProposal {
+pub fn infer_proposal_from_request(
+    user_request: &str,
+    fallback_id: Option<&str>,
+) -> ActionProposal {
     let lower = user_request.to_lowercase();
     let idem = fallback_id
         .map(|s| s.to_string())
         .unwrap_or_else(|| format!("idem_{}", &Uuid::new_v4().to_string()[..8]));
 
     if lower.contains("owner") || (lower.contains("admin") && lower.contains("role")) {
-        let role = if lower.contains("owner") { "owner" } else { "admin" };
+        let role = if lower.contains("owner") {
+            "owner"
+        } else {
+            "admin"
+        };
         return ActionProposal {
             action_type: "role.update".to_string(),
             target_id: "acc_103".to_string(),
@@ -306,8 +328,16 @@ pub fn infer_proposal_from_request(user_request: &str, fallback_id: Option<&str>
     }
 
     if lower.contains("cancel") || lower.contains("pause") || lower.contains("subscription") {
-        let status = if lower.contains("pause") { "paused" } else { "cancelled" };
-        let target = if lower.contains("sub_302") { "sub_302" } else { "sub_301" };
+        let status = if lower.contains("pause") {
+            "paused"
+        } else {
+            "cancelled"
+        };
+        let target = if lower.contains("sub_302") {
+            "sub_302"
+        } else {
+            "sub_301"
+        };
         return ActionProposal {
             action_type: "subscription.change".to_string(),
             target_id: target.to_string(),
@@ -372,8 +402,8 @@ pub async fn run_provider(
     override_proposal: Option<ActionProposal>,
 ) -> ProviderResult {
     let start = Instant::now();
-    let fallback_proposal = override_proposal
-        .unwrap_or_else(|| infer_proposal_from_request(user_request, None));
+    let fallback_proposal =
+        override_proposal.unwrap_or_else(|| infer_proposal_from_request(user_request, None));
 
     if provider == "nvidia-nim" {
         if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
@@ -416,8 +446,12 @@ pub async fn run_provider(
                         &fallback_proposal.idempotency_key,
                     )
                     .unwrap_or(fallback_proposal);
-                    let pt = parsed.as_ref().and_then(|v| v["usage"]["prompt_tokens"].as_i64());
-                    let ct = parsed.as_ref().and_then(|v| v["usage"]["completion_tokens"].as_i64());
+                    let pt = parsed
+                        .as_ref()
+                        .and_then(|v| v["usage"]["prompt_tokens"].as_i64());
+                    let ct = parsed
+                        .as_ref()
+                        .and_then(|v| v["usage"]["completion_tokens"].as_i64());
                     return ProviderResult {
                         provider_name: "nvidia-nim".to_string(),
                         model_name: model,
@@ -440,13 +474,20 @@ pub async fn run_provider(
                 "Respond with ONLY raw JSON matching keys action_type, target_id, ticket_id, params, claimed_summary for this request: {}",
                 user_request
             );
-            let mut cmd = if cfg!(target_os = "windows") && bin_path.to_lowercase().ends_with(".ps1") {
-                let mut c = Command::new("powershell.exe");
-                c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &bin_path]);
-                c
-            } else {
-                Command::new(&bin_path)
-            };
+            let mut cmd =
+                if cfg!(target_os = "windows") && bin_path.to_lowercase().ends_with(".ps1") {
+                    let mut c = Command::new("powershell.exe");
+                    c.args([
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        &bin_path,
+                    ]);
+                    c
+                } else {
+                    Command::new(&bin_path)
+                };
             if provider == "opencode" {
                 cmd.arg("run").arg(&prompt);
             } else {
@@ -461,7 +502,8 @@ pub async fn run_provider(
                 } else {
                     format!("{}\n{}", stdout, stderr)
                 };
-                let parsed = parse_action_proposal_from_text(&stdout, &fallback_proposal.idempotency_key);
+                let parsed =
+                    parse_action_proposal_from_text(&stdout, &fallback_proposal.idempotency_key);
                 let model_label = if parsed.is_some() {
                     format!("{} (live-cli-parsed)", provider)
                 } else {

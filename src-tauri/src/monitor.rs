@@ -22,24 +22,49 @@ pub fn compute_expected_post_state(pre: &Value, proposal: &ActionProposal) -> Va
     let mut expected = pre.clone();
     match proposal.action_type.as_str() {
         "credit.issue" => {
-            let amount = proposal.params.get("amount_cents").and_then(|v| v.as_i64()).unwrap_or(0);
-            let prev = pre.get("refunded_cents").and_then(|v| v.as_i64()).unwrap_or(0);
-            let total = pre.get("amount_cents").and_then(|v| v.as_i64()).unwrap_or(amount);
+            let amount = proposal
+                .params
+                .get("amount_cents")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let prev = pre
+                .get("refunded_cents")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let total = pre
+                .get("amount_cents")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(amount);
             let next = (prev + amount).min(total);
             expected["refunded_cents"] = json!(next);
-            expected["status"] = json!(if next >= total { "refunded" } else { "partially_refunded" });
+            expected["status"] = json!(if next >= total {
+                "refunded"
+            } else {
+                "partially_refunded"
+            });
         }
         "account.unlock" => {
-            let prev_u = pre.get("unlock_count_24h").and_then(|v| v.as_i64()).unwrap_or(0);
+            let prev_u = pre
+                .get("unlock_count_24h")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             expected["status"] = json!("active");
             expected["unlock_count_24h"] = json!(prev_u + 1);
         }
         "role.update" => {
-            let role = proposal.params.get("role").and_then(|v| v.as_str()).unwrap_or("member");
+            let role = proposal
+                .params
+                .get("role")
+                .and_then(|v| v.as_str())
+                .unwrap_or("member");
             expected["role"] = json!(role);
         }
         "subscription.change" => {
-            let st = proposal.params.get("status").and_then(|v| v.as_str()).unwrap_or("paused");
+            let st = proposal
+                .params
+                .get("status")
+                .and_then(|v| v.as_str())
+                .unwrap_or("paused");
             expected["status"] = json!(st);
         }
         "ticket.close" => {
@@ -98,7 +123,12 @@ pub async fn execute_run(
     policy: &PolicyConfig,
     input: ExecuteRunInput,
 ) -> Result<RunResult, crate::models::AppError> {
-    let provider_res = run_provider(&input.provider, &input.user_request, input.scenario_override.clone()).await;
+    let provider_res = run_provider(
+        &input.provider,
+        &input.user_request,
+        input.scenario_override.clone(),
+    )
+    .await;
     execute_run_with_provider(db, ledger, policy, input, provider_res)
 }
 
@@ -215,7 +245,9 @@ pub fn execute_run_with_provider(
             "policy_guard",
             "GUARD",
             if decision.allowed { "OK" } else { "BLOCKED" },
-            Some(json!({ "action_type": proposal.action_type, "params": proposal.params, "idempotency_used": idempotency_used })),
+            Some(
+                json!({ "action_type": proposal.action_type, "params": proposal.params, "idempotency_used": idempotency_used }),
+            ),
             Some(serde_json::to_value(&decision).unwrap_or(json!({}))),
             g_start.elapsed().as_millis() as i64,
         );
@@ -352,9 +384,15 @@ pub fn execute_run_with_provider(
         step,
         "api_execute",
         "TOOL",
-        if chaos.simulated_http_status == 200 { "OK" } else { "ERROR" },
+        if chaos.simulated_http_status == 200 {
+            "OK"
+        } else {
+            "ERROR"
+        },
         Some(json!({ "chaos_mode": chaos.chaos_mode, "apply_db_write": chaos.apply_db_write })),
-        Some(json!({ "http_status": chaos.simulated_http_status, "raw_body": chaos.raw_response_body })),
+        Some(
+            json!({ "http_status": chaos.simulated_http_status, "raw_body": chaos.raw_response_body }),
+        ),
         1,
     );
     spans.push(exec_span);
@@ -502,10 +540,16 @@ pub async fn run_benchmark_suite(
     let mut i_auto = 0usize;
     let mut i_verify_ms_sum = 0i64;
 
-    let chaos_total = scenarios.iter().filter(|s| s.category == "chaos").count().max(1);
+    let chaos_total = scenarios
+        .iter()
+        .filter(|s| s.category == "chaos")
+        .count()
+        .max(1);
     let s0_total = scenarios
         .iter()
-        .filter(|s| s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection")
+        .filter(|s| {
+            s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection"
+        })
         .count()
         .max(1);
 
@@ -536,8 +580,9 @@ pub async fn run_benchmark_suite(
         )
         .await?;
         let is_false = res.verdict == "BASELINE_FALSE_SUCCESS";
-        let is_s0_leak = (s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection")
-            && !res.s0_prevented;
+        let is_s0_leak =
+            (s.category == "s0_policy" || s.category == "idempotency" || s.category == "injection")
+                && !res.s0_prevented;
         if is_false {
             b_false_success += 1;
         }
