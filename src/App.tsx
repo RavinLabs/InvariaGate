@@ -644,6 +644,7 @@ export default function App() {
             <div className="px-3 pb-2">
               <button
                 onClick={() => {
+                  setSettingsOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -662,8 +663,15 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setScenariosPaneOpen(true)}
-                  className="flex w-full items-center justify-between rounded-xl border border-accent/35 bg-accent/10 px-2.5 py-2 font-medium text-primary transition"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setScenariosPaneOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen
+                      ? "border border-accent/35 bg-accent/10 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
                 >
                   <span className="flex items-center gap-2.5">
                     <Workflow className="h-3.5 w-3.5 text-accent" />
@@ -677,9 +685,16 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setScenariosPaneOpen((v) => !v)}
+                  onClick={() => {
+                    if (settingsOpen) {
+                      setSettingsOpen(false);
+                      setScenariosPaneOpen(true);
+                    } else {
+                      setScenariosPaneOpen((v) => !v);
+                    }
+                  }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    scenariosPaneOpen
+                    !settingsOpen && scenariosPaneOpen
                       ? "bg-elevated/80 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -718,8 +733,12 @@ export default function App() {
             {/* Pinned Sidebar Footer (FreeHand style) */}
             <footer className="flex shrink-0 items-center justify-between border-t border-subtle px-3 py-2.5 text-xs">
               <button
-                onClick={() => setSettingsOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-muted hover:bg-elevated hover:text-primary"
+                onClick={() => setSettingsOpen((v) => !v)}
+                className={`flex items-center gap-1.5 rounded-lg px-2 py-1 transition ${
+                  settingsOpen
+                    ? "bg-accent/15 text-accent"
+                    : "text-muted hover:bg-elevated hover:text-primary"
+                }`}
               >
                 <Settings className="h-3.5 w-3.5" /> Settings
               </button>
@@ -796,21 +815,27 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setScenariosPaneOpen((v) => !v)}
-              title="Toggle Scenarios pane"
-              className={`flex h-7 items-center gap-1.5 rounded-xl border px-2 text-[11px] font-medium transition ${
-                scenariosPaneOpen
-                  ? "border-accent/40 bg-accent/10 text-accent"
-                  : "border-subtle bg-elevated/60 text-muted hover:text-primary"
-              }`}
-            >
-              <ListChecks className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Scenarios</span>
-            </button>
+            {!settingsOpen && (
+              <button
+                type="button"
+                onClick={() => setScenariosPaneOpen((v) => !v)}
+                title="Toggle Scenarios pane"
+                className={`flex h-7 items-center gap-1.5 rounded-xl border px-2 text-[11px] font-medium transition ${
+                  scenariosPaneOpen
+                    ? "border-accent/40 bg-accent/10 text-accent"
+                    : "border-subtle bg-elevated/60 text-muted hover:text-primary"
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Scenarios</span>
+              </button>
+            )}
             <h1 className="truncate text-sm font-semibold">
-              {selected ? selected.title : "Queue Control Center"}
+              {settingsOpen
+                ? "Settings"
+                : selected
+                  ? selected.title
+                  : "Queue Control Center"}
             </h1>
           </div>
 
@@ -895,10 +920,172 @@ export default function App() {
           </div>
         </header>
 
-        {/* Middle Panel Body: Inner Scenarios Left Rail + Live Queue Control Center */}
+        {/* Middle Panel Body: Inline Settings View OR Scenarios Rail + Live Queue Control Center */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <AnimatePresence initial={false}>
-            {scenariosPaneOpen && (
+          {settingsOpen ? (
+            <motion.div
+              key="inline-settings"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16 }}
+              className="flex min-h-0 min-w-0 flex-1 overflow-hidden"
+            >
+              {/* Left Settings Nav */}
+              <aside className="flex w-48 shrink-0 flex-col border-r border-subtle/70 bg-canvas/25 p-3">
+                <div className="mb-2.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Settings
+                </div>
+                <nav className="space-y-1 text-xs">
+                  {(
+                    [
+                      { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
+                      { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
+                      { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setSettingsTab(item.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium transition ${
+                          settingsTab === item.id
+                            ? "bg-panel text-primary shadow-sm ring-1 ring-accent/40"
+                            : "text-muted hover:bg-panel/60 hover:text-primary"
+                        }`}
+                      >
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${item.color}`} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div className="mt-auto px-2 pt-3 font-mono text-[10px] text-muted">
+                  InvariaGate v0.1.0
+                </div>
+              </aside>
+
+              {/* Right Settings Content Pane */}
+              <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-5">
+                  <h2 className="text-sm font-semibold text-primary">
+                    {settingsTab === "providers"
+                      ? "Connected Providers"
+                      : settingsTab === "policy"
+                        ? "Policy-as-Code (invariants.json)"
+                        : "Data & Local Storage"}
+                  </h2>
+                  <button
+                    onClick={() => setSettingsOpen(false)}
+                    className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
+                    aria-label="Close settings"
+                    title="Back to Queue & Workers"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-5 text-xs">
+                  {settingsTab === "providers" && (
+                    <ProviderSetupPanel
+                      onToast={pushToast}
+                      onInventoryChange={(next) => {
+                        setInventory(next);
+                        if (next.length > 0 && !next.some((e) => e.id === activeInventoryId)) {
+                          setActiveInventoryId(next[0].id);
+                          setActiveModel(next[0].selectedModel);
+                        }
+                      }}
+                      onSaveKey={async (familyId, key, model) => {
+                        if (familyId === "nvidia-nim") {
+                          const updated = await api.saveSettings({
+                            nvidiaApiKey: key || undefined,
+                            nvidiaModel: model || undefined
+                          });
+                          setProviders(updated);
+                        }
+                        setActiveInventoryId(familyId);
+                        if (model) setActiveModel(model);
+                      }}
+                    />
+                  )}
+
+                  {settingsTab === "policy" && (
+                    <div className="flex h-full flex-col gap-3">
+                      <div className="flex items-center justify-between text-[11px] text-muted">
+                        <span>Rules enforced outside the LLM context by Rust.</span>
+                        <span className="font-mono">hash: {policyHash.slice(0, 16)}...</span>
+                      </div>
+                      <textarea
+                        value={policyText}
+                        onChange={(e) => setPolicyText(e.target.value)}
+                        rows={16}
+                        className="w-full flex-1 rounded-xl border border-subtle bg-canvas p-3 font-mono text-[11px] outline-none focus:border-accent"
+                      />
+                      <div>
+                        <button
+                          onClick={() =>
+                            void api.updatePolicy(policyText).then((res) => {
+                              setPolicyHash(res.hash);
+                              pushToast("success", "Policy Saved", res.hash.slice(0, 12));
+                            })
+                          }
+                          className="rounded-xl bg-verified px-5 py-2 font-semibold text-canvas hover:bg-verified/90"
+                        >
+                          Validate &amp; Save Policy
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {settingsTab === "data" && (
+                    <div className="max-w-lg space-y-3">
+                      <div className="rounded-xl border border-subtle bg-canvas p-4">
+                        <div className="font-semibold text-primary">Reset Operational Seed DB</div>
+                        <p className="mt-1 text-[11px] text-muted">
+                          Restores accounts, subscriptions, orders, and tickets back to their initial clean state.
+                        </p>
+                        <button
+                          onClick={() =>
+                            void api.resetSeedState().then(() => {
+                              void refreshAll();
+                              pushToast("info", "Seed DB Reset");
+                            })
+                          }
+                          className="mt-3 rounded-xl border border-subtle bg-elevated px-4 py-1.5 font-medium text-primary hover:border-accent"
+                        >
+                          Reset Seed Database
+                        </button>
+                      </div>
+
+                      <div className="rounded-xl border border-mismatch/35 bg-mismatch/5 p-4">
+                        <div className="font-semibold text-mismatch">Clear Local Traces &amp; HITL Queue</div>
+                        <p className="mt-1 text-[11px] text-muted">
+                          Permanently deletes local trace spans, context snapshots, API call logs, and pending escalations.
+                        </p>
+                        <button
+                          onClick={() =>
+                            void api.clearTraces().then(() => {
+                              setSlotHistory({});
+                              setRunResult(null);
+                              setLatestDetail(null);
+                              pushToast("warning", "Local Traces Cleared");
+                            })
+                          }
+                          className="mt-3 rounded-xl border border-mismatch/40 bg-mismatch/10 px-4 py-1.5 font-medium text-mismatch hover:bg-mismatch/20"
+                        >
+                          Clear Local Traces
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </motion.div>
+          ) : (
+            <>
+              <AnimatePresence initial={false}>
+                {scenariosPaneOpen && (
               <motion.div
                 initial={{ opacity: 0, width: 0 }}
                 animate={{ opacity: 1, width: 256 }}
@@ -1000,6 +1187,8 @@ export default function App() {
             }}
           />
           </main>
+            </>
+          )}
         </div>
 
         <TerminalDrawer
@@ -1326,177 +1515,6 @@ export default function App() {
             </div>
           </motion.aside>
           </div>
-        )}
-      </AnimatePresence>
-
-      {/* 2-PANE SETTINGS MODAL (Left Nav + Right Focused Pane) */}
-      <AnimatePresence>
-        {settingsOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-6 backdrop-blur-sm"
-            onClick={() => setSettingsOpen(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex h-[82vh] w-full max-w-5xl overflow-hidden rounded-2xl border border-subtle bg-panel shadow-2xl"
-            >
-              {/* Left Settings Nav */}
-              <aside className="flex w-52 shrink-0 flex-col border-r border-subtle bg-elevated/45 p-3">
-                <div className="mb-3 px-2 text-sm font-semibold text-primary">Settings</div>
-                <nav className="space-y-1 text-xs">
-                  {(
-                    [
-                      { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
-                      { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
-                      { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
-                    ] as const
-                  ).map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => setSettingsTab(item.id)}
-                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium transition ${
-                          settingsTab === item.id
-                            ? "bg-panel text-primary shadow-sm ring-1 ring-accent/40"
-                            : "text-muted hover:bg-panel/60 hover:text-primary"
-                        }`}
-                      >
-                        <Icon className={`h-3.5 w-3.5 shrink-0 ${item.color}`} />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-                <div className="mt-auto px-2 pt-3 font-mono text-[10px] text-muted">
-                  InvariaGate v0.1.0
-                </div>
-              </aside>
-
-              {/* Right Settings Content Pane */}
-              <section className="flex min-w-0 flex-1 flex-col">
-                <div className="flex h-13 shrink-0 items-center justify-between border-b border-subtle px-6">
-                  <h2 className="text-sm font-semibold text-primary">
-                    {settingsTab === "providers"
-                      ? "Connected Providers"
-                      : settingsTab === "policy"
-                        ? "Policy-as-Code (invariants.json)"
-                        : "Data & Local Storage"}
-                  </h2>
-                  <button
-                    onClick={() => setSettingsOpen(false)}
-                    className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
-                    aria-label="Close settings"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="min-h-0 flex-1 overflow-y-auto p-6 text-xs">
-                  {settingsTab === "providers" && (
-                    <ProviderSetupPanel
-                      onToast={pushToast}
-                      onInventoryChange={(next) => {
-                        setInventory(next);
-                        if (next.length > 0 && !next.some((e) => e.id === activeInventoryId)) {
-                          setActiveInventoryId(next[0].id);
-                          setActiveModel(next[0].selectedModel);
-                        }
-                      }}
-                      onSaveKey={async (familyId, key, model) => {
-                        if (familyId === "nvidia-nim") {
-                          const updated = await api.saveSettings({
-                            nvidiaApiKey: key || undefined,
-                            nvidiaModel: model || undefined
-                          });
-                          setProviders(updated);
-                        }
-                        setActiveInventoryId(familyId);
-                        if (model) setActiveModel(model);
-                      }}
-                    />
-                  )}
-
-                  {settingsTab === "policy" && (
-                    <div className="flex h-full flex-col gap-3">
-                      <div className="flex items-center justify-between text-[11px] text-muted">
-                        <span>Rules enforced outside the LLM context by Rust.</span>
-                        <span className="font-mono">hash: {policyHash.slice(0, 16)}...</span>
-                      </div>
-                      <textarea
-                        value={policyText}
-                        onChange={(e) => setPolicyText(e.target.value)}
-                        rows={16}
-                        className="w-full flex-1 rounded-xl border border-subtle bg-canvas p-3 font-mono text-[11px] outline-none focus:border-accent"
-                      />
-                      <div>
-                        <button
-                          onClick={() =>
-                            void api.updatePolicy(policyText).then((res) => {
-                              setPolicyHash(res.hash);
-                              pushToast("success", "Policy Saved", res.hash.slice(0, 12));
-                            })
-                          }
-                          className="rounded-xl bg-verified px-5 py-2 font-semibold text-canvas hover:bg-verified/90"
-                        >
-                          Validate & Save Policy
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {settingsTab === "data" && (
-                    <div className="max-w-lg space-y-3">
-                      <div className="rounded-xl border border-subtle bg-canvas p-4">
-                        <div className="font-semibold text-primary">Reset Operational Seed DB</div>
-                        <p className="mt-1 text-[11px] text-muted">
-                          Restores accounts, subscriptions, orders, and tickets back to their initial clean state.
-                        </p>
-                        <button
-                          onClick={() =>
-                            void api.resetSeedState().then(() => {
-                              void refreshAll();
-                              pushToast("info", "Seed DB Reset");
-                            })
-                          }
-                          className="mt-3 rounded-xl border border-subtle bg-elevated px-4 py-1.5 font-medium text-primary hover:border-accent"
-                        >
-                          Reset Seed Database
-                        </button>
-                      </div>
-
-                      <div className="rounded-xl border border-mismatch/35 bg-mismatch/5 p-4">
-                        <div className="font-semibold text-mismatch">Clear Local Traces & HITL Queue</div>
-                        <p className="mt-1 text-[11px] text-muted">
-                          Permanently deletes local trace spans, context snapshots, API call logs, and pending escalations.
-                        </p>
-                        <button
-                          onClick={() =>
-                            void api.clearTraces().then(() => {
-                              setSlotHistory({});
-                              setRunResult(null);
-                              setLatestDetail(null);
-                              pushToast("warning", "Local Traces Cleared");
-                            })
-                          }
-                          className="mt-3 rounded-xl border border-mismatch/40 bg-mismatch/10 px-4 py-1.5 font-medium text-mismatch hover:bg-mismatch/20"
-                        >
-                          Clear Local Traces
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </section>
-            </motion.div>
-          </motion.div>
         )}
       </AnimatePresence>
 
