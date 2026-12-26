@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { PipelineStrip } from "./components/PipelineStrip";
+import { ProviderSetupPanel } from "./components/ProviderSetupPanel";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
@@ -932,7 +933,7 @@ export default function App() {
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-[76vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-subtle bg-panel shadow-2xl"
+              className="flex h-[82vh] w-full max-w-5xl overflow-hidden rounded-2xl border border-subtle bg-panel shadow-2xl"
             >
               {/* Left Settings Nav */}
               <aside className="flex w-52 shrink-0 flex-col border-r border-subtle bg-elevated/45 p-3">
@@ -987,30 +988,18 @@ export default function App() {
 
                 <div className="min-h-0 flex-1 overflow-y-auto p-6 text-xs">
                   {settingsTab === "providers" && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {providers.map((p) => (
-                        <div
-                          key={p.id}
-                          className="rounded-xl border border-subtle bg-canvas p-4 transition hover:border-accent/40"
-                        >
-                          <div className="flex items-center justify-between font-medium">
-                            <span className="text-primary">{p.label}</span>
-                            <span
-                              className={`rounded-md px-2 py-0.5 font-mono text-[10px] ${
-                                p.available
-                                  ? "bg-verified/15 text-verified"
-                                  : "bg-elevated text-muted"
-                              }`}
-                            >
-                              {p.available ? "READY" : "OFFLINE"}
-                            </span>
-                          </div>
-                          <div className="mt-2 break-all font-mono text-[10px] text-muted">
-                            {p.detail}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <ProviderSetupPanel
+                      onToast={pushToast}
+                      onSaveKey={async (familyId, key, model) => {
+                        if (familyId === "nvidia-nim") {
+                          const updated = await api.saveSettings({
+                            nvidiaApiKey: key || undefined,
+                            nvidiaModel: model || undefined
+                          });
+                          setProviders(updated);
+                        }
+                      }}
+                    />
                   )}
 
                   {settingsTab === "keys" && (

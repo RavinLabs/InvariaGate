@@ -39,6 +39,15 @@ export const api = {
   listLedgerEntries: (limit = 100) => invoke<LedgerReceipt[]>("list_ledger_entries", { limit }),
   verifyLedger: () => invoke<LedgerVerifyResult>("verify_ledger"),
   detectProviders: () => invoke<ProviderStatus[]>("detect_providers"),
+  fetchModelsDev: () => invoke<Record<string, unknown>>("fetch_models_dev"),
+  testProviderPing: (baseUrl: string, apiKey?: string) =>
+    invoke<{
+      ok: boolean;
+      status_code: number;
+      latency_ms: number;
+      url: string;
+      models: string[];
+    }>("test_provider_ping", { baseUrl, apiKey }),
   getPolicy: () => invoke<{ config: Record<string, unknown>; hash: string }>("get_policy"),
   updatePolicy: (policyJson: string) =>
     invoke<{ config: Record<string, unknown>; hash: string }>("update_policy", { policyJson }),

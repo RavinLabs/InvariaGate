@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-26T00:51:50.595Z.
+Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-26T01:16:16.219Z.
 
 This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). The direct open-source dependencies below retain their respective upstream licenses.
 
@@ -40,6 +40,7 @@ This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). 
 | `@vitejs/plugin-react` | `4.7.0` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#readme) |
 | `@xterm/addon-fit` | `0.10.0` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit) |
 | `@xterm/xterm` | `5.5.0` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/xtermjs/xterm.js) |
+| `ai` | `7.1.20` | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | [link](https://ai-sdk.dev/docs) |
 | `autoprefixer` | `10.7.1` | [MIT](https://opensource.org/license/mit) | [link](postcss/autoprefixer) |
 | `framer-motion` | `15.0.3` | [MIT](https://opensource.org/license/mit) | [link](https://github.com/motiondivision/motion/) |
 | `lucide-react` | `0.469.0` | [ISC](https://opensource.org/license/isc) | [link](https://lucide.dev) |

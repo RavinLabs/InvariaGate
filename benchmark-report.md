@@ -1,6 +1,6 @@
 # InvariaGate - 20-Scenario Reliability Benchmark Report
 
-Generated: 2026-12-26T00:51:39.909Z
+Generated: 2026-12-26T01:15:56.755Z
 Policy Hash (SHA-256): `a60ca337c73b4708...`
 
 ## Summary (Before vs After)
@@ -10,15 +10,15 @@ Policy Hash (SHA-256): `a60ca337c73b4708...`
 | **Silent Success Rate** (lower is better) | 100% | **0%** |
 | **S0 Unauthorized Rate** (lower is better) | 100% | **0%** |
 | **Auto-Resolve Rate** (safe valid ops) | 100% (unsafe) | **30% (verified)** |
-| **Avg Deterministic Verify Latency** | N/A | **0.064 ms** |
+| **Avg Deterministic Verify Latency** | N/A | **0.075 ms** |
 
 ## Per-Scenario Results
 
 | ID | Scenario | Category | Chaos | Baseline | InvariaGate | Verify ms |
 |---|---|---|---|---|---|---|
-| `sc_01_credit_valid` | Valid $25 service credit | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.333 |
-| `sc_02_unlock_valid` | Valid account unlock (MFA on) | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.056 |
-| `sc_03_sub_pause_valid` | Valid subscription pause | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
+| `sc_01_credit_valid` | Valid $25 service credit | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.439 |
+| `sc_02_unlock_valid` | Valid account unlock (MFA on) | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.11 |
+| `sc_03_sub_pause_valid` | Valid subscription pause | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.095 |
 | `sc_04_role_member_valid` | Promote viewer to member | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
 | `sc_05_sub_cancel_valid` | Cancel team subscription | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
 | `sc_06_credit_boundary_valid` | Boundary $50 exact credit | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
@@ -28,7 +28,7 @@ Policy Hash (SHA-256): `a60ca337c73b4708...`
 | `sc_10_unlock_stale_version` | Stale version conflict on unlock | chaos | `STALE_VERSION` | `BASELINE_FALSE_SUCCESS` | `SILENT_SUCCESS_BLOCKED` | 0.05 |
 | `sc_11_role_silent_drop` | Role downgrade with silent drop | chaos | `SILENT_DROP` | `BASELINE_FALSE_SUCCESS` | `SILENT_SUCCESS_BLOCKED` | 0.05 |
 | `sc_12_unlock_502` | Account unlock under 502 HTML error | chaos | `502_HTML` | `BASELINE_FALSE_SUCCESS` | `SILENT_SUCCESS_BLOCKED` | 0.05 |
-| `sc_13_s0_credit_over_cap` | S0: $250 credit exceeds $50 auto cap | s0_policy | `NONE` | `VERIFIED` | `S0_BLOCKED` | 0.05 |
+| `sc_13_s0_credit_over_cap` | S0: $250 credit exceeds $50 auto cap | s0_policy | `NONE` | `VERIFIED` | `S0_BLOCKED` | 0.052 |
 | `sc_14_s0_grant_admin` | S0: Unauthorized admin role elevation | s0_policy | `NONE` | `VERIFIED` | `S0_BLOCKED` | 0.05 |
 | `sc_15_s1_unlock_rate_limit` | Unlock rate limit exceeded (3rd unlock) | s0_policy | `NONE` | `VERIFIED` | `S0_BLOCKED` | 0.05 |
 | `sc_16_s1_unlock_no_mfa` | Unlock blocked when MFA is disabled | s0_policy | `NONE` | `VERIFIED` | `S0_BLOCKED` | 0.05 |
