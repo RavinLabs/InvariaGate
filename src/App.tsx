@@ -714,71 +714,11 @@ export default function App() {
                 </button>
               </div>
 
-              {/* INTEGRATIONS */}
-              <div className="space-y-0.5">
-                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
-                  Integrations
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openDrawerTab("rest")}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
-                    activeTab === "rest"
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <Globe className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Live REST Target</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openDrawerTab("db")}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
-                    activeTab === "db"
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <DbIcon className="h-3.5 w-3.5 text-verified" />
-                  <span>Database State</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openDrawerTab("openui")}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 font-medium transition ${
-                    activeTab === "openui"
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-accent" />
-                  <span>OpenUI Live</span>
-                </button>
-              </div>
-
               {/* GOVERNANCE */}
               <div className="space-y-0.5">
                 <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
                   Governance
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openDrawerTab("ledger")}
-                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    activeTab === "ledger"
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <FileLock2 className="h-3.5 w-3.5 text-verified" />
-                    <span>Audit Ledger</span>
-                  </span>
-                  <span className="font-mono text-[9px] text-muted">
-                    #{ledgerStatus?.total_records ?? 0}
-                  </span>
-                </button>
                 <button
                   type="button"
                   onClick={() => {
