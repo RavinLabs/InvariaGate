@@ -1,5 +1,5 @@
 use crate::models::AppError;
-use crate::redact::redact_value;
+use crate::redact::redact_json;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -163,7 +163,7 @@ pub async fn execute_rest_target(req: RestTargetRequest) -> Result<RestTargetRes
             let text = resp.text().await.unwrap_or_default();
             let parsed = serde_json::from_str::<Value>(&text)
                 .unwrap_or_else(|_| json!({ "_raw_non_json": text.chars().take(400).collect::<String>() }));
-            (status, redact_value(&parsed))
+            (status, redact_json(&parsed))
         }
         Err(err) => (0, json!({ "_transport_error": err.to_string() })),
     };

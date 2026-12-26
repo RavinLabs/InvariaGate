@@ -20,7 +20,7 @@ sequenceDiagram
   Rust->>API: POST / PUT / PATCH action payload
   API-->>Rust: HTTP status + body preview (may be 200, 502 HTML, etc.)
   Rust->>API: Independent HTTP GET read-back
-  API-->>Rust: Actual JSON state (redacted via redact_value)
+  API-->>Rust: Actual JSON state (redacted via redact_json)
   Rust->>Rust: Compare every expected key vs actual JSON
   Rust-->>UI: VERIFIED or SILENT_SUCCESS_BLOCKED + mismatches + SHA-256 receipt
 ```
@@ -32,7 +32,7 @@ sequenceDiagram
 - **URL validation:** Only `http://` and `https://` targets are accepted (`validate_http_url`).
 - **Action method allowlist:** Only `POST`, `PUT`, or `PATCH`.
 - **Secret handling:** Optional Bearer tokens remain in memory for the single request and are never logged, stored in SQLite, or returned in receipts.
-- **Response redaction:** Read-back JSON passes through `redact_value()` before returning to the UI.
+- **Response redaction:** Read-back JSON passes through `redact_json()` before returning to the UI.
 - **12-second timeout:** Prevents hung staging servers from blocking the UI.
 
 ---
