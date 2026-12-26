@@ -27,8 +27,12 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
-import { ApprovalDesk } from "./components/ApprovalDesk";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
+import {
+  QueueControlCenter,
+  type ActiveWorkerJob,
+  type QueuedJob
+} from "./components/QueueControlCenter";
 import { LiveRestPanel } from "./components/LiveRestPanel";
 import { PipelineStrip } from "./components/PipelineStrip";
 import {
@@ -158,6 +162,11 @@ export default function App() {
   const [liveSync, setLiveSync] = useState<"connecting" | "live" | "offline">("connecting");
   const [lastLiveEvent, setLastLiveEvent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waitingJobs, setWaitingJobs] = useState<QueuedJob[]>([]);
+  const [activeWorkers, setActiveWorkers] = useState<ActiveWorkerJob[]>([]);
+  const [maxWorkers, setMaxWorkers] = useState(4);
+  const [queuePaused, setQueuePaused] = useState(false);
+  const [depthHistory, setDepthHistory] = useState<number[]>(() => Array(24).fill(0));
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     try {
@@ -323,6 +332,96 @@ export default function App() {
       if (es) es.close();
     };
   }, []);
+
+  // Sample real queue depth for live SVG sparkline every 2s
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setDepthHistory((prev) => [
+        ...prev.slice(-29),
+        waitingJobs.length + activeWorkers.length
+      ]);
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [waitingJobs.length, activeWorkers.length]);
+
+  // Automatic parallel worker dispatcher: picks waiting jobs into free slots up to maxWorkers
+  useEffect(() => {
+    if (queuePaused) return;
+    if (waitingJobs.length === 0) return;
+    if (activeWorkers.length >= maxWorkers) return;
+
+    const usedSlots = new Set(activeWorkers.map((w) => w.slot));
+    let freeSlot = 1;
+    while (usedSlots.has(freeSlot) && freeSlot <= maxWorkers) {
+      freeSlot += 1;
+    }
+    if (freeSlot > maxWorkers) return;
+
+    const [nextJob, ...rest] = waitingJobs;
+    const workerProvider = provider || "nvidia-nim";
+    setWaitingJobs(rest);
+    setActiveWorkers((prev) => [
+      ...prev,
+      { slot: freeSlot, job: nextJob, provider: workerProvider, startedAt: Date.now() }
+    ]);
+    setDepthHistory((prev) => [...prev.slice(-29), rest.length + activeWorkers.length + 1]);
+
+    void (async () => {
+      try {
+        const sc = nextJob.scenario;
+        const res = await api.executeRun({
+          scenario_id: sc ? sc.id : null,
+          user_request: nextJob.userRequest,
+          mode,
+          provider: workerProvider,
+          chaos_mode: nextJob.chaosMode,
+          scenario_override: sc
+            ? {
+                action_type: sc.action_type,
+                target_id: sc.target_id,
+                ticket_id: sc.ticket_id ?? null,
+                params: sc.params,
+                idempotency_key: `${sc.idempotency_key}_${Date.now()}_${freeSlot}`,
+                claimed_summary: `Completed ${sc.title}`
+              }
+            : null
+        });
+        setRunResult(res);
+        const detail = await api.getTraceDetail(res.trace_id);
+        setLatestDetail(detail);
+        pushToast(
+          res.verdict === "VERIFIED"
+            ? "success"
+            : res.verdict === "S0_BLOCKED"
+              ? "warning"
+              : "error",
+          res.verdict,
+          `${nextJob.title} · ${res.verify_latency_ms}ms`
+        );
+        await refreshAll();
+      } catch (err) {
+        pushToast("error", "Worker failed", String(err));
+      } finally {
+        setActiveWorkers((prev) => prev.filter((w) => w.job.id !== nextJob.id));
+      }
+    })();
+  }, [queuePaused, waitingJobs, activeWorkers, maxWorkers, mode, provider]);
+
+  const enqueueScenarioJob = (sc?: Scenario) => {
+    const target = sc ?? selected ?? allScenarios[Math.floor(Math.random() * Math.max(1, allScenarios.length))];
+    const reqText = promptText.trim() || target?.user_request;
+    if (!reqText) return;
+    const job: QueuedJob = {
+      id: `job_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      title: promptText.trim() ? reqText.slice(0, 44) : target?.title ?? "Custom Job",
+      chaosMode: sc ? sc.default_chaos : chaosMode,
+      userRequest: reqText,
+      scenario: promptText.trim() ? undefined : target ?? undefined,
+      enqueuedAt: Date.now()
+    };
+    setWaitingJobs((prev) => [...prev, job]);
+    setDepthHistory((prev) => [...prev.slice(-29), waitingJobs.length + activeWorkers.length + 1]);
+  };
 
   // Power-user keyboard shortcuts (S-04): Ctrl+Enter, Ctrl+Shift+B, Ctrl+`, Ctrl+Shift+V
   useEffect(() => {
@@ -729,15 +828,29 @@ export default function App() {
           </div>
         </header>
 
-        {/* Operations Execution & Approval Desk (Zero Chat Bubbles) */}
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-          <ApprovalDesk
-            activeRun={runResult}
+        {/* Real-Time Queue + Worker Pool + Sparkline + Approval Desk */}
+        <main className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <QueueControlCenter
+            waitingJobs={waitingJobs}
+            activeWorkers={activeWorkers}
+            maxWorkers={maxWorkers}
+            paused={queuePaused}
+            depthHistory={depthHistory}
+            doneCount={traces.filter((t) => t.verdict === "VERIFIED").length}
+            failedCount={
+              traces.filter(
+                (t) =>
+                  t.verdict === "S0_BLOCKED" ||
+                  t.verdict === "SILENT_SUCCESS_BLOCKED"
+              ).length
+            }
             pendingHitl={hitl}
             ledgerStatus={ledgerStatus}
-            traceCount={traces.length}
-            verifiedCount={traces.filter((t) => t.verdict === "VERIFIED").length}
-            busy={busy}
+            activeRun={runResult}
+            activeProvider={provider || "nvidia-nim"}
+            onTogglePause={() => setQueuePaused((p) => !p)}
+            onChangeMaxWorkers={setMaxWorkers}
+            onEnqueueSample={() => enqueueScenarioJob()}
             onResolveHitl={(id, decision, reviewerNote) => {
               void api.resolveHitlItem(id, decision, reviewerNote).then(() => {
                 pushToast(
@@ -747,12 +860,6 @@ export default function App() {
                 );
                 void refreshAll();
               });
-            }}
-            onTriggerAutoRun={() => {
-              const target = selected ?? allScenarios[6] ?? allScenarios[0];
-              if (target) {
-                void execute(target);
-              }
             }}
           />
         </main>
