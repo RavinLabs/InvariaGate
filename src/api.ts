@@ -97,8 +97,20 @@ export const api = {
     fiSecretKey?: string;
     fiRegion?: string;
   }) => invoke<ProviderStatus[]>("save_settings", params),
-  ptySpawn: (cols: number, rows: number) => invoke<string>("pty_spawn", { cols, rows }),
+  ptyListShells: () =>
+    invoke<
+      Array<{
+        id: string;
+        label: string;
+        path: string;
+        os: string;
+        is_default: boolean;
+      }>
+    >("pty_list_shells"),
+  ptySpawn: (cols: number, rows: number, shell?: string) =>
+    invoke<string>("pty_spawn", { cols, rows, shell: shell || null }),
   ptyWrite: (sessionId: string, data: string) => invoke("pty_write", { sessionId, data }),
   ptyResize: (sessionId: string, cols: number, rows: number) =>
-    invoke("pty_resize", { sessionId, cols, rows })
+    invoke("pty_resize", { sessionId, cols, rows }),
+  ptyKill: (sessionId: string) => invoke("pty_kill", { sessionId })
 };

@@ -689,13 +689,19 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn pty_list_shells() -> Vec<terminal::ShellInfo> {
+    terminal::detect_shells()
+}
+
+#[tauri::command]
 fn pty_spawn(
     app: AppHandle,
     state: State<'_, AppState>,
     cols: u16,
     rows: u16,
+    shell: Option<String>,
 ) -> Result<String, AppError> {
-    state.terminal.spawn(app, cols, rows)
+    state.terminal.spawn(app, cols, rows, shell)
 }
 
 #[tauri::command]
@@ -711,6 +717,11 @@ fn pty_resize(
     rows: u16,
 ) -> Result<(), AppError> {
     state.terminal.resize(&session_id, cols, rows)
+}
+
+#[tauri::command]
+fn pty_kill(state: State<'_, AppState>, session_id: String) -> Result<(), AppError> {
+    state.terminal.kill(&session_id)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -757,9 +768,11 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            pty_list_shells,
             pty_spawn,
             pty_write,
-            pty_resize
+            pty_resize,
+            pty_kill
         ])
         .run(tauri::generate_context!())
         .expect("error while running InvariaGate");
