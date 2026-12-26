@@ -15,6 +15,15 @@
 
 ---
 
+## Who Uses InvariaGate? (B2B Enterprise / Developer Software)
+
+- **Business Model:** **B2B** developer and enterprise infrastructure software (NOT a B2C consumer app and NOT a customer-facing chatbot).
+- **Target Users:** AI Engineers, SREs, Security/Risk Teams, and Support Ops Leads inside companies deploying autonomous AI support agents (SaaS, e-commerce, fintech, telecoms).
+- **Where It Runs:**
+  1. **Pre-Launch / Staging:** Engineers stress-test AI agents against injected faults (`502_HTML`, `SILENT_DROP`, partial writes, prompt injections), custom CSV/JSON ticket datasets, and staging REST APIs.
+  2. **Production Guard:** Sits deterministically between the AI agent and real backend APIs (Stripe, Shopify, Zendesk, Postgres) to block rule-breaking mutations and verify every real database change.
+- **Analogy:** Like **Cloudflare** or **Datadog** for AI agents: businesses run it to protect their operations while end customers never see it.
+
 ## The Problem
 
 Production AI agent benchmarks from 2025 and 2026 show that unconstrained multi-step agents fail primarily through two patterns:

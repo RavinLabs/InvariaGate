@@ -1,10 +1,19 @@
 # User & Operator Guide
 
-**InvariaGate is NOT a customer-facing chatbot.** It is a **runtime verification firewall and operations console** built for **AI Engineers, Support Ops Leads, SREs, and Risk Teams** who deploy autonomous AI agents against real accounts and money.
+**InvariaGate is B2B developer / enterprise software, NOT a B2C app or customer-facing chatbot.** It is a **runtime verification firewall and operations console** built for **AI Engineers, Support Ops Leads, SREs, and Security/Risk Teams** inside companies (SaaS, e-commerce, fintech, telecoms) that deploy autonomous AI agents against real accounts and billing.
+
+> **Mental model:** Think **Cloudflare** or **Datadog** for AI agents. End customers keep using normal support chat/email (Zendesk, Intercom, Shopify, Stripe) and never see InvariaGate.
 
 ---
 
-## 1. Who Uses InvariaGate?
+## 1. Where InvariaGate Is Used
+
+1. **Before Launch (Staging & Chaos Testing):** Engineers test candidate models (`OpenCode CLI`, `Codex CLI`, `NVIDIA NIM`) against reproducible failures (`502_HTML`, `SILENT_DROP`, `PARTIAL_MUTATION`, `STALE_VERSION`, `DUPLICATE_WRITE`, prompt injections) and custom CSV/JSON ticket datasets.
+2. **During Real Operations (Production Guard):** The deterministic Rust Reference Monitor sits between the AI agent and real backend APIs (`Live REST` or SQLite/Postgres adapters), blocking rule violations before execution and verifying real post-state afterward.
+
+---
+
+## 2. Who Uses InvariaGate?
 
 | Role | How They Use InvariaGate |
 |---|---|
