@@ -34,6 +34,7 @@ import {
   loadInventory,
   type SavedProviderEntry
 } from "./components/ProviderSetupPanel";
+import { ScenarioSidebarList } from "./components/ScenarioSidebarList";
 import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
@@ -401,41 +402,16 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex items-center justify-between px-3.5 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
-              <span>Scenarios ({scenarios.length})</span>
-              <Tooltip label="Reset seed database">
-                <button
-                  onClick={() => void api.resetSeedState().then(() => refreshAll())}
-                  className="rounded-md p-1 hover:bg-elevated hover:text-primary"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
-              </Tooltip>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-2">
-              {scenarios.map((sc) => (
-                <button
-                  key={sc.id}
-                  onClick={() => {
-                    setSelected(sc);
-                    setChaosMode(sc.default_chaos);
-                    setPromptText("");
-                  }}
-                  className={`w-full rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                    selected?.id === sc.id
-                      ? "bg-elevated text-primary ring-1 ring-accent/40"
-                      : "text-muted hover:bg-elevated/50 hover:text-primary"
-                  }`}
-                >
-                  <div className="truncate font-medium text-primary">{sc.title}</div>
-                  <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] opacity-75">
-                    <span>{sc.category}</span>
-                    <span>{sc.default_chaos}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
+            <ScenarioSidebarList
+              scenarios={scenarios}
+              selectedId={selected?.id}
+              onSelect={(sc) => {
+                setSelected(sc);
+                setChaosMode(sc.default_chaos);
+                setPromptText("");
+              }}
+              onResetDb={() => void api.resetSeedState().then(() => refreshAll())}
+            />
 
             {/* Pinned Sidebar Footer (FreeHand style) */}
             <footer className="flex shrink-0 items-center justify-between border-t border-subtle px-3 py-2.5 text-xs">
