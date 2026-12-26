@@ -707,25 +707,6 @@ export default function App() {
                     {allScenarios.length}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openDrawerTab("hitl")}
-                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    activeTab === "hitl"
-                      ? "bg-elevated/80 text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Approval Queue</span>
-                  </span>
-                  {hitl.length > 0 && (
-                    <span className="rounded-md bg-blocked/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-blocked">
-                      {hitl.length}
-                    </span>
-                  )}
-                </button>
               </div>
 
             </nav>
@@ -1316,6 +1297,14 @@ export default function App() {
                   <div className="w-full max-w-sm space-y-2">
                     {(
                       [
+                        {
+                          id: "hitl",
+                          title: "Approval Queue",
+                          sub: "Review & approve held high-risk actions",
+                          badge: String(hitl.length),
+                          icon: ShieldAlert,
+                          iconClass: "bg-amber-500/12 border-amber-500/25 text-amber-400"
+                        },
                         {
                           id: "openui",
                           title: "OpenUI Live",
