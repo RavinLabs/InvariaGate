@@ -5,9 +5,11 @@ import {
   Activity,
   CheckCircle2,
   Compass,
+  Cpu,
   Database as DbIcon,
   FileLock2,
   Globe,
+  HardDrive,
   ListChecks,
   Moon,
   PanelLeftClose,
@@ -18,6 +20,7 @@ import {
   RotateCcw,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Sun,
   Workflow,
@@ -1057,12 +1060,12 @@ export default function App() {
               <div className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden pr-2 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {openTabs.map((tab) => {
                   const meta = {
-                    hitl: { label: `HITL (${hitl.length})`, icon: ShieldAlert },
-                    openui: { label: "OpenUI", icon: Sparkles },
-                    db: { label: "DB State", icon: DbIcon },
-                    rest: { label: "Live REST", icon: Globe },
-                    traces: { label: "Traces", icon: Activity },
-                    ledger: { label: "Ledger", icon: FileLock2 }
+                    hitl: { label: `HITL (${hitl.length})`, icon: ShieldAlert, color: "text-amber-400" },
+                    openui: { label: "OpenUI", icon: Sparkles, color: "text-accent" },
+                    db: { label: "DB State", icon: DbIcon, color: "text-verified" },
+                    rest: { label: "Live REST", icon: Globe, color: "text-sky-400" },
+                    traces: { label: "Traces", icon: Activity, color: "text-violet-400" },
+                    ledger: { label: "Ledger", icon: FileLock2, color: "text-emerald-400" }
                   }[tab];
                   const Icon = meta.icon;
                   const isActive = activeTab === tab;
@@ -1079,7 +1082,7 @@ export default function App() {
                         onClick={() => setActiveTab(tab)}
                         className="flex items-center gap-1.5 font-medium"
                       >
-                        <Icon className="h-3 w-3 text-accent" />
+                        <Icon className={`h-3 w-3 ${meta.color}`} />
                         <span>{meta.label}</span>
                       </button>
                       <button
@@ -1124,10 +1127,38 @@ export default function App() {
                   <div className="w-full max-w-sm space-y-2">
                     {(
                       [
-                        { id: "openui", title: "OpenUI Live", sub: "Inspect live LLM-generated OpenUI Lang", badge: "LIVE", icon: Sparkles },
-                        { id: "rest", title: "Live REST Target", sub: "POST action + GET read-back on any staging API", badge: "HTTP", icon: Globe },
-                        { id: "db", title: "Database State", sub: "Browse live SQLite orders, accounts, tickets", badge: "SQL", icon: DbIcon },
-                        { id: "ledger", title: "Audit Ledger", sub: "SHA-256 tamper-evident receipts", badge: `#${ledgerStatus?.total_records ?? 0}`, icon: FileLock2 }
+                        {
+                          id: "openui",
+                          title: "OpenUI Live",
+                          sub: "Inspect live LLM-generated OpenUI Lang",
+                          badge: "LIVE",
+                          icon: Sparkles,
+                          iconClass: "bg-accent/12 border-accent/25 text-accent"
+                        },
+                        {
+                          id: "rest",
+                          title: "Live REST Target",
+                          sub: "POST action + GET read-back on any staging API",
+                          badge: "HTTP",
+                          icon: Globe,
+                          iconClass: "bg-sky-500/12 border-sky-500/25 text-sky-400"
+                        },
+                        {
+                          id: "db",
+                          title: "Database State",
+                          sub: "Browse live SQLite orders, accounts, tickets",
+                          badge: "SQL",
+                          icon: DbIcon,
+                          iconClass: "bg-verified/12 border-verified/25 text-verified"
+                        },
+                        {
+                          id: "ledger",
+                          title: "Audit Ledger",
+                          sub: "SHA-256 tamper-evident receipts",
+                          badge: `#${ledgerStatus?.total_records ?? 0}`,
+                          icon: FileLock2,
+                          iconClass: "bg-emerald-500/12 border-emerald-500/25 text-emerald-400"
+                        }
                       ] as const
                     ).map((card) => {
                       const Icon = card.icon;
@@ -1137,7 +1168,7 @@ export default function App() {
                           onClick={() => openDrawerTab(card.id)}
                           className="glass-card flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:-translate-y-0.5 hover:border-accent/50"
                         >
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-elevated text-accent">
+                          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${card.iconClass}`}>
                             <Icon className="h-4 w-4" />
                           </div>
                           <div className="min-w-0 flex-1">
@@ -1322,23 +1353,27 @@ export default function App() {
                 <nav className="space-y-1 text-xs">
                   {(
                     [
-                      { id: "providers", label: "Providers" },
-                      { id: "policy", label: "Policy Rules" },
-                      { id: "data", label: "Data & Reset" }
+                      { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
+                      { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
+                      { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
                     ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => setSettingsTab(item.id)}
-                      className={`w-full rounded-xl px-3 py-2 text-left font-medium transition ${
-                        settingsTab === item.id
-                          ? "bg-panel text-primary shadow-sm ring-1 ring-accent/40"
-                          : "text-muted hover:bg-panel/60 hover:text-primary"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setSettingsTab(item.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium transition ${
+                          settingsTab === item.id
+                            ? "bg-panel text-primary shadow-sm ring-1 ring-accent/40"
+                            : "text-muted hover:bg-panel/60 hover:text-primary"
+                        }`}
+                      >
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${item.color}`} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </nav>
                 <div className="mt-auto px-2 pt-3 font-mono text-[10px] text-muted">
                   InvariaGate v0.1.0
