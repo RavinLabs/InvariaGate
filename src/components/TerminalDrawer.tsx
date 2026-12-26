@@ -36,6 +36,9 @@ interface TerminalDrawerProps {
   open: boolean;
   onToggle: () => void;
   latestDetail: TraceDetail | null;
+  traceCount?: number;
+  hitlCount?: number;
+  onOpenHitl?: () => void;
 }
 
 const APP_QUICK_COMMANDS: Array<{ label: string; cmd: string }> = [
@@ -183,8 +186,16 @@ function TerminalPane({
   );
 }
 
-export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerProps) {
+export function TerminalDrawer({
+  open,
+  onToggle,
+  latestDetail,
+  traceCount = 0,
+  hitlCount = 0,
+  onOpenHitl
+}: TerminalDrawerProps) {
   const [tab, setTab] = useState<"pty" | "spans" | "context">("pty");
+  const [hasOpened, setHasOpened] = useState(open);
   const [shells, setShells] = useState<ShellInfo[]>([]);
   const [panes, setPanes] = useState<PaneState[]>([{ id: "pane-1", label: "System Shell" }]);
   const [activePaneId, setActivePaneId] = useState("pane-1");
@@ -194,6 +205,10 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
   const sessionsRef = useRef<Record<string, string | null>>({});
   const shellMenuRef = useRef<HTMLDivElement | null>(null);
   const cmdMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (open && !hasOpened) setHasOpened(true);
+  }, [open, hasOpened]);
 
   useEffect(() => {
     api
@@ -279,49 +294,71 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
   const activePaneLabel = panes.find((p) => p.id === activePaneId)?.label ?? "shell";
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 16, scale: 0.99 }}
-      transition={{ type: "spring", stiffness: 360, damping: 32, mass: 0.9 }}
-      className="relative z-20 mx-4 mb-3 rounded-2xl border border-subtle/80 bg-panel/95 shadow-xl backdrop-blur-xl"
-    >
-      {/* Toolbar (overflow-visible so shell & command menus never clip!) */}
-      <div className="relative z-30 flex h-10 items-center justify-between gap-2 rounded-t-2xl border-b border-subtle/70 bg-elevated/45 px-3">
-        {/* Left: Smooth layoutId Sliding Tabs */}
-        <div className="relative flex items-center gap-0.5 rounded-xl border border-subtle/60 bg-canvas/55 p-0.5">
-          {(
-            [
-              { id: "pty", label: "Terminal (PTY)", icon: true },
-              { id: "spans", label: "Trajectory & Spans", icon: false },
-              { id: "context", label: "Context & API", icon: false }
-            ] as const
-          ).map((item) => {
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setTab(item.id);
-                  if (!open) onToggle();
-                }}
-                className={`relative z-10 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  active ? "text-primary" : "text-muted hover:text-primary"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="terminal-tab-slider"
-                    transition={{ type: "spring", stiffness: 500, damping: 36 }}
-                    className="absolute inset-0 -z-10 rounded-lg bg-panel shadow-sm ring-1 ring-accent/35"
-                  />
-                )}
-                {item.icon && <TerminalIcon className="h-3.5 w-3.5 text-accent" />}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+    <div className="relative z-20 mx-4 mb-2.5 shrink-0 rounded-2xl border border-subtle/80 bg-panel/95 shadow-lg backdrop-blur-xl">
+      {/* Horizontal Bottom Dock Bar (Always Visible, FreeHand / VS Code style) */}
+      <div className="relative z-30 flex h-10 items-center justify-between gap-2 px-2.5">
+        {/* Left: Smooth layoutId Sliding Tabs with Live Counts */}
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="relative flex items-center gap-0.5">
+            {(
+              [
+                { id: "pty", label: "Terminal", icon: true, count: null },
+                { id: "spans", label: "Spans", icon: false, count: latestDetail?.spans.length ?? 0 },
+                { id: "context", label: "Traces", icon: false, count: traceCount }
+              ] as const
+            ).map((item) => {
+              const active = open && tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab === item.id && open) {
+                      onToggle();
+                    } else {
+                      setTab(item.id);
+                      if (!open) onToggle();
+                    }
+                  }}
+                  className={`relative z-10 flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    active ? "text-primary" : "text-muted hover:text-primary"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="terminal-tab-slider"
+                      transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                      className="absolute inset-0 -z-10 rounded-xl border border-accent/40 bg-elevated shadow-sm"
+                    />
+                  )}
+                  {item.icon && <TerminalIcon className="h-3.5 w-3.5 text-accent" />}
+                  <span>{item.label}</span>
+                  {item.count !== null && (
+                    <span className="rounded-md bg-canvas/80 px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {onOpenHitl && (
+            <button
+              type="button"
+              onClick={onOpenHitl}
+              className="hidden items-center gap-1.5 rounded-xl px-2 py-1 text-[11px] font-medium text-muted transition hover:bg-elevated/70 hover:text-primary sm:inline-flex"
+            >
+              <span>Queue</span>
+              <span className="rounded-md bg-canvas/80 px-1.5 py-0.5 font-mono text-[9px] text-verified">
+                {hitlCount}
+              </span>
+            </button>
+          )}
+
+          <span className="ml-1 hidden truncate font-mono text-[9px] uppercase tracking-wider text-muted/70 xl:inline">
+            TERMINAL · {activePaneLabel}
+          </span>
         </div>
 
         {/* Right: Universal VS Code-Style Controls */}
@@ -477,103 +514,115 @@ export function TerminalDrawer({ open, onToggle, latestDetail }: TerminalDrawerP
             )}
           </button>
 
-          {/* Close Terminal Drawer */}
+          {/* Expand / Collapse Dock */}
           <button
             type="button"
             onClick={onToggle}
-            title="Close terminal drawer"
-            aria-label="Close terminal drawer"
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-rose-500/80 hover:text-white"
+            title={open ? "Collapse bottom panel" : "Expand bottom panel"}
+            aria-label={open ? "Collapse terminal drawer" : "Expand terminal drawer"}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-elevated hover:text-primary"
           >
-            <X className="h-3.5 w-3.5" />
+            <ChevronDown
+              className={`h-4 w-4 transition-transform duration-200 ${
+                open ? "rotate-0" : "rotate-180"
+              }`}
+            />
           </button>
         </div>
       </div>
 
-      {/* Viewport (keeps PTY panes mounted when switching tabs so sessions NEVER reset!) */}
-      <div
-        className={`rounded-b-2xl p-2.5 transition-[height] duration-200 ${
-          maximized ? "h-[56vh]" : "h-56"
-        }`}
-      >
-        <div className={tab === "pty" ? "flex h-full w-full gap-2" : "hidden"}>
-          {panes.map((pane) => (
-            <TerminalPane
-              key={pane.id}
-              pane={pane}
-              active={pane.id === activePaneId}
-              canClose={panes.length > 1}
-              onFocus={() => setActivePaneId(pane.id)}
-              onClose={() => closePane(pane.id)}
-              registerSession={registerSession}
-            />
-          ))}
-        </div>
+      {/* Expandable Viewport (mounts PTY lazily on first open, keeps alive when collapsed/tab-switched!) */}
+      {hasOpened && (
+        <div
+          className={`overflow-hidden border-t border-subtle/60 transition-[height,opacity] duration-200 ease-out ${
+            open
+              ? maximized
+                ? "h-[56vh] opacity-100"
+                : "h-56 opacity-100"
+              : "pointer-events-none h-0 border-t-0 opacity-0"
+          }`}
+        >
+          <div className="h-full p-2.5">
+            <div className={tab === "pty" ? "flex h-full w-full gap-2" : "hidden"}>
+              {panes.map((pane) => (
+                <TerminalPane
+                  key={pane.id}
+                  pane={pane}
+                  active={pane.id === activePaneId}
+                  canClose={panes.length > 1}
+                  onFocus={() => setActivePaneId(pane.id)}
+                  onClose={() => closePane(pane.id)}
+                  registerSession={registerSession}
+                />
+              ))}
+            </div>
 
-        {tab === "spans" && (
-          <div className="h-full overflow-auto rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 font-mono text-xs">
-            {!latestDetail ? (
-              <div className="text-muted">Execute a run to inspect trajectory spans.</div>
-            ) : (
-              <div className="space-y-1.5">
-                {latestDetail.spans.map((s) => (
-                  <div
-                    key={s.span_id}
-                    className="flex items-center justify-between rounded-xl border border-subtle bg-panel px-3 py-1.5"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted">#{s.step_order}</span>
-                      <span className="font-semibold text-primary">{s.span_name}</span>
-                      <span className="rounded-md bg-elevated px-1.5 py-0.5 text-[10px] text-muted">
-                        {s.span_kind}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={
-                          s.status === "OK"
-                            ? "text-verified"
-                            : s.status === "BLOCKED"
-                              ? "text-blocked"
-                              : "text-mismatch"
-                        }
+            {tab === "spans" && (
+              <div className="h-full overflow-auto rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 font-mono text-xs">
+                {!latestDetail ? (
+                  <div className="text-muted">Execute a run to inspect trajectory spans.</div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {latestDetail.spans.map((s) => (
+                      <div
+                        key={s.span_id}
+                        className="flex items-center justify-between rounded-xl border border-subtle bg-panel px-3 py-1.5"
                       >
-                        {s.status}
-                      </span>
-                      <span className="text-muted">{s.latency_ms}ms</span>
-                    </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-muted">#{s.step_order}</span>
+                          <span className="font-semibold text-primary">{s.span_name}</span>
+                          <span className="rounded-md bg-elevated px-1.5 py-0.5 text-[10px] text-muted">
+                            {s.span_kind}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={
+                              s.status === "OK"
+                                ? "text-verified"
+                                : s.status === "BLOCKED"
+                                  ? "text-blocked"
+                                  : "text-mismatch"
+                            }
+                          >
+                            {s.status}
+                          </span>
+                          <span className="text-muted">{s.latency_ms}ms</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+              </div>
+            )}
+
+            {tab === "context" && (
+              <div className="grid h-full grid-cols-2 gap-2.5 overflow-auto font-mono text-[11px]">
+                <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    Context Snapshot
+                  </div>
+                  <pre className="whitespace-pre-wrap text-primary/85">
+                    {latestDetail?.context_snapshot
+                      ? JSON.stringify(latestDetail.context_snapshot, null, 2)
+                      : "No context snapshot yet."}
+                  </pre>
+                </div>
+                <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    API / CLI Calls (Redacted)
+                  </div>
+                  <pre className="whitespace-pre-wrap text-primary/85">
+                    {latestDetail?.api_calls.length
+                      ? JSON.stringify(latestDetail.api_calls, null, 2)
+                      : "No API call records yet."}
+                  </pre>
+                </div>
               </div>
             )}
           </div>
-        )}
-
-        {tab === "context" && (
-          <div className="grid h-full grid-cols-2 gap-2.5 overflow-auto font-mono text-[11px]">
-            <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Context Snapshot
-              </div>
-              <pre className="whitespace-pre-wrap text-primary/85">
-                {latestDetail?.context_snapshot
-                  ? JSON.stringify(latestDetail.context_snapshot, null, 2)
-                  : "No context snapshot yet."}
-              </pre>
-            </div>
-            <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                API / CLI Calls (Redacted)
-              </div>
-              <pre className="whitespace-pre-wrap text-primary/85">
-                {latestDetail?.api_calls.length
-                  ? JSON.stringify(latestDetail.api_calls, null, 2)
-                  : "No API call records yet."}
-              </pre>
-            </div>
-          </div>
-        )}
-      </div>
-    </motion.div>
+        </div>
+      )}
+    </div>
   );
 }

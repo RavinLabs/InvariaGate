@@ -789,16 +789,6 @@ export default function App() {
                     label: c
                   }))}
                 />
-                <button
-                  onClick={() => setTerminalOpen((v) => !v)}
-                  className={`flex h-7 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-medium transition ${
-                    terminalOpen
-                      ? "border-accent/50 bg-accent/15 text-accent"
-                      : "border-subtle bg-panel/90 text-muted hover:border-accent/45 hover:text-primary"
-                  }`}
-                >
-                  <TerminalIcon className="h-3 w-3" /> Terminal
-                </button>
               </div>
               <motion.button
                 whileTap={{ scale: 0.94 }}
@@ -812,16 +802,14 @@ export default function App() {
           </div>
         </div>
 
-        <AnimatePresence initial={false}>
-          {terminalOpen && (
-            <TerminalDrawer
-              key="terminal-drawer"
-              open={terminalOpen}
-              onToggle={() => setTerminalOpen(false)}
-              latestDetail={latestDetail}
-            />
-          )}
-        </AnimatePresence>
+        <TerminalDrawer
+          open={terminalOpen}
+          onToggle={() => setTerminalOpen((v) => !v)}
+          latestDetail={latestDetail}
+          traceCount={traces.length}
+          hitlCount={hitl.length}
+          onOpenHitl={() => openDrawerTab("hitl")}
+        />
       </div>
 
       {/* SWITCHABLE RIGHT WORKBENCH DRAWER (Resizable Floating Rounded Panel) */}
