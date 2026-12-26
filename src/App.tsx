@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import {
+  Activity,
+  BarChart3,
   CheckCircle2,
+  Compass,
+  Database as DbIcon,
+  FileLock2,
+  Layers,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,6 +19,7 @@ import {
   Send,
   Settings,
   ShieldAlert,
+  Sparkles,
   Sun,
   Terminal as TerminalIcon,
   X,
@@ -53,7 +60,22 @@ type DrawerTab = "hitl" | "openui" | "db" | "traces" | "bench" | "ledger";
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(true);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>("hitl");
+  const [openTabs, setOpenTabs] = useState<DrawerTab[]>([]);
+  const [activeTab, setActiveTab] = useState<DrawerTab | null>(null);
+  const openDrawerTab = (tab: DrawerTab) => {
+    setOpenTabs((prev) => (prev.includes(tab) ? prev : [...prev, tab]));
+    setActiveTab(tab);
+    setDrawerOpen(true);
+  };
+  const closeDrawerTab = (tab: DrawerTab) => {
+    setOpenTabs((prev) => {
+      const next = prev.filter((t) => t !== tab);
+      if (activeTab === tab) {
+        setActiveTab(next.length > 0 ? next[next.length - 1] : null);
+      }
+      return next;
+    });
+  };
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem("invariagate-drawer-width"));
@@ -271,8 +293,7 @@ export default function App() {
         `${res.trace_id} | ${res.verify_latency_ms}ms verify`
       );
       if (res.hitl_item) {
-        setDrawerOpen(true);
-        setDrawerTab("hitl");
+        openDrawerTab("hitl");
       }
       await refreshAll();
     } catch (err) {
@@ -287,8 +308,7 @@ export default function App() {
     try {
       const report = await api.runBenchmark(provider);
       setBenchmark(report);
-      setDrawerOpen(true);
-      setDrawerTab("bench");
+      openDrawerTab("bench");
       pushToast(
         "success",
         "20-Case Benchmark Complete",
@@ -718,40 +738,109 @@ export default function App() {
               }`}
             >
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-2.5">
-              <div className="flex items-center gap-0.5 text-[11px]">
-                {(
-                  [
-                    { id: "hitl", label: `HITL (${hitl.length})` },
-                    { id: "openui", label: "OpenUI" },
-                    { id: "db", label: "DB" },
-                    { id: "traces", label: "Traces" },
-                    { id: "bench", label: "Bench" },
-                    { id: "ledger", label: "Ledger" }
-                  ] as const
-                ).map((t) => (
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pr-2 text-[11px]">
+                {openTabs.map((tab) => {
+                  const meta = {
+                    hitl: { label: `HITL (${hitl.length})`, icon: ShieldAlert },
+                    openui: { label: "OpenUI", icon: Sparkles },
+                    db: { label: "DB State", icon: DbIcon },
+                    traces: { label: "Traces", icon: Activity },
+                    bench: { label: "Bench", icon: BarChart3 },
+                    ledger: { label: "Ledger", icon: FileLock2 }
+                  }[tab];
+                  const Icon = meta.icon;
+                  const isActive = activeTab === tab;
+                  return (
+                    <div
+                      key={tab}
+                      className={`group flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 transition ${
+                        isActive
+                          ? "border-accent/50 bg-elevated text-primary"
+                          : "border-transparent text-muted hover:bg-elevated/60 hover:text-primary"
+                      }`}
+                    >
+                      <button
+                        onClick={() => setActiveTab(tab)}
+                        className="flex items-center gap-1.5 font-medium"
+                      >
+                        <Icon className="h-3 w-3 text-accent" />
+                        <span>{meta.label}</span>
+                      </button>
+                      <button
+                        onClick={() => closeDrawerTab(tab)}
+                        aria-label={`Close ${meta.label} tab`}
+                        className="rounded p-0.5 text-muted hover:bg-canvas hover:text-primary"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+                <Tooltip label="Open tool launcher">
                   <button
-                    key={t.id}
-                    onClick={() => setDrawerTab(t.id)}
-                    className={`rounded-lg px-2 py-1 font-medium transition ${
-                      drawerTab === t.id
-                        ? "bg-elevated text-primary ring-1 ring-accent/40"
-                        : "text-muted hover:text-primary"
+                    onClick={() => setActiveTab(null)}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border transition ${
+                      activeTab === null
+                        ? "border-accent/50 bg-elevated text-accent"
+                        : "border-subtle/70 bg-elevated/40 text-muted hover:border-accent/40 hover:text-primary"
                     }`}
+                    aria-label="New panel tab"
                   >
-                    {t.label}
+                    <Plus className="h-3.5 w-3.5" />
                   </button>
-                ))}
+                </Tooltip>
               </div>
               <button
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1 text-muted hover:bg-elevated hover:text-primary"
+                className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
+                aria-label="Collapse right drawer"
               >
-                <X className="h-3.5 w-3.5" />
+                <PanelRightClose className="h-3.5 w-3.5" />
               </button>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-3 text-xs">
-              {drawerTab === "hitl" && (
+              {activeTab === null && (
+                <div className="flex h-full flex-col items-center justify-center px-3">
+                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-2xl border border-subtle bg-elevated/60 text-muted">
+                    <Compass className="h-5 w-5" />
+                  </div>
+                  <div className="w-full max-w-sm space-y-2">
+                    {(
+                      [
+                        { id: "hitl", title: "HITL Queue", sub: "Approve or reject escalated actions", badge: `${hitl.length}`, icon: ShieldAlert },
+                        { id: "openui", title: "OpenUI Live", sub: "Inspect live LLM-generated OpenUI Lang", badge: "LIVE", icon: Sparkles },
+                        { id: "db", title: "Database State", sub: "Browse live SQLite orders, accounts, tickets", badge: "SQL", icon: DbIcon },
+                        { id: "traces", title: "Traces & Spans", sub: "Full execution trajectory & context", badge: `${traces.length}`, icon: Activity },
+                        { id: "bench", title: "20-Case Benchmark", sub: "Baseline vs InvariaGate metrics", badge: "20", icon: BarChart3 },
+                        { id: "ledger", title: "Audit Ledger", sub: "SHA-256 tamper-evident receipts", badge: `#${ledgerStatus?.total_records ?? 0}`, icon: FileLock2 }
+                      ] as const
+                    ).map((card) => {
+                      const Icon = card.icon;
+                      return (
+                        <button
+                          key={card.id}
+                          onClick={() => openDrawerTab(card.id)}
+                          className="glass-card flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:-translate-y-0.5 hover:border-accent/50"
+                        >
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-elevated text-accent">
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-primary">{card.title}</div>
+                            <div className="truncate text-[10px] text-muted">{card.sub}</div>
+                          </div>
+                          <span className="shrink-0 rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                            {card.badge}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "hitl" && (
                 <div className="space-y-2">
                   {hitl.length === 0 ? (
                     <div className="glass-card rounded-xl p-3 text-muted">
@@ -791,7 +880,7 @@ export default function App() {
                 </div>
               )}
 
-              {drawerTab === "openui" && (
+              {activeTab === "openui" && (
                 <div className="space-y-3">
                   {!runResult?.openui_lang ? (
                     <div className="glass-card rounded-xl p-3 text-muted">
@@ -811,7 +900,7 @@ export default function App() {
                 </div>
               )}
 
-              {drawerTab === "db" && (
+              {activeTab === "db" && (
                 <div className="space-y-3">
                   {!snapshot ? (
                     <div className="text-muted">No snapshot loaded.</div>
@@ -830,7 +919,7 @@ export default function App() {
                 </div>
               )}
 
-              {drawerTab === "traces" && (
+              {activeTab === "traces" && (
                 <div className="space-y-1.5">
                   {traces.map((t) => (
                     <button
@@ -854,7 +943,7 @@ export default function App() {
                 </div>
               )}
 
-              {drawerTab === "bench" && (
+              {activeTab === "bench" && (
                 <div className="space-y-3">
                   {!benchmark ? (
                     <div className="text-muted">
@@ -878,7 +967,7 @@ export default function App() {
                 </div>
               )}
 
-              {drawerTab === "ledger" && (
+              {activeTab === "ledger" && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[10px] text-verified">
