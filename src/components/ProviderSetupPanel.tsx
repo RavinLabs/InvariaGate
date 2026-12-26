@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Activity, Eye, EyeOff, Globe, KeyRound, Link2, Unlink } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Activity, ChevronDown, Eye, EyeOff, Globe, KeyRound, Link2, Search, Unlink } from "lucide-react";
 import { api } from "../api";
 
 interface ProviderFamily {
@@ -9,6 +9,14 @@ interface ProviderFamily {
   defaultUrl: string;
   authProtocol: string;
   modelsDevKey?: string;
+  isLocal?: boolean;
+}
+
+interface DiscoveredModel {
+  id: string;
+  name?: string;
+  context?: string;
+  capability?: string;
 }
 
 const PROVIDER_FAMILIES: ProviderFamily[] = [
@@ -21,8 +29,8 @@ const PROVIDER_FAMILIES: ProviderFamily[] = [
   { id: "mistral", name: "Mistral AI", badge: "MISTRAL", defaultUrl: "https://api.mistral.ai/v1", authProtocol: "API Key", modelsDevKey: "mistral" },
   { id: "openrouter", name: "OpenRouter", badge: "OPENROUTER", defaultUrl: "https://openrouter.ai/api/v1", authProtocol: "API Key", modelsDevKey: "openrouter" },
   { id: "moonshot", name: "Moonshot AI (Kimi)", badge: "MOONSHOT", defaultUrl: "https://api.moonshot.cn/v1", authProtocol: "API Key", modelsDevKey: "moonshotai" },
-  { id: "ollama", name: "Ollama", badge: "DESKTOP LOCAL", defaultUrl: "http://127.0.0.1:11434/v1", authProtocol: "No Auth (Local)" },
-  { id: "lmstudio", name: "LM Studio", badge: "DESKTOP LOCAL", defaultUrl: "http://127.0.0.1:1234/v1", authProtocol: "No Auth (Local)" },
+  { id: "ollama", name: "Ollama", badge: "DESKTOP LOCAL", defaultUrl: "http://127.0.0.1:11434/v1", authProtocol: "No Auth (Local)", isLocal: true },
+  { id: "lmstudio", name: "LM Studio", badge: "DESKTOP LOCAL", defaultUrl: "http://127.0.0.1:1234/v1", authProtocol: "No Auth (Local)", isLocal: true },
   { id: "custom", name: "OpenAI-Compatible", badge: "CUSTOM", defaultUrl: "https://api.example.com/v1", authProtocol: "API Key" }
 ];
 
@@ -37,6 +45,11 @@ function maskSecret(val: string): string {
   return `${val.slice(0, 4)}...${val.slice(-4)}`;
 }
 
+function formatCtx(tokens?: number): string | undefined {
+  if (!tokens || !Number.isFinite(tokens)) return undefined;
+  return `${Math.round(tokens / 1000)}k`;
+}
+
 export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelProps) {
   const [selectedId, setSelectedId] = useState("nvidia-nim");
   const [authProtocol, setAuthProtocol] = useState("API Key");
@@ -45,84 +58,126 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
   const [showKey, setShowKey] = useState(false);
   const [savedSecrets, setSavedSecrets] = useState<Record<string, string>>({});
   const [selectedModel, setSelectedModel] = useState("");
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
+  const [discoveredModels, setDiscoveredModels] = useState<DiscoveredModel[]>([]);
   const [modelsDevCatalog, setModelsDevCatalog] = useState<Record<string, unknown> | null>(null);
-  const [catalogStatus, setCatalogStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
+  const [discovering, setDiscovering] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
   const [pingStatus, setPingStatus] = useState<{
     label: string;
     detail: string;
     ok: boolean | null;
   }>({ label: "Unknown", detail: "Last runtime check.", ok: null });
   const [busy, setBusy] = useState(false);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
 
   const family = useMemo(
     () => PROVIDER_FAMILIES.find((f) => f.id === selectedId) ?? PROVIDER_FAMILIES[0],
     [selectedId]
   );
 
-  // Load live models.dev catalog once via Rust backend (no CORS issues)
+  // Load models.dev metadata catalog once via Rust backend (enriches live discovered models with context & name)
   useEffect(() => {
-    setCatalogStatus("loading");
     api
       .fetchModelsDev()
-      .then((catalog) => {
-        setModelsDevCatalog(catalog);
-        setCatalogStatus("loaded");
-      })
-      .catch(() => {
-        setCatalogStatus("error");
-      });
+      .then((catalog) => setModelsDevCatalog(catalog))
+      .catch(() => setModelsDevCatalog(null));
   }, []);
 
-  // Switch provider family fields cleanly
+  // Close searchable model dropdown on outside click
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const enrichWithModelsDev = (ids: string[]): DiscoveredModel[] => {
+    const entry = family.modelsDevKey && modelsDevCatalog
+      ? (modelsDevCatalog[family.modelsDevKey] as
+          | { models?: Record<string, { name?: string; limit?: { context?: number }; tool_call?: boolean }> }
+          | undefined)
+      : undefined;
+    const metaMap = entry?.models ?? {};
+    return ids.map((id) => {
+      const m = metaMap[id];
+      return {
+        id,
+        name: m?.name,
+        context: formatCtx(m?.limit?.context),
+        capability: m?.tool_call ? "tools" : undefined
+      };
+    });
+  };
+
+  // Switch provider family fields cleanly (NEVER show fake models before real discovery)
   useEffect(() => {
     setRuntimeUrl(family.defaultUrl);
     setAuthProtocol(family.authProtocol);
-    setApiKey(savedSecrets[family.id] ?? "");
+    const existing = savedSecrets[family.id] ?? "";
+    setApiKey(existing);
+    setDiscoveredModels([]);
+    setSelectedModel("");
+    setModelSearch("");
+    setPickerOpen(false);
     setPingStatus({ label: "Unknown", detail: "Last runtime check.", ok: null });
+  }, [family]);
 
-    // Extract live models for this family from models.dev catalog
-    if (modelsDevCatalog && family.modelsDevKey) {
-      const entry = modelsDevCatalog[family.modelsDevKey] as
-        | { models?: Record<string, { id?: string }> }
-        | undefined;
-      const list = entry?.models ? Object.keys(entry.models) : [];
-      setDiscoveredModels(list);
-      setSelectedModel(list[0] ?? "");
-    } else {
+  // Real auto-discovery when user enters a token (debounced 500ms) or selects a local runtime
+  useEffect(() => {
+    const token = apiKey.trim();
+    if (!family.isLocal && token.length < 10) {
       setDiscoveredModels([]);
-      setSelectedModel("");
+      return;
     }
-  }, [family, modelsDevCatalog]);
+    const timer = window.setTimeout(() => {
+      void runLiveDiscovery(runtimeUrl, token || undefined, true);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [apiKey, runtimeUrl, family.id, family.isLocal]);
 
-  const handlePing = async () => {
-    setBusy(true);
+  const runLiveDiscovery = async (url: string, key?: string, silent = false) => {
+    setDiscovering(true);
     try {
-      const res = await api.testProviderPing(runtimeUrl, apiKey || undefined);
-      if (res.models.length > 0) {
-        setDiscoveredModels(res.models);
-        if (!selectedModel) setSelectedModel(res.models[0]);
+      const res = await api.testProviderPing(url, key);
+      if (res.ok && res.models.length > 0) {
+        const enriched = enrichWithModelsDev(res.models);
+        setDiscoveredModels(enriched);
+        setPingStatus({
+          label: `Connected (${res.latency_ms}ms)`,
+          detail: `${enriched.length} live models discovered`,
+          ok: true
+        });
+        if (!silent) {
+          onToast("success", "Live Discovery Complete", `${enriched.length} models · ${res.latency_ms}ms`);
+        }
+      } else {
+        setDiscoveredModels([]);
+        setPingStatus({
+          label: res.ok ? "Connected (0 models)" : `HTTP ${res.status_code}`,
+          detail: res.ok ? "Endpoint returned empty model list" : "Check API key or URL",
+          ok: res.ok
+        });
+        if (!silent) {
+          onToast("warning", `Ping HTTP ${res.status_code}`, url);
+        }
       }
-      setPingStatus({
-        label: res.ok ? `Healthy (${res.latency_ms}ms)` : `HTTP ${res.status_code}`,
-        detail: `${res.models.length} models returned`,
-        ok: res.ok
-      });
-      onToast(
-        res.ok ? "success" : "warning",
-        res.ok ? "Provider Ping OK" : `Ping HTTP ${res.status_code}`,
-        `${family.name} · ${res.latency_ms}ms`
-      );
     } catch (err) {
+      setDiscoveredModels([]);
       setPingStatus({ label: "Unreachable", detail: String(err), ok: false });
-      onToast("error", "Ping Failed", String(err));
+      if (!silent) onToast("error", "Discovery Failed", String(err));
     } finally {
-      setBusy(false);
+      setDiscovering(false);
     }
   };
 
   const handleTerminate = () => {
     setApiKey("");
+    setDiscoveredModels([]);
+    setSelectedModel("");
     setSavedSecrets((prev) => {
       const next = { ...prev };
       delete next[family.id];
@@ -139,11 +194,27 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
         setSavedSecrets((prev) => ({ ...prev, [family.id]: apiKey.trim() }));
       }
       await onSaveKey(family.id, apiKey.trim(), selectedModel);
-      onToast("success", "Connectivity Updated", `${family.name}${selectedModel ? ` · ${selectedModel}` : ""}`);
+      onToast(
+        "success",
+        "Connectivity Updated",
+        `${family.name}${selectedModel ? ` · ${selectedModel}` : ""}`
+      );
     } finally {
       setBusy(false);
     }
   };
+
+  const filteredModels = useMemo(() => {
+    const q = modelSearch.trim().toLowerCase();
+    if (!q) return discoveredModels;
+    return discoveredModels.filter(
+      (m) =>
+        m.id.toLowerCase().includes(q) ||
+        (m.name ?? "").toLowerCase().includes(q) ||
+        (m.context ?? "").toLowerCase().includes(q) ||
+        (m.capability ?? "").toLowerCase().includes(q)
+    );
+  }, [discoveredModels, modelSearch]);
 
   const visibleChips = discoveredModels.slice(0, 14);
   const overflowCount = Math.max(0, discoveredModels.length - visibleChips.length);
@@ -224,7 +295,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
 
         <label className="space-y-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-            Security Token / Secret (API Key)
+            API Key / Token
           </span>
           <div className="relative flex items-center">
             <KeyRound className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted" />
@@ -232,7 +303,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
               type={showKey ? "text" : "password"}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Paste API key or token..."
+              placeholder="Enter secret value"
               className="w-full rounded-xl border border-subtle bg-canvas py-2 pl-9 pr-9 font-mono text-xs text-primary outline-none focus:border-accent"
             />
             <button
@@ -244,67 +315,118 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
               {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             </button>
           </div>
-          {savedSecrets[family.id] && (
-            <div className="font-mono text-[10px] text-muted">
-              Saved secret: {maskSecret(savedSecrets[family.id])}
-            </div>
-          )}
+          <div className="font-mono text-[10px] text-muted">
+            {savedSecrets[family.id]
+              ? `Saved secret: ${maskSecret(savedSecrets[family.id])}`
+              : "Memory only for this session. Supported chat models are fetched live on entry."}
+          </div>
         </label>
 
-        <label className="space-y-1">
+        {/* Searchable Chat Model Dropdown */}
+        <div ref={pickerRef} className="relative space-y-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
             Chat Model
           </span>
-          <input
-            value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
-            placeholder={
-              catalogStatus === "loading"
-                ? "Loading live models.dev catalog..."
-                : "Select a discovered chip below or enter model ID"
-            }
-            className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs text-primary outline-none focus:border-accent"
-          />
-        </label>
+          <button
+            type="button"
+            onClick={() => setPickerOpen((v) => !v)}
+            className="flex w-full items-center justify-between rounded-xl border border-subtle bg-canvas px-3 py-2 text-left font-mono text-xs text-primary outline-none transition hover:border-accent/50"
+          >
+            <span className={selectedModel ? "text-primary" : "text-muted"}>
+              {selectedModel || "Not Assigned"}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-muted" />
+          </button>
 
-        {/* Live Model Discovery from models.dev / ping */}
+          {pickerOpen && (
+            <div className="glass-surface absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-2xl border border-subtle bg-panel p-2 shadow-2xl">
+              <div className="relative mb-2 flex items-center">
+                <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" />
+                <input
+                  autoFocus
+                  value={modelSearch}
+                  onChange={(e) => setModelSearch(e.target.value)}
+                  placeholder="Search by model name, ID, context, or capability"
+                  className="w-full rounded-xl border border-subtle bg-canvas py-1.5 pl-8 pr-14 text-xs text-primary outline-none focus:border-accent"
+                />
+                <span className="pointer-events-none absolute right-2.5 font-mono text-[10px] text-muted">
+                  {filteredModels.length}/{discoveredModels.length}
+                </span>
+              </div>
+              <div className="max-h-56 space-y-0.5 overflow-y-auto pr-1">
+                {filteredModels.length === 0 ? (
+                  <div className="px-2.5 py-3 text-center text-[11px] text-muted">
+                    {discovering
+                      ? "Fetching live models from endpoint..."
+                      : "Enter an API key or click Test Ping to discover real models."}
+                  </div>
+                ) : (
+                  filteredModels.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedModel(m.id);
+                        setPickerOpen(false);
+                      }}
+                      className={`w-full rounded-xl px-2.5 py-2 text-left transition ${
+                        selectedModel === m.id
+                          ? "bg-accent/15 text-accent"
+                          : "hover:bg-elevated text-primary"
+                      }`}
+                    >
+                      <div className="truncate font-mono text-xs font-semibold">{m.id}</div>
+                      <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-muted">
+                        {m.context && <span>{m.context}</span>}
+                        {m.capability && <span>{m.capability}</span>}
+                        {m.name && <span className="truncate">{m.name}</span>}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Live Model Discovery Chips */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-              Model Discovery (models.dev)
+              Model Discovery
             </span>
             <span className="rounded-full border border-verified/40 bg-verified/10 px-2.5 py-0.5 font-mono text-[10px] text-verified">
-              {catalogStatus === "loading"
-                ? "LOADING..."
-                : `${discoveredModels.length} MODELS FOUND`}
+              {discovering ? "DISCOVERING..." : `${discoveredModels.length} MODELS FOUND`}
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5 rounded-xl border border-subtle bg-canvas/60 p-2.5">
-            {visibleChips.length === 0 ? (
+            {discoveredModels.length === 0 ? (
               <span className="text-[11px] text-muted">
-                {catalogStatus === "error"
-                  ? "models.dev unreachable offline. Click Test Ping to query endpoint directly."
-                  : "Click Test Ping to discover live models from this runtime."}
+                When you enter the token, supported chat models are fetched automatically for this provider.
               </span>
             ) : (
               <>
                 {visibleChips.map((m) => (
                   <button
-                    key={m}
-                    onClick={() => setSelectedModel(m)}
+                    key={m.id}
+                    onClick={() => setSelectedModel(m.id)}
                     className={`rounded-lg border px-2 py-1 font-mono text-[10px] transition ${
-                      selectedModel === m
+                      selectedModel === m.id
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-subtle bg-panel text-primary/85 hover:border-accent/50"
                     }`}
                   >
-                    {m}
+                    {m.id}
                   </button>
                 ))}
                 {overflowCount > 0 && (
-                  <span className="px-2 py-1 font-mono text-[10px] text-muted">
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen(true)}
+                    className="px-2 py-1 font-mono text-[10px] text-accent hover:underline"
+                  >
                     +{overflowCount} more
-                  </span>
+                  </button>
                 )}
               </>
             )}
@@ -318,7 +440,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
               Current Target
             </div>
             <div className="mt-1 truncate font-mono text-[11px] font-semibold text-primary">
-              {selectedModel || "Unselected"}
+              {selectedModel || "Not Assigned"}
             </div>
             <div className="mt-0.5 text-[10px] text-muted">Hosted chat runtime</div>
           </div>
@@ -361,8 +483,8 @@ export function ProviderSetupPanel({ onToast, onSaveKey }: ProviderSetupPanelPro
         {/* Bottom Action Bar */}
         <div className="mt-auto flex items-center justify-between border-t border-subtle pt-3">
           <button
-            onClick={() => void handlePing()}
-            disabled={busy}
+            onClick={() => void runLiveDiscovery(runtimeUrl, apiKey.trim() || undefined, false)}
+            disabled={busy || discovering}
             className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary hover:bg-elevated disabled:opacity-50"
           >
             <Activity className="h-3.5 w-3.5" /> Test Ping
