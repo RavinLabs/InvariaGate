@@ -341,6 +341,75 @@ fn detect_providers() -> Vec<ProviderStatus> {
 }
 
 #[tauri::command]
+async fn fetch_models_dev() -> Result<serde_json::Value, AppError> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| AppError::new("HTTP_ERROR", e.to_string()))?;
+    let resp = client
+        .get("https://models.dev/api.json")
+        .send()
+        .await
+        .map_err(|e| AppError::new("NETWORK_ERROR", format!("models.dev fetch failed: {}", e)))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(AppError::new(
+            "NETWORK_ERROR",
+            format!("models.dev returned HTTP {}", status),
+        ));
+    }
+    let val: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| AppError::new("INVALID_JSON", e.to_string()))?;
+    Ok(val)
+}
+
+#[tauri::command]
+async fn test_provider_ping(
+    base_url: String,
+    api_key: Option<String>,
+) -> Result<serde_json::Value, AppError> {
+    let started = std::time::Instant::now();
+    let trimmed = base_url.trim().trim_end_matches('/');
+    let url = format!("{}/models", trimmed);
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| AppError::new("HTTP_ERROR", e.to_string()))?;
+    let mut req = client.get(&url);
+    if let Some(k) = api_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        req = req.bearer_auth(k);
+    }
+    let resp = req.send().await.map_err(|e| {
+        AppError::new(
+            "NETWORK_ERROR",
+            format!("Ping failed ({}): {}", url, e),
+        )
+    })?;
+    let code = resp.status().as_u16();
+    let latency_ms = started.elapsed().as_millis() as i64;
+    let body = resp.text().await.unwrap_or_default();
+    let mut models: Vec<String> = Vec::new();
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) {
+        if let Some(arr) = json.get("data").and_then(|d| d.as_array()) {
+            for item in arr.iter().take(60) {
+                if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                    models.push(id.to_string());
+                }
+            }
+        }
+    }
+    Ok(serde_json::json!({
+        "ok": code >= 200 && code < 300,
+        "status_code": code,
+        "latency_ms": latency_ms,
+        "url": url,
+        "models": models
+    }))
+}
+
+#[tauri::command]
 fn get_policy(state: State<'_, AppState>) -> serde_json::Value {
     let cfg = state.policy.lock().unwrap();
     serde_json::json!({
@@ -447,6 +516,8 @@ pub fn run() {
             list_ledger_entries,
             verify_ledger,
             detect_providers,
+            fetch_models_dev,
+            test_provider_ping,
             get_policy,
             update_policy,
             save_settings,

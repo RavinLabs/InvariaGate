@@ -4,6 +4,10 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  test: {
+    include: ["src/**/*.test.{ts,tsx}"],
+    exclude: ["node_modules", "Overview", "agent-bridge", "dist", "src-tauri"]
+  },
   server: {
     port: 1420,
     strictPort: true
