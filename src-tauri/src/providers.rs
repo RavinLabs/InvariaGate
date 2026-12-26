@@ -210,7 +210,7 @@ pub async fn generate_openui_via_llm(
         if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
             if !key.trim().is_empty() {
                 let model = std::env::var("NVIDIA_MODEL")
-                    .unwrap_or_else(|_| "meta/llama-3.3-70b-instruct".to_string());
+                    .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string());
                 let client = reqwest::Client::new();
                 let body = json!({
                     "model": model,
@@ -375,7 +375,7 @@ pub async fn run_provider(
         if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
             if !key.trim().is_empty() {
                 let model = std::env::var("NVIDIA_MODEL")
-                    .unwrap_or_else(|_| "meta/llama-3.3-70b-instruct".to_string());
+                    .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string());
                 let endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
                 let client = reqwest::Client::new();
                 let body = json!({
