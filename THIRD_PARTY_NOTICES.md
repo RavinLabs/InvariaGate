@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-26T00:46:06.166Z.
+Generated automatically by `scripts/generate-third-party-notices.mjs` on 2026-12-26T00:51:50.595Z.
 
 This repository (**InvariaGate**) is licensed under the [MIT License](LICENSE). The direct open-source dependencies below retain their respective upstream licenses.
 

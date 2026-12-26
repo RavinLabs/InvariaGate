@@ -24,7 +24,7 @@ import { StateDiff } from "./components/StateDiff";
 import { TerminalDrawer } from "./components/TerminalDrawer";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
-import { buildOpenUiProof, invariaGateLibrary } from "./lib/openui-invariagate";
+import { invariaGateLibrary } from "./lib/openui-invariagate";
 import brandLogo from "../assets/logo.svg";
 import type {
   BenchmarkReport,
@@ -508,15 +508,38 @@ export default function App() {
                       </span>
                     </div>
                     <PipelineStrip spans={entry.result.spans} />
-                    {entry.result.policy_reason && (
-                      <div className="rounded-xl border border-blocked/40 bg-blocked/10 px-3 py-2 text-xs text-blocked">
-                        {entry.result.policy_rule_id}: {entry.result.policy_reason}
+                    {entry.result.openui_lang ? (
+                      <div className="space-y-2 rounded-xl border border-accent/35 bg-canvas/60 p-3">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-accent">
+                          <span>LLM-GENERATED OPENUI LANG (LIVE)</span>
+                          <span>@openuidev/react-lang</span>
+                        </div>
+                        <Renderer
+                          library={invariaGateLibrary}
+                          response={entry.result.openui_lang}
+                        />
+                        <details className="text-[10px]">
+                          <summary className="cursor-pointer text-muted hover:text-primary">
+                            View raw OpenUI Lang returned by {entry.result.provider}
+                          </summary>
+                          <pre className="mt-1.5 overflow-auto rounded-lg bg-panel p-2 font-mono text-primary/85">
+                            {entry.result.openui_lang}
+                          </pre>
+                        </details>
                       </div>
+                    ) : (
+                      <>
+                        {entry.result.policy_reason && (
+                          <div className="rounded-xl border border-blocked/40 bg-blocked/10 px-3 py-2 text-xs text-blocked">
+                            {entry.result.policy_rule_id}: {entry.result.policy_reason}
+                          </div>
+                        )}
+                        <StateDiff
+                          claimed={entry.result.claimed_state}
+                          actual={entry.result.actual_state}
+                        />
+                      </>
                     )}
-                    <StateDiff
-                      claimed={entry.result.claimed_state}
-                      actual={entry.result.actual_state}
-                    />
                   </div>
                 </div>
               ))}
@@ -689,16 +712,18 @@ export default function App() {
 
               {drawerTab === "openui" && (
                 <div className="space-y-3">
-                  {!runResult ? (
-                    <div className="text-muted">Execute a run to render OpenUI Lang proof.</div>
+                  {!runResult?.openui_lang ? (
+                    <div className="glass-card rounded-xl p-3 text-muted">
+                      No LLM-generated OpenUI Lang yet. Run a request using a live provider (OpenCode CLI, Codex CLI, or NVIDIA NIM API) to render live AI-generated UI here. No pre-fed templates are used.
+                    </div>
                   ) : (
                     <>
                       <Renderer
                         library={invariaGateLibrary}
-                        response={buildOpenUiProof(runResult)}
+                        response={runResult.openui_lang}
                       />
                       <pre className="overflow-auto rounded-xl border border-subtle bg-canvas p-2.5 font-mono text-[10px] text-primary/85">
-                        {buildOpenUiProof(runResult)}
+                        {runResult.openui_lang}
                       </pre>
                     </>
                   )}

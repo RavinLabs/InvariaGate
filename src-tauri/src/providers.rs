@@ -181,6 +181,90 @@ pub fn detect_providers() -> Vec<ProviderStatus> {
     ]
 }
 
+pub fn extract_openui_lang(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let cleaned = trimmed
+        .strip_prefix("```openui")
+        .or_else(|| trimmed.strip_prefix("```openui-lang"))
+        .or_else(|| trimmed.strip_prefix("```"))
+        .map(|s| s.trim_end().strip_suffix("```").unwrap_or(s).trim())
+        .unwrap_or(trimmed);
+    if cleaned.contains("root = ProofStack(") {
+        Some(cleaned.to_string())
+    } else {
+        None
+    }
+}
+
+pub async fn generate_openui_via_llm(
+    provider: &str,
+    facts_json: &Value,
+) -> Option<String> {
+    let system_prompt = "You are an OpenUI Lang UI generator for InvariaGate. Respond with ONLY valid OpenUI Lang statements (no markdown fences, no prose). Available components:\n- ProofStack(children: array)\n- VerdictBanner(verdict: string, traceId: string, mode: string, chaosMode: string, verifyMs: number)\n- PolicyRuleCard(ruleId: string, reason: string)\n- StateComparisonCard(field: string, claimed: string, actual: string, matched: boolean)\n- ReceiptCard(hash: string, retries: number, summary: string)\nAlways define root = ProofStack([...]) using ONLY the supplied verified JSON facts. Never invent numbers or fields.";
+    let user_prompt = format!("Render an interactive verification proof UI for these exact verified facts:\n{}", facts_json);
+
+    if provider == "nvidia-nim" {
+        if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
+            if !key.trim().is_empty() {
+                let model = std::env::var("NVIDIA_MODEL")
+                    .unwrap_or_else(|_| "meta/llama-3.3-70b-instruct".to_string());
+                let client = reqwest::Client::new();
+                let body = json!({
+                    "model": model,
+                    "temperature": 0,
+                    "messages": [
+                        { "role": "system", "content": system_prompt },
+                        { "role": "user", "content": user_prompt }
+                    ]
+                });
+                if let Ok(resp) = client
+                    .post("https://integrate.api.nvidia.com/v1/chat/completions")
+                    .bearer_auth(key)
+                    .json(&body)
+                    .send()
+                    .await
+                {
+                    if let Ok(raw) = resp.text().await {
+                        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                            if let Some(content) = v["choices"][0]["message"]["content"].as_str() {
+                                return extract_openui_lang(content);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return None;
+    }
+
+    if provider == "opencode" || provider == "codex" {
+        if let Some(bin_path) = command_exists(provider) {
+            let full_prompt = format!("{}\n\n{}", system_prompt, user_prompt);
+            let mut cmd = if cfg!(target_os = "windows") && bin_path.to_lowercase().ends_with(".ps1") {
+                let mut c = Command::new("powershell.exe");
+                c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &bin_path]);
+                c
+            } else {
+                Command::new(&bin_path)
+            };
+            if provider == "opencode" {
+                cmd.arg("run").arg(&full_prompt);
+            } else {
+                cmd.arg("exec").arg(&full_prompt);
+            }
+            if let Ok(out) = cmd.output() {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                return extract_openui_lang(&stdout);
+            }
+        }
+    }
+
+    None
+}
+
 pub fn infer_proposal_from_request(user_request: &str, fallback_id: Option<&str>) -> ActionProposal {
     let lower = user_request.to_lowercase();
     let idem = fallback_id

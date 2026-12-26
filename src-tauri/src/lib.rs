@@ -101,8 +101,30 @@ async fn execute_run(
     let provider_res =
         providers::run_provider(&input.provider, &input.user_request, input.scenario_override.clone())
             .await;
-    let db = state.db.lock().unwrap();
-    let result = monitor::execute_run_with_provider(&db, &state.ledger, &policy, input, provider_res)?;
+    let mut result = {
+        let db = state.db.lock().unwrap();
+        monitor::execute_run_with_provider(&db, &state.ledger, &policy, input.clone(), provider_res)?
+    };
+
+    // Ask the live LLM provider to generate dynamic OpenUI Lang from the verified facts
+    if input.provider != "offline-demo" {
+        let facts = serde_json::json!({
+            "verdict": result.verdict,
+            "trace_id": result.trace_id,
+            "mode": result.mode,
+            "chaos_mode": result.chaos_mode,
+            "verify_latency_ms": result.verify_latency_ms,
+            "policy_rule_id": result.policy_rule_id,
+            "policy_reason": result.policy_reason,
+            "claimed_state": result.claimed_state,
+            "actual_state": result.actual_state,
+            "retries_used": result.retries_used,
+            "receipt_hash": result.receipt_hash,
+            "claimed_summary": result.claimed_summary
+        });
+        result.openui_lang = providers::generate_openui_via_llm(&input.provider, &facts).await;
+    }
+
     stream_server::publish_event(
         &state.event_tx,
         "run_completed",
