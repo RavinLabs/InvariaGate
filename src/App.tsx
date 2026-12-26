@@ -102,6 +102,17 @@ export default function App() {
   const [resizingDrawer, setResizingDrawer] = useState(false);
   const drawerElRef = useRef<HTMLElement | null>(null);
   const widthDraftRef = useRef<number>(drawerWidth);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("invariagate-sidebar-width"));
+      return Number.isFinite(saved) && saved >= 220 && saved <= 480 ? saved : 264;
+    } catch {
+      return 264;
+    }
+  });
+  const [resizingSidebar, setResizingSidebar] = useState(false);
+  const sidebarElRef = useRef<HTMLElement | null>(null);
+  const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"providers" | "policy" | "data">(
     "providers"
@@ -212,6 +223,47 @@ export default function App() {
       // ignore storage errors
     }
   }, [drawerWidth]);
+
+  useEffect(() => {
+    if (!resizingSidebar) return;
+    let rafId = 0;
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.min(480, Math.max(220, Math.round(ev.clientX - 10)));
+      sidebarDraftRef.current = next;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          if (sidebarElRef.current) {
+            sidebarElRef.current.style.width = `${sidebarDraftRef.current}px`;
+          }
+        });
+      }
+    };
+    const onUp = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      setResizingSidebar(false);
+      setSidebarWidth(sidebarDraftRef.current);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [resizingSidebar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("invariagate-sidebar-width", String(sidebarWidth));
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarWidth]);
 
   const refreshAll = async () => {
     try {
@@ -453,13 +505,21 @@ export default function App() {
       {/* LEFT SIDEBAR (Floating Rounded-Rectangle Panel) */}
       <AnimatePresence initial={false}>
         {sidebarOpen && (
-          <motion.aside
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 256, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 400, damping: 38 }}
-            className="glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl"
-          >
+          <div className="flex shrink-0 items-stretch">
+            <motion.aside
+              ref={sidebarElRef}
+              initial={{ opacity: 0, x: -16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.16 }}
+              style={{
+                width: sidebarWidth,
+                willChange: resizingSidebar ? "width" : "auto"
+              }}
+              className={`glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl ${
+                resizingSidebar ? "transition-none" : ""
+              }`}
+            >
             <div className="flex h-13 shrink-0 items-center justify-between px-3.5 py-2.5">
               <div className="flex items-center gap-2.5">
                 <img
@@ -579,7 +639,25 @@ export default function App() {
                 </Tooltip>
               </div>
             </footer>
-          </motion.aside>
+            </motion.aside>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize left scenarios sidebar"
+              title="Drag to resize (double-click to reset)"
+              onPointerDown={() => setResizingSidebar(true)}
+              onDoubleClick={() => setSidebarWidth(264)}
+              className="group -mx-1 z-20 flex w-2.5 cursor-col-resize items-center justify-center"
+            >
+              <span
+                className={`h-12 w-1 rounded-full transition ${
+                  resizingSidebar
+                    ? "bg-accent shadow-[0_0_10px_rgba(249,115,22,0.55)]"
+                    : "bg-subtle/70 group-hover:bg-accent/80"
+                }`}
+              />
+            </div>
+          </div>
         )}
       </AnimatePresence>
 
