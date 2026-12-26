@@ -807,8 +807,17 @@ export default function App() {
           onToggle={() => setTerminalOpen((v) => !v)}
           latestDetail={latestDetail}
           traceCount={traces.length}
-          hitlCount={hitl.length}
-          onOpenHitl={() => openDrawerTab("hitl")}
+          hitlItems={hitl}
+          onResolveHitl={(id, decision) => {
+            void api.resolveHitlItem(id, decision).then(() => {
+              pushToast(
+                decision === "approve" ? "success" : "warning",
+                `HITL ${decision}`,
+                id
+              );
+              void refreshAll();
+            });
+          }}
         />
       </div>
 
@@ -919,12 +928,10 @@ export default function App() {
                   <div className="w-full max-w-sm space-y-2">
                     {(
                       [
-                        { id: "hitl", title: "HITL Queue", sub: "Approve or reject escalated actions", badge: `${hitl.length}`, icon: ShieldAlert },
                         { id: "openui", title: "OpenUI Live", sub: "Inspect live LLM-generated OpenUI Lang", badge: "LIVE", icon: Sparkles },
                         { id: "rest", title: "Live REST Target", sub: "POST action + GET read-back on any staging API", badge: "HTTP", icon: Globe },
                         { id: "db", title: "Database State", sub: "Browse live SQLite orders, accounts, tickets", badge: "SQL", icon: DbIcon },
-                        { id: "traces", title: "Traces & Spans", sub: "Full execution trajectory & context", badge: `${traces.length}`, icon: Activity },
-                        { id: "bench", title: "20-Case Benchmark", sub: "Baseline vs InvariaGate metrics", badge: "20", icon: BarChart3 },
+                        { id: "bench", title: "Benchmark Suite", sub: "Baseline vs InvariaGate metrics", badge: "20", icon: BarChart3 },
                         { id: "ledger", title: "Audit Ledger", sub: "SHA-256 tamper-evident receipts", badge: `#${ledgerStatus?.total_records ?? 0}`, icon: FileLock2 }
                       ] as const
                     ).map((card) => {

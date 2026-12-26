@@ -16,7 +16,7 @@ import {
   X
 } from "lucide-react";
 import { api } from "../api";
-import type { TraceDetail } from "../types";
+import type { HitlItem, TraceDetail } from "../types";
 
 interface ShellInfo {
   id: string;
@@ -37,8 +37,8 @@ interface TerminalDrawerProps {
   onToggle: () => void;
   latestDetail: TraceDetail | null;
   traceCount?: number;
-  hitlCount?: number;
-  onOpenHitl?: () => void;
+  hitlItems?: HitlItem[];
+  onResolveHitl?: (id: string, decision: "approve" | "reject" | "retry") => void;
 }
 
 const APP_QUICK_COMMANDS: Array<{ label: string; cmd: string }> = [
@@ -191,10 +191,10 @@ export function TerminalDrawer({
   onToggle,
   latestDetail,
   traceCount = 0,
-  hitlCount = 0,
-  onOpenHitl
+  hitlItems = [],
+  onResolveHitl
 }: TerminalDrawerProps) {
-  const [tab, setTab] = useState<"pty" | "spans" | "context">("pty");
+  const [tab, setTab] = useState<"pty" | "spans" | "context" | "queue">("pty");
   const [hasOpened, setHasOpened] = useState(open);
   const [shells, setShells] = useState<ShellInfo[]>([]);
   const [panes, setPanes] = useState<PaneState[]>([{ id: "pane-1", label: "System Shell" }]);
@@ -302,9 +302,10 @@ export function TerminalDrawer({
           <div className="relative flex items-center gap-0.5">
             {(
               [
-                { id: "pty", label: "Terminal", icon: true, count: null },
-                { id: "spans", label: "Spans", icon: false, count: latestDetail?.spans.length ?? 0 },
-                { id: "context", label: "Traces", icon: false, count: traceCount }
+                { id: "pty", label: "Terminal", icon: true, count: null, highlight: false },
+                { id: "spans", label: "Spans", icon: false, count: latestDetail?.spans.length ?? 0, highlight: false },
+                { id: "context", label: "Traces", icon: false, count: traceCount, highlight: false },
+                { id: "queue", label: "Queue", icon: false, count: hitlItems.length, highlight: hitlItems.length > 0 }
               ] as const
             ).map((item) => {
               const active = open && tab === item.id;
@@ -334,7 +335,11 @@ export function TerminalDrawer({
                   {item.icon && <TerminalIcon className="h-3.5 w-3.5 text-accent" />}
                   <span>{item.label}</span>
                   {item.count !== null && (
-                    <span className="rounded-md bg-canvas/80 px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                    <span
+                      className={`rounded-md bg-canvas/80 px-1.5 py-0.5 font-mono text-[9px] ${
+                        item.highlight ? "font-semibold text-verified" : "text-muted"
+                      }`}
+                    >
                       {item.count}
                     </span>
                   )}
@@ -342,19 +347,6 @@ export function TerminalDrawer({
               );
             })}
           </div>
-
-          {onOpenHitl && (
-            <button
-              type="button"
-              onClick={onOpenHitl}
-              className="hidden items-center gap-1.5 rounded-xl px-2 py-1 text-[11px] font-medium text-muted transition hover:bg-elevated/70 hover:text-primary sm:inline-flex"
-            >
-              <span>Queue</span>
-              <span className="rounded-md bg-canvas/80 px-1.5 py-0.5 font-mono text-[9px] text-verified">
-                {hitlCount}
-              </span>
-            </button>
-          )}
 
           <span className="ml-1 hidden truncate font-mono text-[9px] uppercase tracking-wider text-muted/70 xl:inline">
             TERMINAL · {activePaneLabel}
@@ -592,6 +584,53 @@ export function TerminalDrawer({
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+            )}
+
+            {tab === "queue" && (
+              <div className="h-full space-y-1.5 overflow-auto rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 text-xs">
+                {hitlItems.length === 0 ? (
+                  <div className="text-muted">No pending escalations in the HITL queue.</div>
+                ) : (
+                  hitlItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-panel px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md bg-blocked/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-blocked">
+                            {item.severity}
+                          </span>
+                          <span className="truncate font-mono text-[10px] text-muted">
+                            {item.id} · {item.policy_rule_id ?? item.reason_code}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-primary">
+                          {item.reason_code} {item.ticket_id ? `· ${item.ticket_id}` : ""}
+                        </div>
+                      </div>
+                      {onResolveHitl && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onResolveHitl(item.id, "approve")}
+                            className="rounded-lg bg-verified/15 px-2 py-1 text-[10px] font-semibold text-verified transition hover:bg-verified/25"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onResolveHitl(item.id, "reject")}
+                            className="rounded-lg bg-mismatch/15 px-2 py-1 text-[10px] font-semibold text-mismatch transition hover:bg-mismatch/25"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))
                 )}
               </div>
             )}
