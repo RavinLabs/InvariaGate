@@ -15,6 +15,9 @@ src-tauri/target/
 *.db-shm
 audit-ledger.jsonl
 
+# Local hackathon notes (kept on disk, not pushed)
+Overview/
+
 # OS / IDE
 .DS_Store
 Thumbs.db
