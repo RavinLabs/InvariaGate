@@ -45,11 +45,28 @@ interface TracerLike {
   startActiveSpan: (name: string, fn: (span: SpanLike) => void) => void;
 }
 
+const repoRoot = path.resolve(import.meta.dirname, "..");
+
+// Load root .env automatically without overriding existing shell environment variables
+const envPath = path.join(repoRoot, ".env");
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    if (!(key in process.env) && val) {
+      process.env[key] = val;
+    }
+  }
+}
+
 const fiApiKey = process.env.FI_API_KEY?.trim();
 const fiSecretKey = process.env.FI_SECRET_KEY?.trim();
 const projectName = process.env.FI_PROJECT_NAME?.trim() || "invariagate-hackathon";
 
-const repoRoot = path.resolve(import.meta.dirname, "..");
 const inputPath = process.argv[2]
   ? path.resolve(process.argv[2])
   : path.join(repoRoot, "benchmark-report.json");
