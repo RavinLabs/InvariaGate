@@ -270,6 +270,37 @@ export default function App() {
     };
   }, []);
 
+  // Power-user keyboard shortcuts (S-04): Ctrl+Enter, Ctrl+Shift+B, Ctrl+`, Ctrl+Shift+V
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void execute();
+      } else if (e.shiftKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        void handleBenchmark();
+      } else if (e.key === "`") {
+        e.preventDefault();
+        setTerminalOpen((v) => !v);
+      } else if (e.shiftKey && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        openDrawerTab("ledger");
+        void api.verifyLedger().then((res) => {
+          setLedgerStatus(res);
+          pushToast(
+            res.valid ? "success" : "error",
+            res.valid ? "Audit Ledger Valid" : "Tampering Detected",
+            `${res.total_records} records verified`
+          );
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   const execute = async (overrideScenario?: Scenario) => {
     if (busy) return;
     const sc = overrideScenario ?? selected;
