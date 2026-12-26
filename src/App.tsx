@@ -53,6 +53,15 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("hitl");
+  const [drawerWidth, setDrawerWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("invariagate-drawer-width"));
+      return Number.isFinite(saved) && saved >= 300 && saved <= 760 ? saved : 400;
+    } catch {
+      return 400;
+    }
+  });
+  const [resizingDrawer, setResizingDrawer] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
 
@@ -115,6 +124,35 @@ export default function App() {
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    if (!resizingDrawer) return;
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.min(760, Math.max(300, Math.round(window.innerWidth - ev.clientX - 10)));
+      setDrawerWidth(next);
+    };
+    const onUp = () => {
+      setResizingDrawer(false);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [resizingDrawer]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("invariagate-drawer-width", String(drawerWidth));
+    } catch {
+      // ignore storage errors
+    }
+  }, [drawerWidth]);
 
   const refreshAll = async () => {
     try {
@@ -626,16 +664,35 @@ export default function App() {
         )}
       </div>
 
-      {/* SWITCHABLE RIGHT WORKBENCH DRAWER (Floating Rounded-Rectangle Panel) */}
+      {/* SWITCHABLE RIGHT WORKBENCH DRAWER (Resizable Floating Rounded Panel) */}
       <AnimatePresence initial={false}>
         {drawerOpen && (
-          <motion.aside
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 380, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 400, damping: 38 }}
-            className="glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl"
-          >
+          <div className="flex shrink-0 items-stretch">
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize right workbench panel"
+              title="Drag to resize (double-click to reset)"
+              onPointerDown={() => setResizingDrawer(true)}
+              onDoubleClick={() => setDrawerWidth(400)}
+              className="group -mx-1 z-20 flex w-2.5 cursor-col-resize items-center justify-center"
+            >
+              <span
+                className={`h-12 w-1 rounded-full transition ${
+                  resizingDrawer
+                    ? "bg-accent shadow-[0_0_10px_rgba(249,115,22,0.55)]"
+                    : "bg-subtle/70 group-hover:bg-accent/80"
+                }`}
+              />
+            </div>
+            <motion.aside
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 16 }}
+              transition={{ duration: 0.18 }}
+              style={{ width: drawerWidth }}
+              className="glass-surface flex shrink-0 flex-col overflow-hidden rounded-2xl"
+            >
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-2.5">
               <div className="flex items-center gap-0.5 text-[11px]">
                 {(
@@ -832,6 +889,7 @@ export default function App() {
               )}
             </div>
           </motion.aside>
+          </div>
         )}
       </AnimatePresence>
 
