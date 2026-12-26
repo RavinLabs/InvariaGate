@@ -234,6 +234,7 @@ pub struct RunResult {
     pub total_latency_ms: i64,
     pub verify_latency_ms: i64,
     pub receipt_hash: String,
+    pub openui_lang: Option<String>,
     pub spans: Vec<SpanRecord>,
     pub hitl_item: Option<HitlItem>,
 }

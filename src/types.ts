@@ -114,6 +114,7 @@ export interface RunResult {
   total_latency_ms: number;
   verify_latency_ms: number;
   receipt_hash: string;
+  openui_lang?: string | null;
   spans: SpanRecord[];
   hitl_item?: HitlItem | null;
 }

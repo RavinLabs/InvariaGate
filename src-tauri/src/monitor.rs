@@ -304,6 +304,7 @@ pub fn execute_run_with_provider(
                 total_latency_ms,
                 verify_latency_ms,
                 receipt_hash: receipt.record_hash,
+                openui_lang: None,
                 spans,
                 hitl_item,
             });
@@ -478,6 +479,7 @@ pub fn execute_run_with_provider(
         total_latency_ms,
         verify_latency_ms,
         receipt_hash: receipt.record_hash,
+        openui_lang: None,
         spans,
         hitl_item,
     })
