@@ -378,6 +378,54 @@ export default function App() {
     await refreshAll();
   };
 
+  const toggleThemeAnimated = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const nextTheme: "dark" | "light" = theme === "dark" ? "light" : "dark";
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!doc.startViewTransition || prefersReduced) {
+      document.documentElement.classList.add("theme-transitioning");
+      setTheme(nextTheme);
+      window.setTimeout(() => {
+        document.documentElement.classList.remove("theme-transitioning");
+      }, 420);
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX || rect.left + rect.width / 2;
+    const y = e.clientY || rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = doc.startViewTransition(() => {
+      document.documentElement.setAttribute("data-theme", nextTheme);
+      setTheme(nextTheme);
+    });
+
+    void transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`
+          ]
+        },
+        {
+          duration: 520,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)"
+        }
+      );
+    });
+  };
+
   const verdictBadge = (verdict: string) => {
     if (verdict === "VERIFIED")
       return (
@@ -506,15 +554,27 @@ export default function App() {
                 </Tooltip>
                 <Tooltip label={theme === "dark" ? "Light theme" : "Dark theme"}>
                   <motion.button
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-                    className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
+                    whileTap={{ scale: 0.88 }}
+                    onClick={toggleThemeAnimated}
+                    aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+                    className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
                   >
-                    {theme === "dark" ? (
-                      <Sun className="h-3.5 w-3.5 text-accent" />
-                    ) : (
-                      <Moon className="h-3.5 w-3.5 text-accentDeep" />
-                    )}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={theme}
+                        initial={{ rotate: -65, scale: 0.5, opacity: 0 }}
+                        animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                        exit={{ rotate: 65, scale: 0.5, opacity: 0 }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex items-center justify-center"
+                      >
+                        {theme === "dark" ? (
+                          <Sun className="h-3.5 w-3.5 text-accent" />
+                        ) : (
+                          <Moon className="h-3.5 w-3.5 text-accentDeep" />
+                        )}
+                      </motion.span>
+                    </AnimatePresence>
                   </motion.button>
                 </Tooltip>
               </div>
