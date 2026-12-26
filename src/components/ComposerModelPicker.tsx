@@ -309,30 +309,43 @@ export function ComposerModelPicker({
               )}
             </div>
 
-            {/* Footer: None | Thinking toggle */}
-            <div className="grid grid-cols-2 border-t border-subtle bg-elevated/40 p-1 text-[11px] font-medium">
-              <button
-                type="button"
-                onClick={() => onToggleThinking(false)}
-                className={`rounded-xl py-1.5 transition ${
-                  !thinking
-                    ? "bg-panel text-primary shadow-sm"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                None
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggleThinking(true)}
-                className={`flex items-center justify-center gap-1 rounded-xl py-1.5 transition ${
-                  thinking
-                    ? "bg-panel text-accent shadow-sm"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                <Sparkles className="h-3 w-3" /> Thinking
-              </button>
+            {/* Footer: Animated Sliding None | Thinking toggle */}
+            <div className="border-t border-subtle bg-elevated/30 p-2">
+              <div className="relative grid grid-cols-2 rounded-xl border border-subtle bg-canvas/70 p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => onToggleThinking(false)}
+                  className={`relative z-10 flex items-center justify-center rounded-lg py-1.5 transition-colors duration-200 ${
+                    !thinking ? "text-primary" : "text-muted hover:text-primary"
+                  }`}
+                >
+                  {!thinking && (
+                    <motion.span
+                      layoutId="thinkingModePill"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-lg border border-primary/25 bg-elevated shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">None</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleThinking(true)}
+                  className={`relative z-10 flex items-center justify-center gap-1 rounded-lg py-1.5 transition-colors duration-200 ${
+                    thinking ? "text-accent" : "text-muted hover:text-primary"
+                  }`}
+                >
+                  {thinking && (
+                    <motion.span
+                      layoutId="thinkingModePill"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-lg border border-accent/50 bg-accent/15 shadow-sm"
+                    />
+                  )}
+                  <Sparkles className="relative z-10 h-3 w-3" />
+                  <span className="relative z-10">Thinking</span>
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
