@@ -34,7 +34,7 @@ export function PipelineStrip({ spans }: { spans: SpanRecord[] }) {
                 : Circle;
 
         return (
-          <div key={stage.key} className={`rounded border px-2.5 py-2 transition ${cls}`}>
+          <div key={stage.key} className={`rounded-xl border px-3 py-2.5 transition ${cls}`}>
             <div className="flex items-center gap-1.5 text-[11px] font-semibold">
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{stage.label}</span>

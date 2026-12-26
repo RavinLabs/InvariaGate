@@ -19,13 +19,13 @@ import { Tooltip } from "./components/Tooltip";
 import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import { buildOpenUiProof, invariaGateLibrary } from "./lib/openui-invariagate";
+import brandLogo from "../assets/logo.svg";
 import {
   CheckCircle2,
   Moon,
   Play,
   RotateCcw,
   ShieldAlert,
-  ShieldCheck,
   Sun,
   XCircle
 } from "lucide-react";
@@ -44,7 +44,7 @@ export default function App() {
     "console"
   );
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
-  const [provider, setProvider] = useState("offline-demo");
+  const [provider, setProvider] = useState("opencode");
   const [chaosMode, setChaosMode] = useState("502_HTML");
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selected, setSelected] = useState<Scenario | null>(null);
@@ -122,6 +122,13 @@ export default function App() {
       setLedger(ld);
       setLedgerStatus(lv);
       setProviders(pr);
+      const preferred =
+        pr.find((p) => p.id === "nvidia-nim" && p.available) ??
+        pr.find((p) => p.id === "opencode" && p.available) ??
+        pr.find((p) => p.id === "codex" && p.available);
+      if (preferred && !pr.some((p) => p.id === provider && p.available)) {
+        setProvider(preferred.id);
+      }
       setPolicyText(JSON.stringify(pol.config, null, 2));
       setPolicyHash(pol.hash);
       setSnapshot(snap);
@@ -256,15 +263,17 @@ export default function App() {
       {/* Top Bar */}
       <header className="glass-bar flex h-13 shrink-0 items-center justify-between border-b px-4 py-2">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="orange-cta flex h-7 w-7 items-center justify-center rounded-lg">
-              <ShieldCheck className="h-4 w-4 text-white" />
-            </span>
-            <span>
+          <div className="flex items-center gap-2.5 font-semibold tracking-tight">
+            <img
+              src={brandLogo}
+              alt="InvariaGate Logo"
+              className="h-8 w-8 rounded-xl border border-subtle shadow-sm"
+            />
+            <span className="text-sm">
               Invaria<span className="text-accent">Gate</span>
             </span>
           </div>
-          <nav className="ml-3 flex items-center gap-0.5 rounded-lg border border-subtle/80 bg-elevated/50 p-0.5 text-xs">
+          <nav className="ml-3 flex items-center gap-0.5 rounded-xl border border-subtle/80 bg-elevated/50 p-1 text-xs">
             {[
               { id: "console", label: "Mission Control" },
               { id: "openui", label: "OpenUI Live" },
@@ -277,7 +286,7 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => setView(item.id as typeof view)}
-                className={`relative rounded-md px-2.5 py-1 font-medium transition ${
+                className={`relative rounded-lg px-2.5 py-1 font-medium transition ${
                   view === item.id ? "text-primary" : "text-muted hover:text-primary"
                 }`}
               >
@@ -285,7 +294,7 @@ export default function App() {
                   <motion.span
                     layoutId="activeNavTab"
                     transition={{ type: "spring", stiffness: 450, damping: 34 }}
-                    className="glass-card absolute inset-0 rounded-md"
+                    className="glass-card absolute inset-0 rounded-lg"
                   />
                 )}
                 <span className="relative z-10">{item.label}</span>
@@ -437,20 +446,20 @@ export default function App() {
         {view === "console" && (
           <>
             {/* Left Sidebar */}
-            <aside className="flex w-64 shrink-0 flex-col border-r border-subtle bg-panel p-3">
-              <div className="mb-2 flex items-center justify-between">
+            <aside className="flex w-72 shrink-0 flex-col border-r border-subtle bg-panel p-3.5">
+              <div className="mb-2.5 flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Scenarios ({scenarios.length})
                 </span>
                 <button
                   onClick={() => void api.resetSeedState().then(() => refreshAll())}
                   title="Reset Seed DB"
-                  className="text-muted hover:text-primary"
+                  className="rounded-lg p-1 text-muted hover:bg-elevated hover:text-primary"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
                 {scenarios.map((sc) => (
                   <button
                     key={sc.id}
@@ -459,14 +468,14 @@ export default function App() {
                       setChaosMode(sc.default_chaos);
                       setCustomRequest("");
                     }}
-                    className={`w-full rounded border px-2.5 py-2 text-left text-xs transition ${
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs transition ${
                       selected?.id === sc.id
-                        ? "border-accent bg-elevated text-primary"
+                        ? "border-accent bg-elevated text-primary shadow-sm"
                         : "border-transparent hover:bg-elevated/60 text-muted"
                     }`}
                   >
                     <div className="truncate font-medium text-primary">{sc.title}</div>
-                    <div className="mt-0.5 flex justify-between font-mono text-[10px]">
+                    <div className="mt-1 flex justify-between font-mono text-[10px]">
                       <span>{sc.category}</span>
                       <span>{sc.default_chaos}</span>
                     </div>
@@ -474,14 +483,14 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="mt-3 border-t border-subtle pt-3">
+              <div className="mt-3 shrink-0 border-t border-subtle pt-3">
                 <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Chaos Switchboard
                 </div>
                 <select
                   value={chaosMode}
                   onChange={(e) => setChaosMode(e.target.value)}
-                  className="mb-2 w-full rounded border border-subtle bg-canvas px-2 py-1.5 font-mono text-xs text-primary outline-none"
+                  className="mb-2.5 w-full rounded-xl border border-subtle bg-canvas px-2.5 py-2 font-mono text-xs text-primary outline-none focus:border-accent"
                 >
                   {CHAOS_MODES.map((c) => (
                     <option key={c} value={c}>
@@ -489,13 +498,14 @@ export default function App() {
                     </option>
                   ))}
                 </select>
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
                   onClick={() => void execute()}
                   disabled={busy}
-                  className="flex w-full items-center justify-center gap-1.5 rounded bg-verified px-3 py-2 text-xs font-semibold text-canvas hover:bg-verified/90 disabled:opacity-50"
+                  className="orange-cta flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
                 >
                   <Play className="h-3.5 w-3.5" /> Execute ({mode})
-                </button>
+                </motion.button>
               </div>
             </aside>
 
@@ -506,7 +516,7 @@ export default function App() {
                   value={customRequest}
                   onChange={(e) => setCustomRequest(e.target.value)}
                   placeholder="Optional custom / adversarial request (overrides selected scenario)..."
-                  className="flex-1 rounded border border-subtle bg-panel px-3 py-2 text-xs text-primary outline-none focus:border-accent"
+                  className="flex-1 rounded-xl border border-subtle bg-panel px-3.5 py-2.5 text-xs text-primary outline-none focus:border-accent"
                 />
               </div>
 
@@ -537,7 +547,7 @@ export default function App() {
                   <StateDiff claimed={runResult.claimed_state} actual={runResult.actual_state} />
                 </div>
               ) : (
-                <div className="flex flex-1 items-center justify-center rounded border border-dashed border-subtle text-sm text-muted">
+                <div className="glass-card flex flex-1 items-center justify-center rounded-2xl border-dashed text-sm text-muted">
                   Select a scenario and click Execute to inspect live Reference Monitor verification.
                 </div>
               )}
@@ -550,12 +560,12 @@ export default function App() {
               </div>
               <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
                 {hitl.length === 0 ? (
-                  <div className="rounded border border-subtle bg-canvas p-3 text-xs text-muted">
+                  <div className="glass-card rounded-xl p-3 text-xs text-muted">
                     No pending escalations.
                   </div>
                 ) : (
                   hitl.map((item) => (
-                    <div key={item.id} className="rounded border border-subtle bg-canvas p-2.5 text-xs">
+                    <div key={item.id} className="glass-card rounded-xl p-3 text-xs">
                       <div className="flex items-center justify-between">
                         <span className="rounded bg-blocked/15 px-1.5 py-0.5 font-mono text-[10px] text-blocked">
                           {item.severity}

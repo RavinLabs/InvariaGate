@@ -8,12 +8,12 @@ export function StateDiff({ claimed, actual }: StateDiffProps) {
 
   return (
     <div className="grid grid-cols-2 gap-3">
-      <div className="rounded border border-subtle bg-canvas p-3">
+      <div className="glass-card rounded-xl p-3.5">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
             LLM Claimed Post-State
           </span>
-          <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-muted">
+          <span className="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-muted">
             UNTRUSTED
           </span>
         </div>
@@ -25,7 +25,7 @@ export function StateDiff({ claimed, actual }: StateDiffProps) {
             return (
               <div
                 key={k}
-                className={`flex justify-between rounded px-2 py-1 ${
+                className={`flex justify-between rounded-lg px-2 py-1 ${
                   diff ? "bg-mismatch/15 text-mismatch" : "text-primary/85"
                 }`}
               >
@@ -37,7 +37,7 @@ export function StateDiff({ claimed, actual }: StateDiffProps) {
         </div>
       </div>
 
-      <div className="rounded border border-subtle bg-canvas p-3">
+      <div className="glass-card rounded-xl p-3.5">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
             Actual SQLite Read-Back
