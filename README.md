@@ -49,10 +49,10 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 
 See full documentation in [docs/README.md](docs/README.md) (implemented codebase) and preserved planning specs in [docs/plan/README.md](docs/plan/README.md):
 - **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md)
-- **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md)
+- **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Target Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md)
 - **Frontend:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md)
 - **Observability:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals & Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md)
-- **Testing & Ops:** [Test Strategy & Coverage](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment & Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md)
+- **Testing & Ops:** [Test Strategy & Coverage](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment & Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md) | [Custom Dataset Import](docs/guides/CUSTOM-DATASET-IMPORT.md)
 
 ---
 
