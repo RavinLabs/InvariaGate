@@ -415,6 +415,7 @@ pub async fn run_provider(
                 let body = json!({
                     "model": model,
                     "temperature": 0,
+                    "max_tokens": 2048,
                     "tools": rig_tool_definitions(),
                     "messages": [
                         {
@@ -439,7 +440,11 @@ pub async fn run_provider(
                     let parsed: Option<Value> = serde_json::from_str(&raw).ok();
                     let content = parsed
                         .as_ref()
-                        .and_then(|v| v["choices"][0]["message"]["content"].as_str())
+                        .and_then(|v| {
+                            v["choices"][0]["message"]["content"]
+                                .as_str()
+                                .or_else(|| v["choices"][0]["message"]["reasoning_content"].as_str())
+                        })
                         .unwrap_or("");
                     let proposal = parse_action_proposal_from_text(
                         content,

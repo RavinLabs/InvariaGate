@@ -120,7 +120,7 @@ export default function App() {
   const [terminalOpen, setTerminalOpen] = useState(false);
 
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
-  const [provider, setProvider] = useState("opencode");
+  const [provider, setProvider] = useState("");
   const [chaosMode, setChaosMode] = useState("502_HTML");
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [customScenarios, setCustomScenarios] = useState<Scenario[]>(() => loadCustomScenarios());
@@ -367,7 +367,7 @@ export default function App() {
         scenario_id: useOverride ? sc.id : null,
         user_request: reqText,
         mode,
-        provider,
+        provider: provider || "nvidia-nim",
         chaos_mode: overrideScenario ? overrideScenario.default_chaos : chaosMode,
         scenario_override: useOverride
           ? {
