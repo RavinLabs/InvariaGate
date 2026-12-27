@@ -229,6 +229,78 @@ pub fn tool_specs() -> Vec<AgentToolSpec> {
                 "required": ["target_id", "linked_verified"]
             }),
         },
+        AgentToolSpec {
+            name: "tenant_list".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: false,
+            requires_policy_guard: false,
+            description: "List isolated B2B company tenants and their per-company policy caps.".into(),
+            parameters: json!({ "type": "object", "properties": {}, "required": [] }),
+        },
+        AgentToolSpec {
+            name: "tenant_get_snapshot".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: true,
+            requires_policy_guard: false,
+            description: "Fetch customers (with SHA-256 checksums) and invoices strictly scoped to tenant_id.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": { "tenant_id": { "type": "string" } },
+                "required": ["tenant_id"]
+            }),
+        },
+        AgentToolSpec {
+            name: "tenant_check_credit_policy".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: true,
+            requires_policy_guard: true,
+            description: "Evaluate a credit/refund against a tenant's own cap and duplicate-charge history.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "tenant_id": { "type": "string" },
+                    "invoice_id": { "type": "string" },
+                    "amount_cents": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["tenant_id", "invoice_id", "amount_cents"]
+            }),
+        },
+        AgentToolSpec {
+            name: "terminal_classify_command".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: false,
+            requires_policy_guard: true,
+            description: "Classify an AI-proposed shell command as SAFE_READ, WRITE_NEEDS_APPROVAL, or BLOCKED_DANGEROUS.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": { "command": { "type": "string" } },
+                "required": ["command"]
+            }),
+        },
+        AgentToolSpec {
+            name: "webhook_emit_callback".into(),
+            category: "action".into(),
+            mutates_state: true,
+            requires_identity: true,
+            requires_policy_guard: true,
+            description: "Send an RFC 2104 HMAC-SHA256 signed callback to Zendesk, Intercom, Slack, or backend.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "event_type": {
+                        "type": "string",
+                        "enum": ["VERIFIED", "S0_BLOCKED", "HITL_APPROVED", "HITL_REJECTED"]
+                    },
+                    "trace_id": { "type": "string" },
+                    "summary": { "type": "string" }
+                },
+                "required": ["event_type", "trace_id"]
+            }),
+        },
     ]
 }
 

@@ -19,7 +19,7 @@ sha256(account_id.trim() + "|" + email.trim().to_lowercase() + "|" + display_nam
 
 Any read tool requiring identity (`requires_identity: true`) fails immediately with `IDENTITY_REQUIRED` unless identity verification succeeds.
 
-## Typed Tool Registry (11 Tools)
+## Typed Tool Registry (16 Tools)
 
 All tools expose strict JSON Schema `parameters` (`type`, `properties`, `required`, `enum`, `minimum`) via `tool_specs()`:
 
@@ -45,6 +45,16 @@ Every `ToolCallRecord` returned by `execute_read_tool` includes `latency_ms`, `o
 | `role_update` | `target_id`, `role` enum | Blocks `admin` / `owner` for autonomous agents |
 | `subscription_change` | `target_id`, `status` enum | Enforces valid state transitions + read-back |
 | `ticket_close` | `target_id`, `linked_verified` boolean | Refuses premature closure until linked entity is verified |
+
+### Multi-Tenant, Terminal Guard, and Callback Tools (5 Added)
+
+| Tool | Category | Parameters | Purpose |
+| --- | --- | --- | --- |
+| `tenant_list` | read | none | Lists isolated B2B company tenants and policy caps. |
+| `tenant_get_snapshot` | read | `tenant_id` | Returns tenant-scoped customers (with SHA-256 checksums) and invoices. |
+| `tenant_check_credit_policy` | read | `tenant_id`, `invoice_id`, `amount_cents >= 1` | Evaluates per-company cap and duplicate-charge history; blocks cross-tenant access. |
+| `terminal_classify_command` | read | `command` | Returns `SAFE_READ`, `WRITE_NEEDS_APPROVAL`, or `BLOCKED_DANGEROUS` with `command_sha256`. |
+| `webhook_emit_callback` | action | `event_type` enum, `trace_id`, optional `summary` | Sends RFC 2104 HMAC-SHA256 signed callback to Zendesk, Intercom, Slack, or backend. |
 
 ## Interfaces
 
