@@ -164,6 +164,15 @@ impl Database {
                 latency_ms         INTEGER NOT NULL,
                 created_at         TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS closing_reports (
+                trace_id       TEXT PRIMARY KEY,
+                customer_reply TEXT NOT NULL,
+                reviewer_name  TEXT NOT NULL,
+                disposition    TEXT NOT NULL,
+                report_sha256  TEXT NOT NULL,
+                saved_at       TEXT NOT NULL
+            );
             "#,
         )?;
         Ok(())
@@ -763,5 +772,70 @@ impl Database {
         item.reviewer_note = reviewer_note.map(str::to_string);
         item.resolved_at = Some(now);
         Ok(item)
+    }
+
+    pub fn save_closing_report(
+        &self,
+        trace_id: &str,
+        customer_reply: &str,
+        reviewer_name: &str,
+        disposition: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let saved_at = Utc::now().to_rfc3339();
+        let canonical = format!(
+            "{}|{}|{}|{}|{}",
+            trace_id.trim(),
+            customer_reply.trim(),
+            reviewer_name.trim(),
+            disposition.trim(),
+            saved_at
+        );
+        let report_sha256 = crate::agent_runtime::sha256_hex(&canonical);
+        self.conn.execute(
+            "INSERT INTO closing_reports (trace_id, customer_reply, reviewer_name, disposition, report_sha256, saved_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(trace_id) DO UPDATE SET
+               customer_reply = excluded.customer_reply,
+               reviewer_name  = excluded.reviewer_name,
+               disposition    = excluded.disposition,
+               report_sha256  = excluded.report_sha256,
+               saved_at       = excluded.saved_at",
+            params![
+                trace_id.trim(),
+                customer_reply.trim(),
+                reviewer_name.trim(),
+                disposition.trim(),
+                report_sha256,
+                saved_at
+            ],
+        )?;
+        Ok(serde_json::json!({
+            "trace_id": trace_id.trim(),
+            "customer_reply": customer_reply.trim(),
+            "reviewer_name": reviewer_name.trim(),
+            "disposition": disposition.trim(),
+            "report_sha256": report_sha256,
+            "saved_at": saved_at
+        }))
+    }
+
+    pub fn get_closing_report(&self, trace_id: &str) -> Result<Option<serde_json::Value>, AppError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT trace_id, customer_reply, reviewer_name, disposition, report_sha256, saved_at
+             FROM closing_reports WHERE trace_id = ?1",
+        )?;
+        let mut rows = stmt.query(params![trace_id.trim()])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(serde_json::json!({
+                "trace_id": row.get::<_, String>(0)?,
+                "customer_reply": row.get::<_, String>(1)?,
+                "reviewer_name": row.get::<_, String>(2)?,
+                "disposition": row.get::<_, String>(3)?,
+                "report_sha256": row.get::<_, String>(4)?,
+                "saved_at": row.get::<_, String>(5)?
+            })))
+        } else {
+            Ok(None)
+        }
     }
 }

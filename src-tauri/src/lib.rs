@@ -738,6 +738,27 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn save_closing_report(
+    state: State<'_, AppState>,
+    trace_id: String,
+    customer_reply: String,
+    reviewer_name: String,
+    disposition: String,
+) -> Result<serde_json::Value, AppError> {
+    let db = state.db.lock().unwrap();
+    db.save_closing_report(&trace_id, &customer_reply, &reviewer_name, &disposition)
+}
+
+#[tauri::command]
+fn get_closing_report(
+    state: State<'_, AppState>,
+    trace_id: String,
+) -> Result<Option<serde_json::Value>, AppError> {
+    let db = state.db.lock().unwrap();
+    db.get_closing_report(&trace_id)
+}
+
+#[tauri::command]
 fn list_tenants() -> Result<Vec<tenants::TenantRecord>, String> {
     let conn = tenants::open_and_seed(&data_dir().join("tenants.db"))?;
     tenants::list_tenants(&conn)
@@ -989,6 +1010,8 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            save_closing_report,
+            get_closing_report,
             list_tenants,
             get_tenant_snapshot,
             evaluate_tenant_credit_policy,

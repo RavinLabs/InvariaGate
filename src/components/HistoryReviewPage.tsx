@@ -58,6 +58,8 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
     }
   });
   const [replyDraft, setReplyDraft] = useState("");
+  const [savedReportHash, setSavedReportHash] = useState<string | null>(null);
+  const [savingReport, setSavingReport] = useState(false);
   const [sendingWebhook, setSendingWebhook] = useState(false);
 
   // Local customer evidence file preview (PDF, image, JSON, CSV, TXT, MD)
@@ -83,13 +85,25 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
     setLoading(true);
     void api
       .getTraceDetail(selectedId)
-      .then((d) => {
+      .then(async (d) => {
         setDetail(d);
         const t = d.trace;
         const autoLine =
           t.verdict === "VERIFIED"
             ? `Your request has been completed and verified against our database (Receipt: ${t.trace_id}).`
             : `Your request is currently held for human specialist review to ensure account accuracy (${t.verdict}). We will update you shortly.`;
+        try {
+          const saved = await api.getClosingReport(t.trace_id);
+          if (saved) {
+            setReplyDraft(saved.customer_reply);
+            if (saved.reviewer_name) setReviewerName(saved.reviewer_name);
+            setSavedReportHash(saved.report_sha256);
+            return;
+          }
+        } catch {
+          // ignore if unavailable outside Tauri
+        }
+        setSavedReportHash(null);
         setReplyDraft(autoLine);
       })
       .catch(() => setDetail(null))
@@ -503,18 +517,54 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                 onChange={(e) => setReplyDraft(e.target.value)}
                 className="w-full resize-none rounded-xl border border-subtle bg-panel p-2.5 text-xs text-primary outline-none focus:border-accent"
               />
-              <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] text-muted">
-                  Sends HMAC-SHA256 signed callback to your configured Zendesk/Intercom/Slack webhook.
+                  {savedReportHash ? (
+                    <span className="font-mono text-verified">
+                      Saved in SQLite · #{savedReportHash.slice(0, 10)}
+                    </span>
+                  ) : (
+                    "Sends HMAC-SHA256 signed callback to your configured Zendesk/Intercom/Slack webhook."
+                  )}
                 </span>
-                <button
-                  type="button"
-                  disabled={sendingWebhook}
-                  onClick={() => void sendReplyWebhook()}
-                  className="orange-cta flex h-7 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold disabled:opacity-50"
-                >
-                  <Send className="h-3 w-3" /> {sendingWebhook ? "Sending..." : "Send Reply Webhook"}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={savingReport}
+                    onClick={() => {
+                      if (!detail) return;
+                      setSavingReport(true);
+                      const disp =
+                        detail.trace.verdict === "VERIFIED"
+                          ? "AUTO_REPLIED"
+                          : "HUMAN_REVIEWED";
+                      void api
+                        .saveClosingReport({
+                          traceId: detail.trace.trace_id,
+                          customerReply: replyDraft,
+                          reviewerName: reviewerName || "unassigned",
+                          disposition: disp
+                        })
+                        .then((r) => {
+                          setSavedReportHash(r.report_sha256);
+                          onToast("success", "Saved Closing Report", `#${r.report_sha256.slice(0, 8)}`);
+                        })
+                        .catch((err) => onToast("error", "Save Failed", String(err)))
+                        .finally(() => setSavingReport(false));
+                    }}
+                    className="rounded-xl border border-verified/40 bg-verified/12 px-3 py-1 text-[11px] font-semibold text-verified hover:bg-verified/20 disabled:opacity-50"
+                  >
+                    {savingReport ? "Saving..." : "Save Report to DB"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sendingWebhook}
+                    onClick={() => void sendReplyWebhook()}
+                    className="orange-cta flex h-7 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    <Send className="h-3 w-3" /> {sendingWebhook ? "Sending..." : "Send Reply Webhook"}
+                  </button>
+                </div>
               </div>
             </div>
 

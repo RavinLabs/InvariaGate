@@ -145,8 +145,25 @@ export const api = {
   saveIntegration: (input: IntegrationInput) =>
     invoke<IntegrationProfile>("save_integration", { input }),
   deleteIntegration: (id: string) => invoke<void>("delete_integration", { id }),
-  testIntegration: (id: string) => invoke<IntegrationTestResult>("test_integration", { id })
+  testIntegration: (id: string) => invoke<IntegrationTestResult>("test_integration", { id }),
+  saveClosingReport: (params: {
+    traceId: string;
+    customerReply: string;
+    reviewerName: string;
+    disposition: string;
+  }) => invoke<ClosingReport>("save_closing_report", params),
+  getClosingReport: (traceId: string) =>
+    invoke<ClosingReport | null>("get_closing_report", { traceId })
 };
+
+export interface ClosingReport {
+  trace_id: string;
+  customer_reply: string;
+  reviewer_name: string;
+  disposition: string;
+  report_sha256: string;
+  saved_at: string;
+}
 
 export interface TenantRecord {
   id: string;
