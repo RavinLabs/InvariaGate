@@ -4,6 +4,7 @@ import { AlertCircle, Hash, Plus, Send, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import type { TraceSummary } from "../types";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 interface Props {
   traces: TraceSummary[];
@@ -220,18 +221,17 @@ export function OpenUiChatPanel({
           </span>
           <div className="flex shrink-0 items-center gap-1">
             {sessions.length > 1 && (
-              <select
+              <AnimatedSelect
                 value={activeSession?.id || ""}
-                onChange={(e) => setActiveId(e.target.value)}
-                className="max-w-[110px] rounded-md border border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[9px] text-primary"
+                direction="down"
+                align="right"
                 title="Switch conversation session"
-              >
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setActiveId(val)}
+                options={sessions.map((s) => ({
+                  value: s.id,
+                  label: s.title
+                }))}
+              />
             )}
             <button
               type="button"
@@ -244,19 +244,23 @@ export function OpenUiChatPanel({
           </div>
         </div>
 
-        {/* Quick Case Picker */}
-        <select
+        {/* Quick Case Picker (Rounded-square Framer Motion AnimatedSelect) */}
+        <AnimatedSelect
           value={activeSession?.traceId || ""}
-          onChange={(e) => setSessionCase(e.target.value)}
-          className="w-full rounded-lg border border-subtle bg-canvas px-2 py-1 font-mono text-[10px] text-primary focus:border-accent focus:outline-none"
-        >
-          <option value="">All Cases (no specific case selected)</option>
-          {traces.slice(0, 30).map((t) => (
-            <option key={t.trace_id} value={t.trace_id}>
-              {t.trace_id.slice(0, 10)} · {t.verdict} · {t.user_request.slice(0, 34)}
-            </option>
-          ))}
-        </select>
+          direction="down"
+          align="left"
+          title="Select a case for OpenUI Copilot context"
+          onChange={(val) => setSessionCase(val)}
+          className="w-full [&>button]:w-full [&>button]:justify-between [&>div]:w-full [&>div]:max-h-64 [&>div]:overflow-y-auto"
+          options={[
+            { value: "", label: "All Cases (no specific case selected)" },
+            ...traces.slice(0, 30).map((t) => ({
+              value: t.trace_id,
+              label: `${t.trace_id.slice(0, 8)} · ${t.user_request.slice(0, 28)}`,
+              badge: t.verdict === "VERIFIED" ? "OK" : t.verdict === "S0_BLOCKED" ? "S0" : "HOLD"
+            }))
+          ]}
+        />
       </div>
 
       {/* Conversation Stream (Visual OpenUI Rendering Only — No Raw JSON) */}

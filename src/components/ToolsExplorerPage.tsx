@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   ChevronDown,
@@ -188,30 +188,40 @@ export function ToolsExplorerPage({ onToast }: Props) {
                 </div>
               </button>
 
-              {isOpen && (
-                <div className="border-t border-subtle/60 px-3.5 pb-3.5 pt-2.5">
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <span className="font-mono text-[9px] uppercase tracking-wider text-muted">
-                      JSON Parameter Schema · mutates: {String(tool.mutates_state)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copySchema(tool)}
-                      className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-2 py-0.5 text-[9px] text-primary hover:border-accent/50"
-                    >
-                      {copied === tool.name ? (
-                        <Check className="h-2.5 w-2.5 text-verified" />
-                      ) : (
-                        <Copy className="h-2.5 w-2.5" />
-                      )}
-                      {copied === tool.name ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                  <pre className="max-h-48 overflow-auto rounded-xl border border-slate-700 bg-slate-900 p-2.5 font-mono text-[10px] text-slate-100">
-                    {JSON.stringify(tool.parameters, null, 2)}
-                  </pre>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden border-t border-subtle/60"
+                  >
+                    <div className="px-3.5 pb-3.5 pt-2.5">
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                          JSON Parameter Schema · mutates: {String(tool.mutates_state)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => copySchema(tool)}
+                          className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-2 py-0.5 text-[9px] text-primary hover:border-accent/50"
+                        >
+                          {copied === tool.name ? (
+                            <Check className="h-2.5 w-2.5 text-verified" />
+                          ) : (
+                            <Copy className="h-2.5 w-2.5" />
+                          )}
+                          {copied === tool.name ? "Copied" : "Copy"}
+                        </button>
+                      </div>
+                      <pre className="max-h-48 overflow-auto rounded-xl border border-slate-700 bg-slate-900 p-2.5 font-mono text-[10px] text-slate-100">
+                        {JSON.stringify(tool.parameters, null, 2)}
+                      </pre>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           );
         })}
