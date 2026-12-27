@@ -576,6 +576,7 @@ pub async fn run_benchmark_suite(
                 provider: provider.to_string(),
                 chaos_mode: s.default_chaos.clone(),
                 scenario_override: Some(ov),
+                model: None,
             },
         )
         .await?;
@@ -617,6 +618,7 @@ pub async fn run_benchmark_suite(
                 provider: provider.to_string(),
                 chaos_mode: s.default_chaos.clone(),
                 scenario_override: Some(ov),
+                model: None,
             },
         )
         .await?;

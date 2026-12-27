@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Webhook,
   Workflow,
   X,
   XCircle
@@ -31,6 +32,7 @@ import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
+import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
   type ActiveWorkerJob,
@@ -123,7 +125,7 @@ export default function App() {
   const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
-  const [settingsTab, setSettingsTab] = useState<"providers" | "databases" | "policy" | "data">(
+  const [settingsTab, setSettingsTab] = useState<"providers" | "databases" | "webhooks" | "policy" | "data">(
     "providers"
   );
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -395,6 +397,7 @@ export default function App() {
             user_request: job.userRequest,
             mode,
             provider: workerProvider,
+            model: activeModel || null,
             chaos_mode: job.chaosMode,
             scenario_override: sc
               ? {
@@ -430,6 +433,15 @@ export default function App() {
           );
           await refreshAll();
         } catch (err) {
+          setSlotHistory((prev) => ({
+            ...prev,
+            [slot]: {
+              title: job.title,
+              verdict: "ERROR",
+              latencyMs: Date.now() - (activeWorkers.find((w) => w.job.id === job.id)?.startedAt ?? Date.now()),
+              traceId: ""
+            }
+          }));
           pushToast("error", "Worker failed", String(err));
         } finally {
           setActiveWorkers((prev) => prev.filter((w) => w.job.id !== job.id));
@@ -493,6 +505,7 @@ export default function App() {
         user_request: sc.user_request,
         mode,
         provider: provider || "nvidia-nim",
+        model: activeModel || null,
         chaos_mode: overrideScenario ? overrideScenario.default_chaos : chaosMode,
         scenario_override: {
           action_type: sc.action_type,
@@ -898,6 +911,7 @@ export default function App() {
                     [
                       { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
                       { id: "databases", label: "Databases", icon: DbIcon, color: "text-verified" },
+                      { id: "webhooks", label: "Webhooks", icon: Webhook, color: "text-violet-400" },
                       { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
                       { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
                     ] as const
@@ -932,9 +946,11 @@ export default function App() {
                       ? "Connected Providers"
                       : settingsTab === "databases"
                         ? "Database Connections"
-                        : settingsTab === "policy"
-                          ? "Policy-as-Code (invariants.json)"
-                          : "Data & Local Storage"}
+                        : settingsTab === "webhooks"
+                          ? "Signed Webhooks (HMAC-SHA256)"
+                          : settingsTab === "policy"
+                            ? "Policy-as-Code (invariants.json)"
+                            : "Data & Local Storage"}
                   </h2>
                   <button
                     onClick={() => setSettingsOpen(false)}
@@ -973,6 +989,10 @@ export default function App() {
 
                   {settingsTab === "databases" && (
                     <DatabaseConnectionsPanel onToast={pushToast} />
+                  )}
+
+                  {settingsTab === "webhooks" && (
+                    <WebhooksSettingsPanel onToast={pushToast} />
                   )}
 
                   {settingsTab === "policy" && (
@@ -1067,6 +1087,8 @@ export default function App() {
                     onSelect={(sc) => {
                       setSelected(sc);
                       setChaosMode(sc.default_chaos);
+                      enqueueScenarioJob(sc);
+                      pushToast("info", "Queued Scenario", `${sc.title} · ${sc.default_chaos}`);
                     }}
                     onImportFile={(file) => {
                       void file.text().then((text) => {
@@ -1142,6 +1164,27 @@ export default function App() {
             }}
             onChangeMaxWorkers={setMaxWorkers}
             onEnqueueSample={() => enqueueScenarioJob()}
+            onEnqueueBatch={(count) => {
+              const pool = allScenarios.slice(0, Math.max(1, allScenarios.length));
+              if (pool.length === 0) return;
+              const batch: QueuedJob[] = Array.from({ length: count }, (_, i) => {
+                const sc = pool[i % pool.length];
+                return {
+                  id: `job_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`,
+                  title: sc.title,
+                  chaosMode: sc.default_chaos,
+                  userRequest: sc.user_request,
+                  scenario: sc,
+                  enqueuedAt: Date.now()
+                };
+              });
+              setWaitingJobs((prev) => [...prev, ...batch]);
+              setDepthHistory((prev) => [
+                ...prev.slice(-29),
+                waitingJobs.length + activeWorkers.length + batch.length
+              ]);
+              pushToast("info", `Queued ${batch.length} Jobs`, `Dispatching across ${maxWorkers} worker slots`);
+            }}
             onResolveHitl={(id, decision, reviewerNote) => {
               void api.resolveHitlItem(id, decision, reviewerNote).then(() => {
                 pushToast(

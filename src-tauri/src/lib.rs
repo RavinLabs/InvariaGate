@@ -11,7 +11,9 @@ pub mod redact;
 pub mod rest_adapter;
 pub mod stream_server;
 pub mod terminal;
+pub mod terminal_guard;
 pub mod tracing_store;
+pub mod webhook;
 
 use db::Database;
 use ledger::AuditLedger;
@@ -105,8 +107,9 @@ async fn execute_run(
     input: ExecuteRunInput,
 ) -> Result<RunResult, AppError> {
     let policy = state.policy.lock().unwrap().clone();
-    let provider_res = providers::run_provider(
+    let provider_res = providers::run_provider_with_model(
         &input.provider,
+        input.model.as_deref(),
         &input.user_request,
         input.scenario_override.clone(),
     )
@@ -138,7 +141,29 @@ async fn execute_run(
             "receipt_hash": result.receipt_hash,
             "claimed_summary": result.claimed_summary
         });
-        result.openui_lang = providers::generate_openui_via_llm(&input.provider, &facts).await;
+        result.openui_lang = providers::generate_openui_via_llm_with_model(
+            &input.provider,
+            input.model.as_deref(),
+            &facts,
+        )
+        .await;
+    }
+
+    // Fire HMAC-SHA256 outbound webhook asynchronously (non-blocking) if configured
+    if result.verdict == "VERIFIED" || result.verdict == "S0_BLOCKED" {
+        let dir = data_dir();
+        let ev = result.verdict.clone();
+        let payload = serde_json::json!({
+            "trace_id": result.trace_id,
+            "mode": result.mode,
+            "verdict": result.verdict,
+            "chaos_mode": result.chaos_mode,
+            "policy_rule_id": result.policy_rule_id,
+            "receipt_hash": result.receipt_hash
+        });
+        tokio::spawn(async move {
+            let _ = webhook::dispatch_event(&dir, &ev, &payload, false).await;
+        });
     }
 
     stream_server::publish_event(
@@ -218,6 +243,7 @@ async fn run_benchmark(
                 provider: provider.clone(),
                 chaos_mode: s.default_chaos.clone(),
                 scenario_override: None,
+                model: None,
             },
             pr,
         )?;
@@ -250,6 +276,7 @@ async fn run_benchmark(
                 provider: provider.clone(),
                 chaos_mode: s.default_chaos.clone(),
                 scenario_override: None,
+                model: None,
             },
             pr,
         )?;
@@ -330,6 +357,24 @@ fn resolve_hitl_item(
         "hitl_resolved",
         &serde_json::json!({ "id": item.id, "decision": decision, "status": item.status }),
     );
+    let dir = data_dir();
+    let ev = match decision.as_str() {
+        "approve" => "HITL_APPROVED",
+        "reject" => "HITL_REJECTED",
+        _ => "HITL_RETRIED",
+    };
+    let payload = serde_json::json!({
+        "id": item.id,
+        "trace_id": item.trace_id,
+        "decision": decision,
+        "status": item.status,
+        "reviewer_note": reviewer_note
+    });
+    std::thread::spawn(move || {
+        if let Ok(rt) = tokio::runtime::Runtime::new() {
+            rt.block_on(webhook::dispatch_event(&dir, ev, &payload, false));
+        }
+    });
     Ok(item)
 }
 
@@ -691,6 +736,72 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn get_webhook_config() -> webhook::WebhookConfig {
+    webhook::get_config(&data_dir())
+}
+
+#[tauri::command]
+fn save_webhook_config(
+    input: webhook::WebhookConfigInput,
+) -> Result<webhook::WebhookConfig, String> {
+    webhook::save_config(&data_dir(), input)
+}
+
+#[tauri::command]
+async fn send_test_webhook() -> webhook::WebhookDeliveryResult {
+    webhook::dispatch_event(
+        &data_dir(),
+        "TEST_PING",
+        &serde_json::json!({
+            "message": "InvariaGate HMAC-SHA256 webhook verification ping",
+            "status": "ok"
+        }),
+        true,
+    )
+    .await
+}
+
+#[tauri::command]
+fn classify_terminal_command(command: String) -> terminal_guard::CommandClassification {
+    terminal_guard::classify_command(&command)
+}
+
+#[tauri::command]
+fn execute_guarded_terminal_command(
+    state: State<'_, AppState>,
+    session_id: String,
+    command: String,
+    approved: bool,
+) -> Result<terminal_guard::CommandClassification, AppError> {
+    let class = terminal_guard::classify_command(&command);
+    if class.risk == terminal_guard::CommandRisk::BlockedDangerous {
+        return Err(AppError {
+            code: "COMMAND_BLOCKED".into(),
+            message: class.reason.clone(),
+        });
+    }
+    if class.requires_approval && !approved {
+        return Err(AppError {
+            code: "APPROVAL_REQUIRED".into(),
+            message: class.reason.clone(),
+        });
+    }
+    let line = format!("{}\r\n", class.command);
+    state.terminal.write(&session_id, &line)?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "terminal_command_executed",
+        &serde_json::json!({
+            "session_id": session_id,
+            "risk": class.risk,
+            "command_sha256": class.command_sha256,
+            "approved": approved
+        }),
+    );
+    Ok(class)
+}
+
+#[tauri::command]
 fn list_agent_tools() -> Vec<agent_runtime::AgentToolSpec> {
     agent_runtime::tool_specs()
 }
@@ -832,6 +943,11 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            get_webhook_config,
+            save_webhook_config,
+            send_test_webhook,
+            classify_terminal_command,
+            execute_guarded_terminal_command,
             list_agent_tools,
             verify_customer_identity,
             execute_agent_read_tool,
@@ -1029,6 +1145,7 @@ mod tests {
                 provider: "offline-demo".to_string(),
                 chaos_mode: "502_HTML".to_string(),
                 scenario_override: Some(ov.clone()),
+                model: None,
             },
         )
         .await
@@ -1046,6 +1163,7 @@ mod tests {
                 provider: "offline-demo".to_string(),
                 chaos_mode: "502_HTML".to_string(),
                 scenario_override: Some(ov),
+                model: None,
             },
         )
         .await
@@ -1082,6 +1200,7 @@ mod tests {
                 provider: "offline-demo".to_string(),
                 chaos_mode: "NONE".to_string(),
                 scenario_override: Some(ov),
+                model: None,
             },
         )
         .await

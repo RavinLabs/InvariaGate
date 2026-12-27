@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import {
@@ -56,6 +56,7 @@ interface QueueControlCenterProps {
   onTogglePause: () => void;
   onChangeMaxWorkers: (next: number) => void;
   onEnqueueSample: () => void;
+  onEnqueueBatch?: (count: number) => void;
   onResolveHitl: (
     id: string,
     decision: "approve" | "reject" | "retry",
@@ -150,9 +151,17 @@ export function QueueControlCenter({
   onTogglePause,
   onChangeMaxWorkers,
   onEnqueueSample,
+  onEnqueueBatch,
   onResolveHitl
 }: QueueControlCenterProps) {
   const [note, setNote] = useState("");
+  const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (activeWorkers.length === 0) return;
+    const id = window.setInterval(() => setNowTs(Date.now()), 100);
+    return () => window.clearInterval(id);
+  }, [activeWorkers.length]);
   const currentHold =
     activeRun &&
     (activeRun.verdict === "S0_BLOCKED" ||
@@ -211,6 +220,17 @@ export function QueueControlCenter({
           >
             <Plus className="h-3 w-3 text-accent" /> Enqueue Job
           </motion.button>
+
+          {onEnqueueBatch && (
+            <motion.button
+              whileTap={{ scale: 0.94 }}
+              type="button"
+              onClick={() => onEnqueueBatch(maxWorkers)}
+              className="flex h-7 items-center gap-1 rounded-xl border border-accent/40 bg-accent/12 px-2.5 text-[11px] font-semibold text-accent transition hover:bg-accent/20"
+            >
+              Queue {maxWorkers}
+            </motion.button>
+          )}
 
           <motion.button
             whileTap={{ scale: 0.94 }}
@@ -377,9 +397,9 @@ export function QueueControlCenter({
                   </div>
                   <span className="shrink-0 font-mono text-[9px] text-muted">
                     {active
-                      ? active.provider
+                      ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s · ${active.provider}`
                       : last
-                        ? `${last.verdict === "VERIFIED" ? "OK" : "HELD"} · ${last.latencyMs}ms`
+                        ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
                         : activeProvider || "ready"}
                   </span>
                 </motion.div>

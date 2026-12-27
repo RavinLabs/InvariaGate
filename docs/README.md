@@ -35,10 +35,11 @@ flowchart LR
 - [LIVE-REST-TARGET-ADAPTER.md](backend/LIVE-REST-TARGET-ADAPTER.md) - Live staging HTTP/REST action + independent `GET` read-back verification adapter.
 - [DATABASE-CONNECTORS.md](backend/DATABASE-CONNECTORS.md) - Universal Database Connections (`sqlite-bundled`, `sqlite-file`, `rest`, `postgres`, `mysql`, `mongodb`, `redis`), credential masking, IPC commands, and honest driver scope.
 - [AGENT-RUNTIME-AND-TOOLS.md](backend/AGENT-RUNTIME-AND-TOOLS.md) - Native Rust agent runtime, SHA-256 customer identity verification, 11 typed read/write SQL tools, allowlist protection, and `GET /api/v1/tools`.
+- [WEBHOOKS-AND-TERMINAL-GUARD.md](backend/WEBHOOKS-AND-TERMINAL-GUARD.md) - RFC 2104 HMAC-SHA256 outbound webhooks, `terminal_guard.rs` command risk classifier, live PTY approval gate, and honest connector scope.
 
 ### 3. Frontend (`docs/frontend/`)
 - [UI-ARCHITECTURE.md](frontend/UI-ARCHITECTURE.md) - Floating rounded-square 3-panel layout, browser-style right drawer tabs, smooth `rAF` drag-to-resize, and dual-theme Liquid Glass tokens.
-- [COMPONENTS-GUIDE.md](frontend/COMPONENTS-GUIDE.md) - Component contracts for `QueueControlCenter`, `DatabaseConnectionsPanel`, `ProviderSetupPanel`, `ComposerModelPicker`, `AnimatedSelect`, `ScenarioSidebarList`, `TerminalDrawer`, `PipelineStrip`, `StateDiff`, and `OpenUI Live`.
+- [COMPONENTS-GUIDE.md](frontend/COMPONENTS-GUIDE.md) - Component contracts for `QueueControlCenter`, `DatabaseConnectionsPanel`, `WebhooksSettingsPanel`, `ProviderSetupPanel`, `ComposerModelPicker`, `AnimatedSelect`, `ScenarioSidebarList`, `TerminalDrawer`, `PipelineStrip`, `StateDiff`, and `OpenUI Live`.
 
 ### 4. Observability & Evaluation (`docs/observability/`)
 - [FUTURE-AGI-TRACING.md](observability/FUTURE-AGI-TRACING.md) - `@traceai/fi-core` 5-span OpenTelemetry waterfall, `fi.span.kind` mappings, zero-OpenAI-key support, `.env` auto-loading, and PII redaction.

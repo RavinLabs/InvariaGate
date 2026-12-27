@@ -27,6 +27,7 @@ export const api = {
     user_request: string;
     mode: "baseline" | "invariagate";
     provider: string;
+    model?: string | null;
     chaos_mode: string;
     scenario_override?: Record<string, unknown> | null;
   }) => invoke<RunResult>("execute_run", { input }),
@@ -118,8 +119,52 @@ export const api = {
     invoke<DbConnectionProfile>("save_db_connection", { input }),
   deleteDbConnection: (id: string) => invoke<void>("delete_db_connection", { id }),
   setActiveDbConnection: (id: string) => invoke<void>("set_active_db_connection", { id }),
-  testDbConnection: (id: string) => invoke<DbTestResult>("test_db_connection", { id })
+  testDbConnection: (id: string) => invoke<DbTestResult>("test_db_connection", { id }),
+  getWebhookConfig: () => invoke<WebhookConfig>("get_webhook_config"),
+  saveWebhookConfig: (input: WebhookConfigInput) =>
+    invoke<WebhookConfig>("save_webhook_config", { input }),
+  sendTestWebhook: () => invoke<WebhookDeliveryResult>("send_test_webhook"),
+  classifyTerminalCommand: (command: string) =>
+    invoke<CommandClassification>("classify_terminal_command", { command }),
+  executeGuardedTerminalCommand: (sessionId: string, command: string, approved: boolean) =>
+    invoke<CommandClassification>("execute_guarded_terminal_command", {
+      sessionId,
+      command,
+      approved
+    })
 };
+
+export interface WebhookConfig {
+  enabled: boolean;
+  url: string;
+  has_secret: boolean;
+  events: string[];
+  updated_at: string;
+}
+
+export interface WebhookConfigInput {
+  enabled: boolean;
+  url: string;
+  secret?: string | null;
+  events: string[];
+}
+
+export interface WebhookDeliveryResult {
+  ok: boolean;
+  status_code?: number | null;
+  latency_ms: number;
+  signature: string;
+  message: string;
+}
+
+export interface CommandClassification {
+  command: string;
+  risk: "SAFE_READ" | "WRITE_NEEDS_APPROVAL" | "BLOCKED_DANGEROUS";
+  reason: string;
+  command_sha256: string;
+  requires_approval: boolean;
+  allowed_to_execute: boolean;
+}
 
 export interface DbConnectionProfile {
   id: string;

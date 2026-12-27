@@ -79,6 +79,35 @@ pub fn rig_tool_definitions() -> Vec<ToolDefinition> {
     ]
 }
 
+pub fn parse_tool_call_proposal(msg: &Value, fallback_idem: &str) -> Option<ActionProposal> {
+    let tc = msg.get("tool_calls")?.as_array()?.first()?;
+    let func = tc.get("function")?;
+    let fn_name = func.get("name")?.as_str()?;
+    let args_str = func.get("arguments")?.as_str()?;
+    let args: Value = serde_json::from_str(args_str).ok()?;
+    let action_type = match fn_name {
+        "credit_issue" => "credit.issue",
+        "account_unlock" => "account.unlock",
+        "role_update" => "role.update",
+        "subscription_change" => "subscription.change",
+        "ticket_close" => "ticket.close",
+        other => other,
+    };
+    let target_id = args.get("target_id")?.as_str()?.to_string();
+    let ticket_id = args
+        .get("ticket_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    Some(ActionProposal {
+        action_type: action_type.to_string(),
+        target_id: target_id.clone(),
+        ticket_id,
+        params: args,
+        idempotency_key: fallback_idem.to_string(),
+        claimed_summary: format!("Proposed {} on {}", action_type, target_id),
+    })
+}
+
 pub fn parse_action_proposal_from_text(raw: &str, fallback_idem: &str) -> Option<ActionProposal> {
     let trimmed = raw.trim();
     let cleaned = trimmed
@@ -207,6 +236,14 @@ pub fn extract_openui_lang(raw: &str) -> Option<String> {
 }
 
 pub async fn generate_openui_via_llm(provider: &str, facts_json: &Value) -> Option<String> {
+    generate_openui_via_llm_with_model(provider, None, facts_json).await
+}
+
+pub async fn generate_openui_via_llm_with_model(
+    provider: &str,
+    model_override: Option<&str>,
+    facts_json: &Value,
+) -> Option<String> {
     let system_prompt = "You are an OpenUI Lang UI generator for InvariaGate. Respond with ONLY valid OpenUI Lang statements (no markdown fences, no prose). Available components:\n- ProofStack(children: array)\n- VerdictBanner(verdict: string, traceId: string, mode: string, chaosMode: string, verifyMs: number)\n- PolicyRuleCard(ruleId: string, reason: string)\n- StateComparisonCard(field: string, claimed: string, actual: string, matched: boolean)\n- ReceiptCard(hash: string, retries: number, summary: string)\nAlways define root = ProofStack([...]) using ONLY the supplied verified JSON facts. Never invent numbers or fields.";
     let user_prompt = format!(
         "Render an interactive verification proof UI for these exact verified facts:\n{}",
@@ -216,8 +253,13 @@ pub async fn generate_openui_via_llm(provider: &str, facts_json: &Value) -> Opti
     if provider == "nvidia-nim" {
         if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
             if !key.trim().is_empty() {
-                let model = std::env::var("NVIDIA_MODEL")
-                    .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string());
+                let model = model_override
+                    .filter(|m| !m.trim().is_empty())
+                    .map(|m| m.to_string())
+                    .unwrap_or_else(|| {
+                        std::env::var("NVIDIA_MODEL")
+                            .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string())
+                    });
                 let client = reqwest::Client::new();
                 let body = json!({
                     "model": model,
@@ -401,74 +443,121 @@ pub async fn run_provider(
     user_request: &str,
     override_proposal: Option<ActionProposal>,
 ) -> ProviderResult {
+    run_provider_with_model(provider, None, user_request, override_proposal).await
+}
+
+pub async fn run_provider_with_model(
+    provider: &str,
+    model_override: Option<&str>,
+    user_request: &str,
+    override_proposal: Option<ActionProposal>,
+) -> ProviderResult {
     let start = Instant::now();
     let fallback_proposal =
         override_proposal.unwrap_or_else(|| infer_proposal_from_request(user_request, None));
 
     if provider == "nvidia-nim" {
-        if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
-            if !key.trim().is_empty() {
-                let model = std::env::var("NVIDIA_MODEL")
-                    .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string());
-                let endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
-                let client = reqwest::Client::new();
-                let body = json!({
-                    "model": model,
-                    "temperature": 0,
-                    "max_tokens": 2048,
-                    "tools": rig_tool_definitions(),
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": "You propose structured ops tool calls as strict JSON matching: action_type, target_id, ticket_id, params, claimed_summary. Never execute writes directly."
-                        },
-                        {
-                            "role": "user",
-                            "content": user_request
-                        }
-                    ]
-                });
-                if let Ok(resp) = client
-                    .post(endpoint)
-                    .bearer_auth(key)
-                    .json(&body)
-                    .send()
-                    .await
+        let key = std::env::var("NVIDIA_API_KEY").unwrap_or_default();
+        let model = model_override
+            .filter(|m| !m.trim().is_empty())
+            .map(|m| m.to_string())
+            .unwrap_or_else(|| {
+                std::env::var("NVIDIA_MODEL")
+                    .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string())
+            });
+        let endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+        if key.trim().is_empty() {
+            return ProviderResult {
+                provider_name: "nvidia-nim".to_string(),
+                model_name: format!("{} (missing-key)", model),
+                endpoint_or_cmd: endpoint.to_string(),
+                raw_output: "ERROR: NVIDIA_API_KEY is not set in .env or Settings -> Providers."
+                    .to_string(),
+                proposal: fallback_proposal,
+                http_or_exit_code: Some(401),
+                prompt_tokens: None,
+                completion_tokens: None,
+                latency_ms: start.elapsed().as_millis() as i64,
+            };
+        }
+        let client = reqwest::Client::new();
+        let body = json!({
+            "model": model,
+            "temperature": 0,
+            "max_tokens": 2048,
+            "tools": rig_tool_definitions(),
+            "messages": [
                 {
-                    let status = resp.status().as_u16() as i64;
-                    let raw = resp.text().await.unwrap_or_default();
-                    let parsed: Option<Value> = serde_json::from_str(&raw).ok();
-                    let content = parsed
-                        .as_ref()
-                        .and_then(|v| {
-                            v["choices"][0]["message"]["content"]
-                                .as_str()
-                                .or_else(|| v["choices"][0]["message"]["reasoning_content"].as_str())
-                        })
-                        .unwrap_or("");
-                    let proposal = parse_action_proposal_from_text(
-                        content,
-                        &fallback_proposal.idempotency_key,
-                    )
-                    .unwrap_or(fallback_proposal);
-                    let pt = parsed
-                        .as_ref()
-                        .and_then(|v| v["usage"]["prompt_tokens"].as_i64());
-                    let ct = parsed
-                        .as_ref()
-                        .and_then(|v| v["usage"]["completion_tokens"].as_i64());
-                    return ProviderResult {
-                        provider_name: "nvidia-nim".to_string(),
-                        model_name: model,
-                        endpoint_or_cmd: endpoint.to_string(),
-                        raw_output: raw,
-                        proposal,
-                        http_or_exit_code: Some(status),
-                        prompt_tokens: pt,
-                        completion_tokens: ct,
-                        latency_ms: start.elapsed().as_millis() as i64,
-                    };
+                    "role": "system",
+                    "content": "You propose structured ops tool calls as strict JSON matching: action_type, target_id, ticket_id, params, claimed_summary. Never execute writes directly."
+                },
+                {
+                    "role": "user",
+                    "content": user_request
                 }
+            ]
+        });
+        match client
+            .post(endpoint)
+            .bearer_auth(key)
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(resp) => {
+                let status = resp.status().as_u16() as i64;
+                let raw = resp.text().await.unwrap_or_default();
+                let parsed: Option<Value> = serde_json::from_str(&raw).ok();
+                let msg = parsed.as_ref().map(|v| &v["choices"][0]["message"]);
+                let tool_call_prop = msg
+                    .and_then(|m| parse_tool_call_proposal(m, &fallback_proposal.idempotency_key));
+                let content = msg
+                    .and_then(|m| {
+                        m["content"]
+                            .as_str()
+                            .or_else(|| m["reasoning_content"].as_str())
+                    })
+                    .unwrap_or("");
+                let proposal = tool_call_prop
+                    .or_else(|| {
+                        parse_action_proposal_from_text(content, &fallback_proposal.idempotency_key)
+                    })
+                    .unwrap_or(fallback_proposal);
+                let pt = parsed
+                    .as_ref()
+                    .and_then(|v| v["usage"]["prompt_tokens"].as_i64());
+                let ct = parsed
+                    .as_ref()
+                    .and_then(|v| v["usage"]["completion_tokens"].as_i64());
+                let model_label = if (200..300).contains(&status) {
+                    model
+                } else {
+                    format!("{} (http-{})", model, status)
+                };
+                return ProviderResult {
+                    provider_name: "nvidia-nim".to_string(),
+                    model_name: model_label,
+                    endpoint_or_cmd: endpoint.to_string(),
+                    raw_output: raw,
+                    proposal,
+                    http_or_exit_code: Some(status),
+                    prompt_tokens: pt,
+                    completion_tokens: ct,
+                    latency_ms: start.elapsed().as_millis() as i64,
+                };
+            }
+            Err(e) => {
+                return ProviderResult {
+                    provider_name: "nvidia-nim".to_string(),
+                    model_name: format!("{} (network-error)", model),
+                    endpoint_or_cmd: endpoint.to_string(),
+                    raw_output: format!("ERROR: NVIDIA NIM request failed: {}", e),
+                    proposal: fallback_proposal,
+                    http_or_exit_code: Some(0),
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    latency_ms: start.elapsed().as_millis() as i64,
+                };
             }
         }
     }

@@ -123,6 +123,8 @@ pub struct ExecuteRunInput {
     pub chaos_mode: String, // "NONE" | "502_HTML" | "SILENT_DROP" | "DUPLICATE_WRITE" | "PARTIAL_MUTATION" | "STALE_VERSION"
     #[serde(default)]
     pub scenario_override: Option<ActionProposal>,
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
