@@ -43,6 +43,13 @@ Before any AI-proposed shell command is written into a live bottom-dock PTY sess
 - `classify_terminal_command(command)` -> `CommandClassification`
 - `execute_guarded_terminal_command(session_id, command, approved)` -> writes directly into the live `portable-pty` session only when allowed or explicitly approved, and broadcasts a `terminal_command_executed` event containing `risk` and `command_sha256`.
 
+### Desktop UI Integration
+
+The bottom **Terminal** tab ([TerminalDrawer.tsx](../../src/components/TerminalDrawer.tsx)) includes a live **Guarded AI Command Bar** directly above the split PTY panes:
+- Press `Enter` or click **Check** to call `classify_terminal_command`.
+- Displays the risk badge (`SAFE_READ`, `WRITE_NEEDS_APPROVAL`, `BLOCKED_DANGEROUS`), tooltip reason, and short `command_sha256` prefix (`#xxxxxx`).
+- Renders **Run Live** for `SAFE_READ`, **Approve & Run** for `WRITE_NEEDS_APPROVAL`, and no execution button for `BLOCKED_DANGEROUS`.
+
 ---
 
 ## 3. Native SQL Wire Drivers and OAuth Plugins (Honest Scope)

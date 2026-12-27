@@ -1,6 +1,6 @@
 # Frontend Components Guide
 
-Guide to every reusable UI component under `src/components/` and `src/lib/`.
+Guide to every active UI component under `src/components/` and `src/lib/`.
 
 ---
 
@@ -8,13 +8,18 @@ Guide to every reusable UI component under `src/components/` and `src/lib/`.
 
 | Component | File | Purpose |
 |---|---|---|
-| `ScenarioSidebarList` | `src/components/ScenarioSidebarList.tsx` | Search bar, category filter pills (`All`, `Chaos`, `S0`, `Idem`, `Inject`, `Ops`), grouped color-coded cards, 2-line readable titles, reset DB button |
+| `TitleBar` | `src/components/TitleBar.tsx` | Custom frameless Tauri v2 titlebar with theme-matched window controls and live SSE indicator |
+| `QueueControlCenter` | `src/components/QueueControlCenter.tsx` | Real-time `Queue · agent-jobs` dashboard with `Enqueue Job`, `Queue N` batch dispatch, `Pause / Resume`, concurrency stepper (`1..8`), 4 live KPIs, 3-column animated worker board (with `0.1s` elapsed timers and `slotHistory`), SVG queue-depth sparkline, 5-stage Verification Loop, and Approval Desk with live OpenUI Lang |
+| `ScenarioSidebarList` | `src/components/ScenarioSidebarList.tsx` | Inset rounded-square card inside the middle panel with search bar, wrapped category filter pills (`All`, `Chaos`, `S0`, `Idem`, `Inject`, `Ops`), hidden scrollbar, CSV/JSON import, grouped color-coded cards (click to enqueue), and reset DB button |
+| `DatabaseConnectionsPanel` | `src/components/DatabaseConnectionsPanel.tsx` | Settings -> Databases manager for `sqlite-bundled`, `sqlite-file`, `rest`, `postgres`, `mysql`, `mongodb`, and `redis` with masked credentials, animated `Read-Only Safe Mode` switch, live connection testing, and discovered table/row badges |
+| `WebhooksSettingsPanel` | `src/components/WebhooksSettingsPanel.tsx` | Settings -> Webhooks manager for RFC 2104 HMAC-SHA256 signed callbacks (`VERIFIED`, `S0_BLOCKED`, `HITL_APPROVED`, `HITL_REJECTED`), animated enable switch, masked signing secret, and live `Send Test Ping` |
+| `LiveRestPanel` | `src/components/LiveRestPanel.tsx` | Live HTTP/REST target adapter executing real `POST` action + independent `GET` read-back checks against staging APIs |
 | `ProviderSetupPanel` | `src/components/ProviderSetupPanel.tsx` | Two-mode **Inventory <-> Select Family** nav, live `GET /models` discovery, `models.dev` enrichment, local CLI auto-detection, **Login with ChatGPT**, `localStorage` metadata persistence (`invariagate:provider-inventory`) |
-| `ComposerModelPicker` | `src/components/ComposerModelPicker.tsx` | Bottom composer pill (`Provider / Model v`) popover with `Search models`, `Recent` (with star toggle), Inventory-grouped models (CLI + API), and `None \| Thinking` footer toggle |
-| `AnimatedSelect` | `src/components/AnimatedSelect.tsx` | Theme-matched rounded-square (`rounded-xl`/`rounded-2xl`) frosted glass dropdown with `framer-motion` spring open/close, replacing native OS `<select>` elements |
+| `ComposerModelPicker` | `src/components/ComposerModelPicker.tsx` | Top-header quick model picker (`Provider / Model v`) supporting downward/right-aligned popovers, `Search models`, `Recent` (with star toggle), Inventory-grouped models (CLI + API), and spring-animated sliding `None \| Thinking` toggle |
+| `AnimatedSelect` | `src/components/AnimatedSelect.tsx` | Theme-matched rounded-square (`rounded-xl`/`rounded-2xl`) frosted glass dropdown with `framer-motion` spring open/close (`up` or `down`, `left` or `right`), replacing native OS `<select>` elements |
 | `PipelineStrip` | `src/components/PipelineStrip.tsx` | Visualizes execution stages (`Propose -> Policy -> Execute -> Read-Back -> Verdict`) |
 | `StateDiff` | `src/components/StateDiff.tsx` | Side-by-side `LLM Claimed` vs `Actual SQLite Read-Back` JSON diff viewer |
-| `TerminalDrawer` | `src/components/TerminalDrawer.tsx` | Embedded `@xterm/xterm` interactive shell bound to Rust `portable-pty` |
+| `TerminalDrawer` | `src/components/TerminalDrawer.tsx` | Always-visible horizontal bottom dock bar with `Terminal`, `Spans`, `Traces`, and `Queue`, up to 3 parallel live `portable-pty` split panes, cross-platform shell picker, and the **Guarded AI Command Bar** (`terminal_guard.rs` risk pill + `sha256` receipt + `Run Live` / `Approve & Run`) |
 | `ToastStack` | `src/components/Toast.tsx` | Animated notification stack for success, warning, error, and info feedback |
 | `Tooltip` | `src/components/Tooltip.tsx` | Lightweight accessible hover tooltips |
 | `invariaGateLibrary` | `src/lib/openui-invariagate.tsx` | `@openuidev/react-lang` custom component library (`ProofStack`, `VerdictBanner`, `PolicyRuleCard`, `StateComparisonCard`, `ReceiptCard`) rendering **only real LLM-generated `openui_lang`** |
@@ -23,6 +28,6 @@ Guide to every reusable UI component under `src/components/` and `src/lib/`.
 
 ## Strict Zero-Fake-UI Policy
 
-1. **No hardcoded model lists:** Model dropdowns remain `Not Assigned` until a real API ping or CLI model discovery returns live model IDs.
+1. **No hardcoded model lists:** Model dropdowns remain empty until a real API ping or CLI model discovery returns live model IDs.
 2. **No pre-fed template OpenUI:** The `OpenUI Live` renderer displays only real `openui_lang` emitted by the connected LLM provider.
-3. **No raw secret persistence:** Only masked secret hints (e.g., `nvap...9Cuy`) are stored in UI metadata.
+3. **No raw secret persistence:** Only masked secret hints (for example `nvap...9Cuy` or `user:****@host`) are exposed to the UI.
