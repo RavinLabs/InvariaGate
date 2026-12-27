@@ -177,7 +177,11 @@ export const api = {
     invoke<CloudStorageConfigMasked>("save_cloud_storage_config", { input }),
   uploadCloudArtifact: (req: CloudUploadRequest) =>
     invoke<CloudUploadResult>("upload_cloud_artifact", { req }),
-  listAgentTools: () => invoke<Record<string, unknown>[]>("list_agent_tools")
+  listAgentTools: () => invoke<AgentToolSpec[]>("list_agent_tools"),
+  runCustomWorkflow: (input: CustomWorkflowInput) =>
+    invoke<CustomWorkflowRecord>("run_custom_workflow", { input }),
+  listCustomWorkflows: (limit = 50) =>
+    invoke<CustomWorkflowRecord[]>("list_custom_workflows", { limit })
 };
 
 export interface ClosingReport {
@@ -565,4 +569,43 @@ export interface CloudUploadResult {
   status_code?: number | null;
   sha256: string;
   message: string;
+}
+
+export interface AgentToolSpec {
+  name: string;
+  category: string;
+  mutates_state: boolean;
+  requires_identity: boolean;
+  requires_policy_guard: boolean;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CustomRule {
+  field: string;
+  op: "lte" | "gte" | "eq" | "neq" | "not_in" | string;
+  value: unknown;
+  rule_id?: string | null;
+}
+
+export interface CustomWorkflowInput {
+  domain: string;
+  action_name: string;
+  target_entity: string;
+  params: Record<string, unknown>;
+  rules: CustomRule[];
+  requires_human_review: boolean;
+}
+
+export interface CustomWorkflowRecord {
+  id: string;
+  domain: string;
+  action_name: string;
+  target_entity: string;
+  params_json: string;
+  verdict: string;
+  triggered_rule?: string | null;
+  reason: string;
+  receipt_sha256: string;
+  created_at: string;
 }

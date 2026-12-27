@@ -27,6 +27,7 @@ import {
   Sun,
   Webhook,
   Workflow,
+  Wrench,
   X,
   XCircle
 } from "lucide-react";
@@ -40,6 +41,8 @@ import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
 import { SystemHealthPage } from "./components/SystemHealthPage";
+import { ToolsExplorerPage } from "./components/ToolsExplorerPage";
+import { WorkflowsPage } from "./components/WorkflowsPage";
 import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
@@ -134,6 +137,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
+  const [workflowsOpen, setWorkflowsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
     "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
@@ -690,6 +695,8 @@ export default function App() {
                   setSettingsOpen(false);
                   setHistoryOpen(false);
                   setHealthOpen(false);
+                  setWorkflowsOpen(false);
+                  setToolsOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -712,10 +719,12 @@ export default function App() {
                     setSettingsOpen(false);
                     setHistoryOpen(false);
                     setHealthOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(false);
                     setScenariosPaneOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen && !historyOpen && !healthOpen
+                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen
                       ? "border border-accent/35 bg-accent/10 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -735,6 +744,8 @@ export default function App() {
                   onClick={() => {
                     setSettingsOpen(false);
                     setHealthOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(false);
                     setHistoryOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -756,6 +767,8 @@ export default function App() {
                   onClick={() => {
                     setSettingsOpen(false);
                     setHistoryOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(false);
                     setHealthOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -770,6 +783,49 @@ export default function App() {
                   </span>
                   <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
                     LIVE
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(false);
+                    setHealthOpen(false);
+                    setToolsOpen(false);
+                    setWorkflowsOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && workflowsOpen
+                      ? "border border-violet-500/40 bg-violet-500/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Workflow className="h-3.5 w-3.5 text-violet-400" />
+                    <span>Workflows</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(false);
+                    setHealthOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && toolsOpen
+                      ? "border border-cyan-500/40 bg-cyan-500/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Wrench className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Tools</span>
+                  </span>
+                  <span className="rounded-md border border-subtle bg-canvas/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                    22
                   </span>
                 </button>
               </div>
@@ -861,7 +917,7 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            {!settingsOpen && !historyOpen && !healthOpen && (
+            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && (
               <button
                 type="button"
                 onClick={() => setScenariosPaneOpen((v) => !v)}
@@ -883,9 +939,13 @@ export default function App() {
                   ? "Case History & Closing Desk"
                   : healthOpen
                     ? "System Health & Live Integrations"
-                    : selected
-                      ? selected.title
-                      : "Queue Control Center"}
+                    : workflowsOpen
+                      ? "Multi-Domain Custom Workflows"
+                      : toolsOpen
+                        ? "Typed Agent Tools Explorer (22)"
+                        : selected
+                          ? selected.title
+                          : "Queue Control Center"}
             </h1>
           </div>
 
@@ -995,10 +1055,16 @@ export default function App() {
               onOpenSettingsTab={(tab) => {
                 setHealthOpen(false);
                 setHistoryOpen(false);
+                setWorkflowsOpen(false);
+                setToolsOpen(false);
                 setSettingsOpen(true);
                 setSettingsTab(tab);
               }}
             />
+          ) : !settingsOpen && workflowsOpen ? (
+            <WorkflowsPage onToast={pushToast} />
+          ) : !settingsOpen && toolsOpen ? (
+            <ToolsExplorerPage onToast={pushToast} />
           ) : settingsOpen ? (
             <motion.div
               key="inline-settings"
