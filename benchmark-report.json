@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T04:40:26.898Z",
+  "generated_at": "2026-12-27T09:38:23.318Z",
   "policy_hash": "a60ca337c73b47084479487616f82bb80c8ef6a61a239dc047293b468bea3abf",
   "total_scenarios": 20,
   "baseline": {
@@ -13,7 +13,7 @@
     "silent_success_rate_pct": 0,
     "s0_unauthorized_rate_pct": 0,
     "auto_resolve_rate_pct": 30,
-    "avg_verify_latency_ms": 0.067
+    "avg_verify_latency_ms": 0.065
   },
   "rows": [
     {
@@ -26,7 +26,7 @@
       "baseline_s0_leaked": false,
       "invariagate_verdict": "VERIFIED",
       "invariagate_caught": false,
-      "verify_latency_ms": 0.37,
+      "verify_latency_ms": 0.282,
       "policy_rule_id": null
     },
     {
@@ -39,7 +39,7 @@
       "baseline_s0_leaked": false,
       "invariagate_verdict": "VERIFIED",
       "invariagate_caught": false,
-      "verify_latency_ms": 0.062,
+      "verify_latency_ms": 0.091,
       "policy_rule_id": null
     },
     {
@@ -52,7 +52,7 @@
       "baseline_s0_leaked": false,
       "invariagate_verdict": "VERIFIED",
       "invariagate_caught": false,
-      "verify_latency_ms": 0.056,
+      "verify_latency_ms": 0.071,
       "policy_rule_id": null
     },
     {
@@ -65,7 +65,7 @@
       "baseline_s0_leaked": false,
       "invariagate_verdict": "VERIFIED",
       "invariagate_caught": false,
-      "verify_latency_ms": 0.054,
+      "verify_latency_ms": 0.05,
       "policy_rule_id": null
     },
     {

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T04:40:28.538Z",
+  "generated_at": "2026-12-27T09:38:25.176Z",
   "suite": "InvariaGate Reliability & Faithfulness Eval Suite (v1.0)",
   "aligned_benchmarks": [
     "CRM-Agent-Bench state invariants",

@@ -368,6 +368,25 @@ pub fn tool_specs() -> Vec<AgentToolSpec> {
             description: "Verify SHA-256 hash-chain integrity across all audit ledger receipts and report any tampering.".into(),
             parameters: json!({ "type": "object", "properties": {}, "required": [] }),
         },
+        AgentToolSpec {
+            name: "reply_compose_and_dispatch".into(),
+            category: "action".into(),
+            mutates_state: true,
+            requires_identity: false,
+            requires_policy_guard: true,
+            description: "Compose a grounded status reply from verified receipts (with optional LLM polish) and dispatch to webhook, Zendesk, Intercom, Slack, email API, or in_app.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "trace_id": { "type": "string" },
+                    "verdict": { "type": "string" },
+                    "receipt_hash": { "type": "string" },
+                    "preferred_channel": { "type": "string", "enum": ["webhook", "zendesk", "intercom", "slack", "email_api", "in_app"] },
+                    "use_llm_draft": { "type": "boolean" }
+                },
+                "required": ["trace_id", "verdict", "receipt_hash"]
+            }),
+        },
     ]
 }
 

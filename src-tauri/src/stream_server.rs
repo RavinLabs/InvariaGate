@@ -262,6 +262,32 @@ async fn compliance_report_handler(State(state): State<StreamState>) -> Json<Val
     Json(serde_json::to_value(report).unwrap_or(json!({ "error": "report_failed" })))
 }
 
+async fn reply_channels_handler(State(state): State<StreamState>) -> Json<Value> {
+    let dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let list = crate::outbound_reply::list_channel_statuses(dir);
+    Json(serde_json::to_value(list).unwrap_or(json!([])))
+}
+
+async fn reply_dispatch_handler(
+    State(state): State<StreamState>,
+    Json(body): Json<crate::outbound_reply::ReplyDispatchRequest>,
+) -> (StatusCode, Json<Value>) {
+    let dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let res = crate::outbound_reply::compose_and_dispatch(dir, &body).await;
+    let code = if res.delivery_ok {
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_GATEWAY
+    };
+    (code, Json(serde_json::to_value(res).unwrap_or(json!({}))))
+}
+
 pub fn build_router(state: StreamState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
@@ -278,6 +304,8 @@ pub fn build_router(state: StreamState) -> Router {
             post(security_regression_handler),
         )
         .route("/api/v1/compliance/report", get(compliance_report_handler))
+        .route("/api/v1/reply/channels", get(reply_channels_handler))
+        .route("/api/v1/reply/dispatch", post(reply_dispatch_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
         .with_state(state)

@@ -7,6 +7,7 @@ pub mod integrations;
 pub mod ledger;
 pub mod models;
 pub mod monitor;
+pub mod outbound_reply;
 pub mod policy;
 pub mod providers;
 pub mod redact;
@@ -154,20 +155,36 @@ async fn execute_run(
         .await;
     }
 
-    // Fire HMAC-SHA256 outbound webhook asynchronously (non-blocking) if configured
+    // Fire grounded outbound reply + HMAC-SHA256 webhook asynchronously (non-blocking)
     if result.verdict == "VERIFIED" || result.verdict == "S0_BLOCKED" {
         let dir = data_dir();
         let ev = result.verdict.clone();
-        let payload = serde_json::json!({
-            "trace_id": result.trace_id,
-            "mode": result.mode,
-            "verdict": result.verdict,
-            "chaos_mode": result.chaos_mode,
-            "policy_rule_id": result.policy_rule_id,
-            "receipt_hash": result.receipt_hash
-        });
+        let use_llm = input.provider != "offline-demo" && result.verdict == "VERIFIED";
+        let facts = outbound_reply::GroundedReplyFacts {
+            trace_id: result.trace_id.clone(),
+            domain: None,
+            action_type: Some("verified_operation".to_string()),
+            target_id: Some(result.trace_id.clone()),
+            verdict: result.verdict.clone(),
+            summary: result.claimed_summary.clone(),
+            receipt_hash: result.receipt_hash.clone(),
+            reviewer_note: result.policy_reason.clone(),
+            source_channel: None,
+            recipient: None,
+            thread_id: None,
+        };
         tokio::spawn(async move {
-            let _ = webhook::dispatch_event(&dir, &ev, &payload, false).await;
+            let _ = outbound_reply::compose_and_dispatch(
+                &dir,
+                &outbound_reply::ReplyDispatchRequest {
+                    facts,
+                    preferred_channel: Some("webhook".to_string()),
+                    custom_message: None,
+                    use_llm_draft: use_llm,
+                    event_type: Some(ev),
+                },
+            )
+            .await;
         });
     }
 
@@ -367,17 +384,34 @@ fn resolve_hitl_item(
         "approve" => "HITL_APPROVED",
         "reject" => "HITL_REJECTED",
         _ => "HITL_RETRIED",
+    }
+    .to_string();
+    let facts = outbound_reply::GroundedReplyFacts {
+        trace_id: item.trace_id.clone(),
+        domain: None,
+        action_type: Some(item.reason_code.clone()),
+        target_id: Some(item.id.clone()),
+        verdict: ev.clone(),
+        summary: format!("Human decision '{}' recorded", decision),
+        receipt_hash: item.trace_id.clone(),
+        reviewer_note: reviewer_note.clone(),
+        source_channel: None,
+        recipient: None,
+        thread_id: item.ticket_id.clone(),
     };
-    let payload = serde_json::json!({
-        "id": item.id,
-        "trace_id": item.trace_id,
-        "decision": decision,
-        "status": item.status,
-        "reviewer_note": reviewer_note
-    });
+    let use_llm = decision == "approve";
     std::thread::spawn(move || {
         if let Ok(rt) = tokio::runtime::Runtime::new() {
-            rt.block_on(webhook::dispatch_event(&dir, ev, &payload, false));
+            rt.block_on(outbound_reply::compose_and_dispatch(
+                &dir,
+                &outbound_reply::ReplyDispatchRequest {
+                    facts,
+                    preferred_channel: Some("webhook".to_string()),
+                    custom_message: None,
+                    use_llm_draft: use_llm,
+                    event_type: Some(ev),
+                },
+            ));
         }
     });
     Ok(item)
@@ -939,6 +973,18 @@ fn generate_compliance_report(state: State<'_, AppState>) -> guard_gateway::Comp
 }
 
 #[tauri::command]
+fn list_reply_channels() -> Vec<outbound_reply::ReplyChannelStatus> {
+    outbound_reply::list_channel_statuses(&data_dir())
+}
+
+#[tauri::command]
+async fn compose_and_send_reply(
+    req: outbound_reply::ReplyDispatchRequest,
+) -> outbound_reply::ReplyDispatchResult {
+    outbound_reply::compose_and_dispatch(&data_dir(), &req).await
+}
+
+#[tauri::command]
 fn execute_agent_read_tool(
     state: State<'_, AppState>,
     tool_name: String,
@@ -1090,6 +1136,8 @@ pub fn run() {
             evaluate_guard_action,
             run_security_regression,
             generate_compliance_report,
+            list_reply_channels,
+            compose_and_send_reply,
             list_db_connections,
             save_db_connection,
             delete_db_connection,

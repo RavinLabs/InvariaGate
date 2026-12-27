@@ -162,7 +162,11 @@ export const api = {
   runSecurityRegression: () =>
     invoke<SecurityRegressionReport>("run_security_regression"),
   generateComplianceReport: () =>
-    invoke<ComplianceReport>("generate_compliance_report")
+    invoke<ComplianceReport>("generate_compliance_report"),
+  listReplyChannels: () =>
+    invoke<ReplyChannelStatus[]>("list_reply_channels"),
+  composeAndSendReply: (req: ReplyDispatchRequest) =>
+    invoke<ReplyDispatchResult>("compose_and_send_reply", { req })
 };
 
 export interface ClosingReport {
@@ -440,4 +444,44 @@ export interface ComplianceReport {
   guard_counters: GuardTelemetryCounters;
   controls_summary: Record<string, unknown>;
   markdown: string;
+}
+
+export interface ReplyChannelStatus {
+  channel: string;
+  configured: boolean;
+  mode: string;
+  note: string;
+}
+
+export interface GroundedReplyFacts {
+  trace_id: string;
+  domain?: string | null;
+  action_type?: string | null;
+  target_id?: string | null;
+  verdict: string;
+  summary: string;
+  receipt_hash: string;
+  reviewer_note?: string | null;
+  source_channel?: string | null;
+  recipient?: string | null;
+  thread_id?: string | null;
+}
+
+export interface ReplyDispatchRequest {
+  facts: GroundedReplyFacts;
+  preferred_channel?: string | null;
+  custom_message?: string | null;
+  use_llm_draft: boolean;
+  event_type?: string | null;
+}
+
+export interface ReplyDispatchResult {
+  channel_used: string;
+  draft_source: string;
+  message: string;
+  message_sha256: string;
+  delivery_ok: boolean;
+  status_code?: number | null;
+  detail: string;
+  dispatched_at_utc: string;
 }

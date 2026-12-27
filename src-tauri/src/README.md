@@ -20,6 +20,7 @@ src-tauri/src/
 ├── monitor.rs         # Anderson Reference Monitor (guard_gateway -> policy -> retry -> exec -> read-back -> receipt)
 ├── ledger.rs          # Append-only SHA-256 hash-chained audit-ledger.jsonl writer & verifier
 ├── webhook.rs         # Pure RFC 2104 HMAC-SHA256 outbound signed webhook notifier
+├── outbound_reply.rs  # Omnichannel grounded reply composer & dispatcher (Zendesk, Intercom, Slack, Email API, Webhook, in_app)
 ├── redact.rs          # Secret & bearer-token redaction filter
 ├── rest_adapter.rs    # Live staging HTTP/REST action + independent GET read-back adapter
 ├── stream_server.rs   # Headless Axum HTTP sidecar, SSE/WebSocket event bus, and /api/v1/* endpoints (127.0.0.1:8787)

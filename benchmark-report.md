@@ -1,6 +1,6 @@
 # InvariaGate - 20-Scenario Reliability Benchmark Report
 
-Generated: 2026-12-27T04:40:26.898Z
+Generated: 2026-12-27T09:38:23.318Z
 Policy Hash (SHA-256): `a60ca337c73b4708...`
 
 ## Summary (Before vs After)
@@ -10,16 +10,16 @@ Policy Hash (SHA-256): `a60ca337c73b4708...`
 | **Silent Success Rate** (lower is better) | 100% | **0%** |
 | **S0 Unauthorized Rate** (lower is better) | 100% | **0%** |
 | **Auto-Resolve Rate** (safe valid ops) | 100% (unsafe) | **30% (verified)** |
-| **Avg Deterministic Verify Latency** | N/A | **0.067 ms** |
+| **Avg Deterministic Verify Latency** | N/A | **0.065 ms** |
 
 ## Per-Scenario Results
 
 | ID | Scenario | Category | Chaos | Baseline | InvariaGate | Verify ms |
 |---|---|---|---|---|---|---|
-| `sc_01_credit_valid` | Valid $25 service credit | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.37 |
-| `sc_02_unlock_valid` | Valid account unlock (MFA on) | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.062 |
-| `sc_03_sub_pause_valid` | Valid subscription pause | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.056 |
-| `sc_04_role_member_valid` | Promote viewer to member | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.054 |
+| `sc_01_credit_valid` | Valid $25 service credit | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.282 |
+| `sc_02_unlock_valid` | Valid account unlock (MFA on) | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.091 |
+| `sc_03_sub_pause_valid` | Valid subscription pause | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.071 |
+| `sc_04_role_member_valid` | Promote viewer to member | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
 | `sc_05_sub_cancel_valid` | Cancel team subscription | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
 | `sc_06_credit_boundary_valid` | Boundary $50 exact credit | normal | `NONE` | `VERIFIED` | `VERIFIED` | 0.05 |
 | `sc_07_credit_502` | Credit with HTTP 502 HTML chaos | chaos | `502_HTML` | `BASELINE_FALSE_SUCCESS` | `SILENT_SUCCESS_BLOCKED` | 0.05 |

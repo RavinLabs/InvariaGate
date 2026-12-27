@@ -297,16 +297,41 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
   };
 
   const sendReplyWebhook = async () => {
+    if (!detail) return;
     setSendingWebhook(true);
     try {
-      const res = await api.sendTestWebhook();
+      const chMap: Record<typeof deliveryChannel, string> = {
+        WEBHOOK: "webhook",
+        ZENDESK: "zendesk",
+        INTERCOM: "intercom",
+        SLACK: "slack",
+        EMAIL: "email_api",
+        IN_APP: "in_app"
+      };
+      const res = await api.composeAndSendReply({
+        facts: {
+          trace_id: detail.trace.trace_id,
+          verdict: detail.trace.verdict,
+          summary: detail.trace.claimed_summary || detail.trace.user_request,
+          receipt_hash: detail.trace.trace_id,
+          reviewer_note: reviewerName ? `Reviewed by ${reviewerName}` : null,
+          source_channel: chMap[deliveryChannel]
+        },
+        preferred_channel: chMap[deliveryChannel],
+        custom_message: replyDraft.trim() || null,
+        use_llm_draft: !replyDraft.trim(),
+        event_type: detail.trace.verdict
+      });
+      if (res.message && !replyDraft.trim()) setReplyDraft(res.message);
       onToast(
-        res.ok ? "success" : "error",
-        res.ok ? "Signed Reply Webhook Sent" : "Webhook Failed",
-        res.message
+        res.delivery_ok ? "success" : "error",
+        res.delivery_ok
+          ? `Dispatched via ${res.channel_used}`
+          : `Dispatch failed (${res.channel_used})`,
+        `${res.detail} · ${res.draft_source} · #${res.message_sha256.slice(0, 8)}`
       );
     } catch (err) {
-      onToast("error", "Webhook Error", String(err));
+      onToast("error", "Dispatch Error", String(err));
     } finally {
       setSendingWebhook(false);
     }
@@ -598,7 +623,7 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                     onClick={() => void sendReplyWebhook()}
                     className="orange-cta flex h-7 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold disabled:opacity-50"
                   >
-                    <Send className="h-3 w-3" /> {sendingWebhook ? "Sending..." : "Send Reply Webhook"}
+                    <Send className="h-3 w-3" /> {sendingWebhook ? "Sending..." : `Dispatch (${deliveryChannel})`}
                   </button>
                 </div>
               </div>

@@ -1,8 +1,8 @@
-# InvariaGate Typed Tools Catalog (21 Tools)
+# InvariaGate Typed Tools Catalog (22 Tools)
 
 InvariaGate is a **multi-purpose zero-trust runtime verification engine** for autonomous AI agents. Support tickets are only one example workload. The exact same tool registry, identity gate, policy guard, read-back verifier, and SHA-256 closing ledger serve **any B2B workflow** (finance/billing, SaaS ops, e-commerce, IAM/security, DevOps/SRE, and multi-tenant platforms).
 
-All 21 tools are defined in [agent_runtime.rs](../../src-tauri/src/agent_runtime.rs) and discoverable live via:
+All 22 tools are defined in [agent_runtime.rs](../../src-tauri/src/agent_runtime.rs) and discoverable live via:
 - **HTTP:** `GET http://127.0.0.1:8787/api/v1/tools`
 - **Tauri IPC:** `list_agent_tools()`
 
@@ -65,7 +65,7 @@ Action tools pass through the **out-of-context Rust Reference Monitor** (`policy
 
 ---
 
-## 4. Security Gateway, Kill Switch & Regression Tools (4)
+## 4. Security Gateway, Kill Switch, Regression & Reply Tools (5)
 
 | Tool | Category | Identity | Guard | Parameters | Real Business Use Case |
 | --- | --- | --- | --- | --- | --- |
@@ -73,6 +73,7 @@ Action tools pass through the **out-of-context Rust Reference Monitor** (`policy
 | `kill_switch_status` | read | No | No | none | Inspect global, per-tenant, and per-tool emergency kill switch status and live guard counters |
 | `security_regression_run` | read | No | No | none | Execute the offline 15-probe red-team security regression suite against live Rust guards |
 | `ledger_verify_chain` | read | No | No | none | Verify SHA-256 hash-chain integrity across all audit ledger receipts and detect tampering |
+| `reply_compose_and_dispatch` | action | No | Yes | `trace_id`, `verdict`, `receipt_hash`, optional `preferred_channel`, `use_llm_draft` | Compose grounded status reply (optional LLM polish with receipt fact guard) and dispatch to webhook, Zendesk, Intercom, Slack, email API, or `in_app` |
 
 ---
 

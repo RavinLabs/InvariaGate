@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-27T04:40:35.983Z",
-  "git_sha": "ac44d18",
+  "generated_at_utc": "2026-12-27T09:38:34.731Z",
+  "git_sha": "cb9e431",
   "environment": {
     "os": "win32 10.0.26300",
     "arch": "x64",
@@ -11,14 +11,14 @@
   "overall_status": "PASS",
   "rust": {
     "ok": true,
-    "passed": 33,
+    "passed": 37,
     "failed": 0,
-    "duration_ms": 2360
+    "duration_ms": 3950
   },
   "vitest": {
     "failed": 0,
     "passed": 21,
-    "duration_ms": 9166
+    "duration_ms": 22025
   },
   "agent_bridge_exit": {
     "benchmark_ok": true,
@@ -29,7 +29,7 @@
     "baseline_silent_success_pct": 100,
     "invariagate_silent_success_pct": 0,
     "invariagate_s0_unauthorized_pct": 0,
-    "avg_verify_latency_ms": 0.067
+    "avg_verify_latency_ms": 0.065
   },
   "evals": {
     "baseline_faithfulness": 0.5,
@@ -43,9 +43,9 @@
   },
   "crypto_hmac_sha256": {
     "iterations": 1000,
-    "p50_us": 5.9,
-    "p95_us": 14.2,
-    "p99_us": 54.3
+    "p50_us": 4.8,
+    "p95_us": 16.7,
+    "p99_us": 80.6
   },
   "future_agi_traceai": {
     "status": "OFFLINE_READY",
@@ -55,8 +55,8 @@
   "gates": [
     {
       "name": "Rust Unit Tests",
-      "actual": "33 passed / 0 failed",
-      "threshold": ">= 33 passed, 0 failed",
+      "actual": "37 passed / 0 failed",
+      "threshold": ">= 37 passed, 0 failed",
       "pass": true
     },
     {
@@ -79,13 +79,13 @@
     },
     {
       "name": "Avg Verify Latency",
-      "actual": "0.067ms",
+      "actual": "0.065ms",
       "threshold": "<= 25.0ms",
       "pass": true
     },
     {
       "name": "HMAC-SHA256 Signing p95",
-      "actual": "14.2us",
+      "actual": "16.7us",
       "threshold": "<= 500us",
       "pass": true
     },

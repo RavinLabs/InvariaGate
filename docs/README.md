@@ -37,6 +37,7 @@ flowchart LR
 - [AGENT-RUNTIME-AND-TOOLS.md](backend/AGENT-RUNTIME-AND-TOOLS.md) - Native Rust agent runtime, SHA-256 customer identity verification, 21 typed read/write SQL tools, allowlist protection, and `GET /api/v1/tools`.
 - [TOOLS-CATALOG.md](backend/TOOLS-CATALOG.md) - Complete 21-tool catalog grouped by business workflow (Schema/Read, Policy-Gated Actions, Multi-Tenant, Terminal Guard, Security Gateway, Callbacks).
 - [SECURITY-GATEWAY-AND-REGRESSION.md](backend/SECURITY-GATEWAY-AND-REGRESSION.md) - Fail-closed kill switch, sliding-window rate limiter, prompt-injection/SSRF/secret scanner, evidence gate, HMAC-SHA256 action permits, offline 15-probe red-team regression suite, and compliance export.
+- [OMNICHANNEL-REPLY-AND-AUTO-RESUME.md](backend/OMNICHANNEL-REPLY-AND-AUTO-RESUME.md) - Direct Zendesk, Intercom, Slack, HTTPS email API, HMAC webhook, and `in_app` reply dispatch with grounded LLM polish, fact guard, and post-approval auto-resume.
 - [WEBHOOKS-AND-TERMINAL-GUARD.md](backend/WEBHOOKS-AND-TERMINAL-GUARD.md) - RFC 2104 HMAC-SHA256 outbound webhooks, `terminal_guard.rs` command risk classifier, live PTY approval gate, and honest connector scope.
 - [MULTI-TENANT-AND-INTEGRATIONS.md](backend/MULTI-TENANT-AND-INTEGRATIONS.md) - Multi-company isolated SQLite schema (`finpay`, `cloudgrid`, `cartflow`), per-company credit caps, duplicate-charge detection, and live Stripe/Zendesk/Shopify HTTPS connectors.
 
