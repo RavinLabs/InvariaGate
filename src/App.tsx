@@ -1045,12 +1045,13 @@ export default function App() {
                 {scenariosPaneOpen && (
               <motion.div
                 initial={{ opacity: 0, width: 0 }}
-                animate={{ opacity: 1, width: 256 }}
+                animate={{ opacity: 1, width: 268 }}
                 exit={{ opacity: 0, width: 0 }}
                 transition={{ duration: 0.16 }}
-                className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-subtle/70 bg-canvas/25"
+                className="flex min-h-0 shrink-0 flex-col overflow-hidden"
               >
-                <div className="flex min-h-0 w-[256px] flex-1 flex-col">
+                <div className="flex min-h-0 w-[268px] flex-1 flex-col p-2.5 pr-1">
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-subtle/80 bg-panel/75 shadow-sm">
                   <ScenarioSidebarList
                     scenarios={allScenarios}
                     selectedId={selected?.id}
@@ -1089,13 +1090,14 @@ export default function App() {
                     }}
                     onResetDb={() => void api.resetSeedState().then(() => refreshAll())}
                   />
+                  </div>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
           {/* Real-Time Queue + Worker Pool + Sparkline + Approval Desk */}
-          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4">
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <QueueControlCenter
             waitingJobs={waitingJobs}
             activeWorkers={activeWorkers}
