@@ -33,10 +33,12 @@ flowchart LR
 - [CHAOS-AND-FAULT-INJECTION.md](backend/CHAOS-AND-FAULT-INJECTION.md) - All fault modes (`502_HTML`, `SILENT_DROP`, `PARTIAL_MUTATION`, `STALE_VERSION`, `DUPLICATE_WRITE`) with Baseline vs InvariaGate comparisons.
 - [PROVIDER-AND-CLI-DISCOVERY.md](backend/PROVIDER-AND-CLI-DISCOVERY.md) - `rig-core` typed tools, live `models.dev` enrichment, `detect_local_clis`, `codex login`, and command sanitization.
 - [LIVE-REST-TARGET-ADAPTER.md](backend/LIVE-REST-TARGET-ADAPTER.md) - Live staging HTTP/REST action + independent `GET` read-back verification adapter.
+- [DATABASE-CONNECTORS.md](backend/DATABASE-CONNECTORS.md) - Universal Database Connections (`sqlite-bundled`, `sqlite-file`, `rest`, `postgres`, `mysql`, `mongodb`, `redis`), credential masking, IPC commands, and honest driver scope.
+- [AGENT-RUNTIME-AND-TOOLS.md](backend/AGENT-RUNTIME-AND-TOOLS.md) - Native Rust agent runtime, SHA-256 customer identity verification, 11 typed read/write SQL tools, allowlist protection, and `GET /api/v1/tools`.
 
 ### 3. Frontend (`docs/frontend/`)
 - [UI-ARCHITECTURE.md](frontend/UI-ARCHITECTURE.md) - Floating rounded-square 3-panel layout, browser-style right drawer tabs, smooth `rAF` drag-to-resize, and dual-theme Liquid Glass tokens.
-- [COMPONENTS-GUIDE.md](frontend/COMPONENTS-GUIDE.md) - Component contracts for `ProviderSetupPanel`, `ComposerModelPicker`, `AnimatedSelect`, `ScenarioSidebarList`, `TerminalDrawer`, `PipelineStrip`, `StateDiff`, and `OpenUI Live`.
+- [COMPONENTS-GUIDE.md](frontend/COMPONENTS-GUIDE.md) - Component contracts for `QueueControlCenter`, `DatabaseConnectionsPanel`, `ProviderSetupPanel`, `ComposerModelPicker`, `AnimatedSelect`, `ScenarioSidebarList`, `TerminalDrawer`, `PipelineStrip`, `StateDiff`, and `OpenUI Live`.
 
 ### 4. Observability & Evaluation (`docs/observability/`)
 - [FUTURE-AGI-TRACING.md](observability/FUTURE-AGI-TRACING.md) - `@traceai/fi-core` 5-span OpenTelemetry waterfall, `fi.span.kind` mappings, zero-OpenAI-key support, `.env` auto-loading, and PII redaction.

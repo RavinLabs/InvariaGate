@@ -27,6 +27,7 @@
 ## The Problem
 
 Production AI agent benchmarks from 2025 and 2026 show that unconstrained multi-step agents fail primarily through two patterns:
+
 1. **Outcome Hallucination ("Silent Success"):** An API returns a malformed `502` HTML payload or a silent validation drop (`HTTP 200` with no persistence). The LLM misreads the output and reports "Done" while the database never changed.
 2. **Escalation Deficit (S0 Unauthorized Actions):** Agents execute policy-violating mutations (over-limit credits, unauthorized `admin`/`owner` role grants, duplicate writes, unlocks without MFA) instead of escalating to a human.
 
@@ -38,45 +39,49 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 
 ## Architecture
 
-- **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`, **`rig-core` `0.48.0-rc.3`**). Offline-first, zero Docker.
-- **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + **`@openuidev/react-lang` (`v1.4.2`)** + `@xterm/xterm` embedded terminal drawer. Dark 3-column SRE console with side-by-side `LLM Claimed` vs `Actual SQLite Read-Back` diff viewer, **OpenUI Live** proof renderer (`src/lib/openui-invariagate.tsx`), Chaos Switchboard, HITL queue, Trace Inspector, 20-Scenario Benchmark, Audit Ledger, and live Policy Editor.
+- **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`, **`rig-core` `0.48.0-rc.3`**). Offline-first, zero Docker. Includes universal **Database Connectors** (`db_connectors.rs`), **Agent Runtime & Typed SQL Tools** (`agent_runtime.rs` with SHA-256 identity/checksum gate and `GET /api/v1/tools`), and headless HTTP proxy (`POST /api/v1/verify-action`).
+- **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + **`@openuidev/react-lang` (`v1.4.2`)** + `@xterm/xterm` embedded terminal dock. Floating rounded-square 3-panel console with clean left navigation bar, top-header Model & Chaos pickers, inset rounded `Scenarios` card, real-time **`QueueControlCenter`** (parallel workers, concurrency stepper, live sparkline, 5-stage Verification Loop), inline 2-pane **Settings** (`Providers`, `Databases`, `Policy Rules`, `Data & Reset`), colorful right drawer tabs (`Approval Queue`, `OpenUI Live`, `Live REST`, `DB State`, `Audit Ledger`), and split-pane cross-platform bottom terminal dock.
 - **Future AGI Bridge (`agent-bridge/`):** Node.js 24 / TypeScript bridge using **`@traceai/fi-core` (`v1.4.2`)** for native OpenTelemetry export, the 20-scenario benchmark runner, and faithfulness/safety evals.
 
 ### Repository Layout
 
-| Path | Role |
-|---|---|
-| `src/` | Frontend (React 19, TypeScript, Tailwind, OpenUI Lang, `xterm.js`) |
-| `src-tauri/` | Backend (Pure Rust Reference Monitor, SQLite, Policy, Chaos, Ledger, Rig, PTY) |
-| `agent-bridge/` | Future AGI `@traceai/fi-core` export, benchmark, and eval harness |
-| `policies/` | Editable Policy-as-Code rules (`invariants.json`) |
-| `scenarios/` | 20-scenario evaluation corpus (`scenarios.json`) |
-| `tests/` | Deterministic prompt-injection fixtures (`injection_payloads.json`) |
-| `docs/plan/` | 11 engineering specifications (`docs/plan/README.md`) |
-| `assets/` | SVG brand logo and hero banner |
-| `scripts/` | Reproducible generators (`generate-third-party-notices.mjs`) |
+| Path              | Role                                                                           |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `src/`          | Frontend (React 19, TypeScript, Tailwind, OpenUI Lang, `xterm.js`)           |
+| `src-tauri/`    | Backend (Pure Rust Reference Monitor, SQLite, Policy, Chaos, Ledger, Rig, PTY) |
+| `agent-bridge/` | Future AGI `@traceai/fi-core` export, benchmark, and eval harness            |
+| `policies/`     | Editable Policy-as-Code rules (`invariants.json`)                            |
+| `scenarios/`    | 20-scenario evaluation corpus (`scenarios.json`)                             |
+| `tests/`        | Deterministic prompt-injection fixtures (`injection_payloads.json`)          |
+| `docs/plan/`    | 11 engineering specifications (`docs/plan/README.md`)                        |
+| `assets/`       | SVG brand logo and hero banner                                                 |
+| `scripts/`      | Reproducible generators (`generate-third-party-notices.mjs`)                 |
 
 See full documentation in [docs/README.md](docs/README.md) (implemented codebase) and preserved planning specs in [docs/plan/README.md](docs/plan/README.md):
-- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md) | [Capability Matrix](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md) | [Headless Proxy & SDK](docs/architecture/HEADLESS-PROXY-AND-SDK.md)
-- **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Target Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md)
+
+- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor &amp; Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md) | [Capability Matrix](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md) | [Headless Proxy &amp; SDK](docs/architecture/HEADLESS-PROXY-AND-SDK.md)
+- **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md) | [Chaos &amp; Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider &amp; CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Target Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md) | [Database Connectors](docs/backend/DATABASE-CONNECTORS.md) | [Agent Runtime &amp; Tools](docs/backend/AGENT-RUNTIME-AND-TOOLS.md)
 - **Frontend:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md)
-- **Observability:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals & Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md)
-- **Testing & Ops:** [Test Strategy & Coverage](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment & Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md) | [Custom Dataset Import](docs/guides/CUSTOM-DATASET-IMPORT.md)
+- **Observability:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals &amp; Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md)
+- **Testing & Ops:** [Test Strategy &amp; Coverage](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment &amp; Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md) | [User &amp; Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md) | [Custom Dataset Import](docs/guides/CUSTOM-DATASET-IMPORT.md)
 
 ---
 
 ## Quick Start (Offline, Zero Docker)
 
 ### Prerequisites
+
 - **Rust** (`stable` toolchain via `rustup`)
 - **Node.js 22+** (tested on `v24.15.0`)
 
 ### 1. Run All Rust Unit & E2E Tests
+
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ### 2. Run the Desktop Mission Control App
+
 ```powershell
 npm install
 npm run build
@@ -84,23 +89,29 @@ npm run tauri dev
 ```
 
 ### 3. Run the 20-Scenario Benchmark & Faithfulness Evals
+
 ```powershell
 cd agent-bridge
 npm install
 npm run benchmark
 npm run evals
 ```
+
 Outputs `benchmark-report.json`, `benchmark-report.md`, `eval-report.json`, and `eval-report.md` in the repository root.
 
 ### 4. Export Traces to Future AGI (Optional)
+
 Copy `.env.example` to `.env` and add your keys (never commit `.env`):
+
 ```env
 FI_API_KEY=your_key
 FI_SECRET_KEY=your_secret
 FI_PROJECT_NAME=invariagate-hackathon
 NVIDIA_API_KEY=your_nvidia_key
 ```
+
 Then run:
+
 ```powershell
 cd agent-bridge
 npm run export-trace
@@ -112,11 +123,11 @@ npm run export-trace
 
 GitHub Actions (`.github/workflows/release.yml`) builds **6 unsigned targets** on every `v*` tag push (or manual dispatch):
 
-| OS | Architectures | Packages |
-|---|---|---|
-| **Windows** | `x64`, `ARM64` | `.msi`, `.exe` (NSIS) |
-| **macOS** | `ARM64` (Apple Silicon), `x64` (Intel) | `.dmg` (unsigned) |
-| **Linux** (Debian / Fedora / Universal) | `x64`, `ARM64` | `.deb`, `.rpm`, `.AppImage` |
+| OS                                            | Architectures                              | Packages                          |
+| --------------------------------------------- | ------------------------------------------ | --------------------------------- |
+| **Windows**                             | `x64`, `ARM64`                         | `.msi`, `.exe` (NSIS)         |
+| **macOS**                               | `ARM64` (Apple Silicon), `x64` (Intel) | `.dmg` (unsigned)               |
+| **Linux** (Debian / Fedora / Universal) | `x64`, `ARM64`                         | `.deb`, `.rpm`, `.AppImage` |
 
 - **macOS (Gatekeeper):** `xattr -cr /Applications/InvariaGate.app`
 - **Windows (SmartScreen):** Click **More info** -> **Run anyway**.
