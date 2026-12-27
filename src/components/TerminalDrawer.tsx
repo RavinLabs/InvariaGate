@@ -10,12 +10,15 @@ import {
   Minimize2,
   MoreHorizontal,
   Plus,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldX,
   SplitSquareHorizontal,
   Terminal as TerminalIcon,
   Trash2,
   X
 } from "lucide-react";
-import { api } from "../api";
+import { api, type CommandClassification } from "../api";
 import type { HitlItem, TraceDetail } from "../types";
 
 interface ShellInfo {
@@ -202,6 +205,9 @@ export function TerminalDrawer({
   const [maximized, setMaximized] = useState(false);
   const [shellMenuOpen, setShellMenuOpen] = useState(false);
   const [cmdMenuOpen, setCmdMenuOpen] = useState(false);
+  const [guardInput, setGuardInput] = useState("");
+  const [guardResult, setGuardResult] = useState<CommandClassification | null>(null);
+  const [guardError, setGuardError] = useState<string | null>(null);
   const sessionsRef = useRef<Record<string, string | null>>({});
   const shellMenuRef = useRef<HTMLDivElement | null>(null);
   const cmdMenuRef = useRef<HTMLDivElement | null>(null);
@@ -535,18 +541,129 @@ export function TerminalDrawer({
           }`}
         >
           <div className="h-full p-2.5">
-            <div className={tab === "pty" ? "flex h-full w-full gap-2" : "hidden"}>
-              {panes.map((pane) => (
-                <TerminalPane
-                  key={pane.id}
-                  pane={pane}
-                  active={pane.id === activePaneId}
-                  canClose={panes.length > 1}
-                  onFocus={() => setActivePaneId(pane.id)}
-                  onClose={() => closePane(pane.id)}
-                  registerSession={registerSession}
+            <div className={tab === "pty" ? "flex h-full w-full flex-col gap-2" : "hidden"}>
+              {/* Guarded AI Command Bar (terminal_guard.rs -> live PTY) */}
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-subtle/70 bg-panel/80 px-2 py-1.5">
+                <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <ShieldCheck className="h-3 w-3 text-emerald-400" /> Guard
+                </span>
+                <input
+                  value={guardInput}
+                  onChange={(e) => {
+                    setGuardInput(e.target.value);
+                    setGuardError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && guardInput.trim()) {
+                      e.preventDefault();
+                      setGuardError(null);
+                      void api
+                        .classifyTerminalCommand(guardInput.trim())
+                        .then(setGuardResult)
+                        .catch((err) => setGuardError(String(err)));
+                    }
+                  }}
+                  placeholder="Propose AI command (e.g. git status, rm -rf /)..."
+                  className="min-w-[160px] flex-1 bg-transparent font-mono text-[11px] text-primary outline-none placeholder:text-muted/70"
                 />
-              ))}
+                <button
+                  type="button"
+                  disabled={!guardInput.trim()}
+                  onClick={() => {
+                    setGuardError(null);
+                    void api
+                      .classifyTerminalCommand(guardInput.trim())
+                      .then(setGuardResult)
+                      .catch((err) => setGuardError(String(err)));
+                  }}
+                  className="rounded-lg border border-subtle bg-elevated px-2.5 py-0.5 text-[10px] font-semibold text-primary transition hover:border-accent/50 disabled:opacity-45"
+                >
+                  Check
+                </button>
+                {guardResult && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      title={guardResult.reason}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[9px] font-semibold ${
+                        guardResult.risk === "SAFE_READ"
+                          ? "border-verified/40 bg-verified/12 text-verified"
+                          : guardResult.risk === "WRITE_NEEDS_APPROVAL"
+                            ? "border-amber-500/40 bg-amber-500/12 text-amber-400"
+                            : "border-mismatch/40 bg-mismatch/12 text-mismatch"
+                      }`}
+                    >
+                      {guardResult.risk === "SAFE_READ" ? (
+                        <ShieldCheck className="h-3 w-3" />
+                      ) : guardResult.risk === "WRITE_NEEDS_APPROVAL" ? (
+                        <ShieldAlert className="h-3 w-3" />
+                      ) : (
+                        <ShieldX className="h-3 w-3" />
+                      )}
+                      {guardResult.risk}
+                      <span className="text-muted">#{guardResult.command_sha256.slice(0, 6)}</span>
+                    </span>
+                    {guardResult.risk !== "BLOCKED_DANGEROUS" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sid = sessionsRef.current[activePaneId];
+                          if (!sid) {
+                            setGuardError("No active PTY session yet.");
+                            return;
+                          }
+                          void api
+                            .executeGuardedTerminalCommand(
+                              sid,
+                              guardResult.command,
+                              guardResult.requires_approval
+                            )
+                            .then(() => {
+                              setGuardInput("");
+                              setGuardResult(null);
+                              setGuardError(null);
+                            })
+                            .catch((err) => setGuardError(String(err)));
+                        }}
+                        className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold transition ${
+                          guardResult.risk === "SAFE_READ"
+                            ? "bg-verified/20 text-verified hover:bg-verified/30"
+                            : "bg-amber-500/20 text-amber-400 hover:bg-amber-500/30"
+                        }`}
+                      >
+                        {guardResult.risk === "SAFE_READ" ? "Run Live" : "Approve & Run"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuardResult(null);
+                        setGuardError(null);
+                      }}
+                      className="rounded p-0.5 text-muted hover:text-primary"
+                      aria-label="Clear command check"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+                {guardError && (
+                  <span className="font-mono text-[9px] text-mismatch">{guardError}</span>
+                )}
+              </div>
+
+              <div className="flex min-h-0 w-full flex-1 gap-2">
+                {panes.map((pane) => (
+                  <TerminalPane
+                    key={pane.id}
+                    pane={pane}
+                    active={pane.id === activePaneId}
+                    canClose={panes.length > 1}
+                    onFocus={() => setActivePaneId(pane.id)}
+                    onClose={() => closePane(pane.id)}
+                    registerSession={registerSession}
+                  />
+                ))}
+              </div>
             </div>
 
             {tab === "spans" && (
