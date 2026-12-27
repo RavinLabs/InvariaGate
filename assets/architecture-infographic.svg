@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="InvariaGate Rust-First Zero-Trust Architecture Infographic">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070b12"/>
+      <stop offset="50%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#070d16"/>
+    </linearGradient>
+    <linearGradient id="emeraldLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.2"/>
+      <stop offset="50%" stop-color="#10b981" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="rustGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.04"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.6" opacity="0.45"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="500" rx="18" fill="url(#bg)" stroke="#1e293b" stroke-width="1.5"/>
+  <rect width="1200" height="500" rx="18" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <text x="40" y="48" fill="#10b981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="2">INVARIA_GATE // ARCHITECTURE BLUEPRINT v0.1.0</text>
+  <text x="40" y="78" fill="#f1f5f9" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="24" font-weight="700">Rust Owns the Guardrails. The LLM Only Proposes.</text>
+  <line x1="40" y1="96" x2="1160" y2="96" stroke="url(#emeraldLine)" stroke-width="1.5"/>
+
+  <!-- Zone 1: Untrusted AI Layer -->
+  <rect x="40" y="122" width="280" height="295" rx="14" fill="#13111c" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <rect x="56" y="138" width="176" height="22" rx="11" fill="#f59e0b" fill-opacity="0.16" stroke="#f59e0b" stroke-opacity="0.5"/>
+  <text x="68" y="153" fill="#fbbf24" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="1">ZONE 01 // UNTRUSTED</text>
+  <text x="56" y="186" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="16" font-weight="700">AI Proposer (Second)</text>
+  <text x="56" y="206" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">Language &amp; UX smoothness only.</text>
+  <text x="56" y="222" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">Never holds DB write authority.</text>
+
+  <rect x="56" y="244" width="248" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="70" y="264" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="11" font-weight="600">NVIDIA NIM / OpenAI API</text>
+  <text x="70" y="280" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">rig-core 0.48 tool_calls JSON</text>
+
+  <rect x="56" y="298" width="248" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="70" y="318" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="11" font-weight="600">Local CLI / Offline Demo</text>
+  <text x="70" y="334" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">Auto-detected zero-mock mode</text>
+
+  <rect x="56" y="352" width="248" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="70" y="372" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="11" font-weight="600">Customer / App Requests</text>
+  <text x="70" y="388" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">CSV / JSON / HTTP SDK / Queue</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M 322 270 L 368 270" stroke="#f59e0b" stroke-width="2" fill="none"/>
+  <polygon points="368,264 380,270 368,276" fill="#f59e0b"/>
+  <text x="328" y="258" fill="#fbbf24" font-family="ui-monospace, monospace" font-size="9">PROPOSAL</text>
+
+  <!-- Zone 2: Deterministic Rust Control Plane -->
+  <rect x="382" y="122" width="440" height="295" rx="14" fill="url(#rustGlow)" stroke="#10b981" stroke-width="1.8"/>
+  <rect x="398" y="138" width="232" height="22" rx="11" fill="#10b981" fill-opacity="0.18" stroke="#10b981" stroke-opacity="0.6"/>
+  <text x="410" y="153" fill="#34d399" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="1">ZONE 02 // FIRST OWNER (RUST)</text>
+  <text x="398" y="186" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Deterministic Reference Monitor</text>
+  <text x="398" y="206" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">Out-of-context pure Rust enforcement (zero LLM grading).</text>
+
+  <!-- 4 Inner Rust Cards -->
+  <rect x="398" y="226" width="198" height="80" rx="9" fill="#0f172a" stroke="#10b981" stroke-opacity="0.5"/>
+  <text x="412" y="248" fill="#34d399" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1. guard_gateway.rs</text>
+  <text x="412" y="266" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">Kill switch (global/tool/tenant)</text>
+  <text x="412" y="282" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">Rate limit + Injection / SSRF</text>
+  <text x="412" y="298" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">HMAC-SHA256 ActionPermit</text>
+
+  <rect x="608" y="226" width="198" height="80" rx="9" fill="#0f172a" stroke="#06b6d4" stroke-opacity="0.5"/>
+  <text x="622" y="248" fill="#22d3ee" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2. agent_runtime.rs</text>
+  <text x="622" y="266" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">SHA-256 identity checksum</text>
+  <text x="622" y="282" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">Allowlisted SQL read guard</text>
+  <text x="622" y="298" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">21 typed tool registry</text>
+
+  <rect x="398" y="318" width="198" height="80" rx="9" fill="#0f172a" stroke="#8b5cf6" stroke-opacity="0.5"/>
+  <text x="412" y="340" fill="#a78bfa" font-family="ui-monospace, monospace" font-size="11" font-weight="700">3. policy.rs + chaos.rs</text>
+  <text x="412" y="358" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">Caps, MFA, RBAC, idempotency</text>
+  <text x="412" y="374" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">502_HTML / SILENT_DROP</text>
+  <text x="412" y="390" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">0.067 ms avg verify</text>
+
+  <rect x="608" y="318" width="198" height="80" rx="9" fill="#0f172a" stroke="#f43f5e" stroke-opacity="0.5"/>
+  <text x="622" y="340" fill="#fb7185" font-family="ui-monospace, monospace" font-size="11" font-weight="700">4. monitor.rs + terminal</text>
+  <text x="622" y="358" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">Ground-truth DB read-back</text>
+  <text x="622" y="374" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">Retry (max 2) + Shell Guard</text>
+  <text x="622" y="390" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">15/15 security probes</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <path d="M 824 270 L 870 270" stroke="#06b6d4" stroke-width="2" fill="none"/>
+  <polygon points="870,264 882,270 870,276" fill="#06b6d4"/>
+  <text x="828" y="258" fill="#22d3ee" font-family="ui-monospace, monospace" font-size="9">VERIFIED</text>
+
+  <!-- Zone 3: Ground Truth & Audit -->
+  <rect x="884" y="122" width="276" height="295" rx="14" fill="#0c1524" stroke="#06b6d4" stroke-width="1.2"/>
+  <rect x="900" y="138" width="206" height="22" rx="11" fill="#06b6d4" fill-opacity="0.16" stroke="#06b6d4" stroke-opacity="0.5"/>
+  <text x="912" y="153" fill="#22d3ee" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="1">ZONE 03 // PROOF &amp; OUTPUT</text>
+  <text x="900" y="186" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="16" font-weight="700">State, Ledger &amp; Callbacks</text>
+
+  <rect x="900" y="206" width="244" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="914" y="226" fill="#34d399" font-family="ui-monospace, monospace" font-size="11" font-weight="600">SQLite / tenants.db / REST</text>
+  <text x="914" y="242" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">Isolated ground-truth mutations</text>
+
+  <rect x="900" y="258" width="244" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="914" y="278" fill="#22d3ee" font-family="ui-monospace, monospace" font-size="11" font-weight="600">audit-ledger.jsonl</text>
+  <text x="914" y="294" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">SHA-256 hash-chained receipts</text>
+
+  <rect x="900" y="310" width="244" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="914" y="330" fill="#a78bfa" font-family="ui-monospace, monospace" font-size="11" font-weight="600">webhook.rs (HMAC-SHA256)</text>
+  <text x="914" y="346" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">Zendesk / Intercom / Slack / API</text>
+
+  <rect x="900" y="362" width="244" height="44" rx="8" fill="#1e293b" fill-opacity="0.7" stroke="#334155"/>
+  <text x="914" y="382" fill="#fbbf24" font-family="ui-monospace, monospace" font-size="11" font-weight="600">HITL + Case Closing Reports</text>
+  <text x="914" y="398" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">JSON / MD / CSV / PDF / OTel</text>
+
+  <!-- Footer Telemetry Strip -->
+  <rect x="40" y="436" width="1120" height="42" rx="10" fill="#0f172a" stroke="#1e293b"/>
+  <text x="64" y="462" fill="#34d399" font-family="ui-monospace, monospace" font-size="11" font-weight="700">BENCHMARK: 8/8 PASS</text>
+  <text x="242" y="462" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">|</text>
+  <text x="266" y="462" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="11">RUST: 33/33 + 4 E2E</text>
+  <text x="444" y="462" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">|</text>
+  <text x="468" y="462" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="11">SECURITY: 15/15 PROBES</text>
+  <text x="676" y="462" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">|</text>
+  <text x="700" y="462" fill="#22d3ee" font-family="ui-monospace, monospace" font-size="11">HMAC p95: 14.2 us</text>
+  <text x="860" y="462" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">|</text>
+  <text x="884" y="462" fill="#a78bfa" font-family="ui-monospace, monospace" font-size="11">OFFLINE-FIRST // ZERO DOCKER</text>
+</svg>
