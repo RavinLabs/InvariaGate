@@ -2,6 +2,29 @@
 
 The InvariaGate backend is written in pure Rust (`rustc 1.101+`) using **Tauri v2**, **bundled SQLite (`rusqlite`)**, **`axum 0.8`**, **`rig-core` (`0.48.0-rc.3`)**, and **`portable-pty`**.
 
+## Core Module Architecture
+
+```mermaid
+flowchart TD
+    UI["React 19 Frontend (src/)"] -- Tauri IPC --> Lib["lib.rs (AppState & Commands)"]
+    SDK["External SDK / HTTP Clients"] -- "127.0.0.1:8787" --> Stream["stream_server.rs (Axum SSE/WS/REST)"]
+    Lib --> Mon["monitor.rs (Reference Monitor)"]
+    Stream --> Mon
+    Mon --> GW["guard_gateway.rs (Kill Switch & Scanners)"]
+    Mon --> Pol["policy.rs (invariants.json)"]
+    Mon --> Chaos["chaos.rs (Fault Injection)"]
+    Mon --> Prov["providers.rs (rig-core / NIM / CLI)"]
+    Mon --> DB[("db.rs (SQLite & HITL)")]
+    Mon --> Trace["tracing_store.rs (Spans & Context)"]
+    Mon --> Led["ledger.rs (SHA-256 JSONL Chain)"]
+    Lib --> RT["agent_runtime.rs (21 Tools)"]
+    Lib --> Sec["security_suite.rs (15 Probes)"]
+    Lib --> Conn["db_connectors.rs / tenants.rs / integrations.rs"]
+    Lib --> WF["workflows.rs / rest_adapter.rs / webhook.rs"]
+    Lib --> Term["terminal.rs + terminal_guard.rs"]
+    GW --> Red["redact.rs"]
+```
+
 ---
 
 ## 1. Module Directory

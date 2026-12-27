@@ -2,6 +2,29 @@
 
 Guide to every active UI component under `src/components/` and `src/lib/`.
 
+## Component Composition Diagram
+
+```mermaid
+flowchart TD
+    App["App.tsx (3-Panel Shell)"] --> TB["TitleBar.tsx"]
+    App --> Nav["Left Nav (Queue / Case History / Settings)"]
+    App --> Mid["Middle Panel"]
+    Mid --> QCC["QueueControlCenter.tsx"]
+    Mid --> Hist["HistoryReviewPage.tsx"]
+    Mid --> Set["Inline 2-Pane Settings"]
+    Hist --> CAS["CaseAnalyticsStrip.tsx"]
+    QCC --> SSL["ScenarioSidebarList.tsx"]
+    QCC --> PS["PipelineStrip.tsx & StateDiff.tsx"]
+    Set --> SG["SecurityGuardPanel.tsx"]
+    Set --> DBC["DatabaseConnectionsPanel.tsx"]
+    Set --> INT["IntegrationsPanel.tsx"]
+    Set --> WH["WebhooksSettingsPanel.tsx"]
+    Set --> PSP["ProviderSetupPanel.tsx"]
+    App --> Top["Header (ComposerModelPicker / AnimatedSelect / Kill Switch Pill)"]
+    App --> Dock["TerminalDrawer.tsx (Split PTY + Guarded AI Bar)"]
+    App --> Right["Right Drawer (OpenUI Live / REST / DB / Ledger / HITL)"]
+```
+
 ---
 
 ## Component Catalog

@@ -2,6 +2,38 @@
 
 This document covers two implemented modules that extend InvariaGate from a single-tenant sandbox into a realistic B2B multi-company control plane.
 
+## Multi-Tenant Schema (ER Diagram)
+
+```mermaid
+erDiagram
+    TENANTS ||--o{ CUSTOMERS : "owns (tenant_id)"
+    TENANTS ||--o{ INVOICES : "scopes (tenant_id)"
+    CUSTOMERS ||--o{ INVOICES : "billed"
+    INVOICES ||--o| INVOICES : "duplicate_of"
+    TENANTS {
+        string id PK
+        string name
+        int auto_credit_cap_cents
+        bool require_mfa_for_unlock
+        int max_unlocks_24h
+    }
+    CUSTOMERS {
+        string id PK
+        string tenant_id FK
+        string email
+        bool mfa_enabled
+        string identity_checksum
+    }
+    INVOICES {
+        string id PK
+        string tenant_id FK
+        string customer_id FK
+        int amount_cents
+        string status
+        string duplicate_of_invoice_id
+    }
+```
+
 ---
 
 ## 1. Multi-Company Tenant Database (`src-tauri/src/tenants.rs`)

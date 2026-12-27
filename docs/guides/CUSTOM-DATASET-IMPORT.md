@@ -2,6 +2,17 @@
 
 Engineering and Support Ops teams can load their own real support ticket datasets into InvariaGate's left **Scenarios** explorer without modifying `scenarios/scenarios.json`.
 
+## Import Pipeline
+
+```mermaid
+flowchart LR
+    File[".csv or .json File"] --> Parse["Client Parser\n(ScenarioSidebarList.tsx)"]
+    Parse --> Val{"Validate Required\nFields & Schema"}
+    Val -- Invalid --> Toast["Show Validation Error Toast"]
+    Val -- Valid --> Store["Persist in localStorage\n& Merge into Scenarios Card"]
+    Store --> Enq["Click Scenario or 'Queue N'\n-> Runs Through Full Rust Monitor"]
+```
+
 ---
 
 ## 1. How to Import

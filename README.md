@@ -39,6 +39,18 @@ InvariaGate never trusts the LLM to grade its own work. Every proposed action fr
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    In["Scenario / Queue / HTTP Call"] --> GW["1. guard_gateway.rs\nKill Switch / Rate Limit /\nInjection / SSRF / Secrets"]
+    GW -- Deny --> HITL["HITL Approval Queue\n& SHA-256 Receipt"]
+    GW -- Allow + Permit --> Pol["2. policy.rs & agent_runtime.rs\n21 Typed Tools + Identity Gate"]
+    Pol -- Block --> HITL
+    Pol -- Pass --> Exec["3. Execute + Chaos\n(SQLite / REST / Tenants)"]
+    Exec --> RB["4. monitor.rs\nIndependent DB Read-Back"]
+    RB -- Mismatch --> HITL
+    RB -- Verified --> Out["5. ledger.rs + webhook.rs\nHash Chain + Case History\n+ Compliance Export"]
+```
+
 - **Desktop Shell & Core Engine (`src-tauri/`):** `Tauri v2` + Rust (`rusqlite`, `tokio`, `sha2`, `portable-pty`, `reqwest`, **`rig-core` `0.48.0-rc.3`**). Offline-first, zero Docker. Includes universal **Database Connectors** (`db_connectors.rs`), **Agent Runtime & 21 Typed Tools** (`agent_runtime.rs`), **Security Gateway & Kill Switch** (`guard_gateway.rs`), **Offline 15-Probe Regression Suite** (`security_suite.rs`), **Multi-Tenant & SaaS Connectors** (`tenants.rs`, `integrations.rs`), **Generic Workflow Engine** (`workflows.rs`), RFC 2104 **HMAC-SHA256 Webhooks** (`webhook.rs`), **`terminal_guard.rs`** command risk classifier, and headless HTTP proxy (`/api/v1/verify-action`, `/api/v1/guard/evaluate`, `/api/v1/tools`, `/api/v1/tenants`, `/api/v1/security/regression`, `/api/v1/compliance/report`).
 - **Mission Control UI (`src/`):** React 19 + TypeScript + Tailwind CSS + **`@openuidev/react-lang` (`v1.4.2`)** + `@xterm/xterm` embedded terminal dock. Floating rounded-square 3-panel console with clean left navigation bar (`Queue & Workers`, `Case History`, `Settings`), header Kill Switch warning pill, top-header Model & Chaos pickers, inset rounded `Scenarios` card (click to enqueue), real-time **`QueueControlCenter`** (`Queue N` batch dispatch, live worker elapsed timers, concurrency stepper, sparkline, 5-stage Verification Loop), inline 2-pane **Settings** (`Providers`, `Databases`, `Companies & SaaS`, `Webhooks`, `Security & Guard`, `Policy Rules`, `Data & Reset`), colorful right drawer tabs, and split-pane cross-platform bottom terminal dock.
 - **Future AGI Bridge (`agent-bridge/`):** Node.js 24 / TypeScript bridge using **`@traceai/fi-core` (`v1.4.2`)** for native OpenTelemetry export, the 20-scenario benchmark runner, and faithfulness/safety evals.

@@ -2,6 +2,19 @@
 
 InvariaGate is **offline-first**, **Docker-less**, and builds **6 unsigned desktop targets** automatically through GitHub Actions (`.github/workflows/release.yml`) on every `v*` tag push.
 
+## Release Pipeline Flowchart
+
+```mermaid
+flowchart LR
+    Tag["git push origin v*"] --> CI["GitHub Actions Matrix"]
+    CI --> Win["Windows\n(x64 / arm64 .exe / .msi)"]
+    CI --> Mac["macOS\n(Apple Silicon / Intel .dmg)"]
+    CI --> Lin["Linux\n(x64 / arm64 .AppImage / .deb)"]
+    Win --> Rel["GitHub Release Artifacts\n+ Checksums"]
+    Mac --> Rel
+    Lin --> Rel
+```
+
 ---
 
 ## 1. Release Matrix

@@ -2,6 +2,34 @@
 
 This guide documents two defense-in-depth backend modules introduced to connect InvariaGate safely with external business systems and live operator terminals.
 
+## Signed Callback Sequence (HMAC-SHA256)
+
+```mermaid
+sequenceDiagram
+    participant Mon as monitor.rs / HITL Queue
+    participant WH as webhook.rs
+    participant Ext as Zendesk / Intercom / Slack / Backend
+    Mon->>WH: dispatch_event(event_type, json_payload)
+    WH->>WH: Compute RFC 2104 HMAC-SHA256(secret, raw_body)
+    WH->>Ext: POST webhook_url + X-InvariaGate-Signature
+    Ext-->>WH: HTTP 2xx / Error + Latency
+    WH-->>Mon: WebhookDeliveryResult
+```
+
+## Terminal Command Risk State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Classify : AI Proposes Shell Command
+    Classify --> SAFE_READ : Read-only allowlist (ls, git status, etc.)
+    Classify --> WRITE_NEEDS_APPROVAL : Writes, chains, or unknown command
+    Classify --> BLOCKED_DANGEROUS : rm -rf, pipe-to-shell, dd, shutdown
+    SAFE_READ --> ExecutePTY : Run Live + SHA-256 Receipt
+    WRITE_NEEDS_APPROVAL --> HumanApprove : Awaits Operator Click
+    HumanApprove --> ExecutePTY : Approve & Run + SHA-256 Receipt
+    BLOCKED_DANGEROUS --> [*] : Hard-Blocked (No PTY Write)
+```
+
 ---
 
 ## 1. Outbound Signed Webhooks (`src-tauri/src/webhook.rs`)

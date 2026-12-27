@@ -2,6 +2,20 @@
 
 InvariaGate supports configurable database profiles managed inside **Settings -> Databases** ([DatabaseConnectionsPanel.tsx](../../src/components/DatabaseConnectionsPanel.tsx)) and persisted locally in `db_connections.json` under the app data directory.
 
+## Connector Probe & Verification Topology
+
+```mermaid
+flowchart LR
+    UI["Settings -> Databases"] --> IPC["db_connectors.rs"]
+    IPC --> Store[("db_connections.json\n(Masked Credentials)")]
+    IPC --> SQLite["sqlite-bundled / sqlite-file\n(Direct rusqlite)"]
+    IPC --> REST["rest (Supabase / PostgREST / Hasura)\n(HTTP GET 6s Timeout)"]
+    IPC --> TCP["postgres / mysql / mongodb / redis\n(TCP Reachability Probe 4s)"]
+    SQLite --> Tables["Discover Tables & Row Counts"]
+    REST --> Status["HTTP Status + Latency + Preview"]
+    TCP --> Reach["Host:Port Up/Down + Latency"]
+```
+
 ## Supported Engine Kinds
 
 | Kind | Verification Level | What It Actually Does |

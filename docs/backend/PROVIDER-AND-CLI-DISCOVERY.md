@@ -2,6 +2,20 @@
 
 InvariaGate supports both **hosted OpenAI-compatible APIs** and **local CLI agents** with zero hardcoded fake models.
 
+## Provider Routing & Discovery Flow
+
+```mermaid
+flowchart LR
+    UI["Top Header Model Picker\n& ProviderSetupPanel"] --> Disc["providers.rs Discovery"]
+    Disc --> API["NVIDIA NIM / OpenAI-Compatible\n(GET /models + rig-core tools)"]
+    Disc --> CLI["Local CLI Auto-Detect\n(opencode / codex login)"]
+    Disc --> Off["offline-demo\n(Deterministic Local Mode)"]
+    API --> Parse["Parse tool_calls JSON\nor Strict JSON Proposal"]
+    CLI --> Parse
+    Off --> Parse
+    Parse --> Err["Surface Real HTTP/CLI Errors\n(No Silent Fallback)"]
+```
+
 ---
 
 ## 1. Typed Tool Definitions (`rig-core`)

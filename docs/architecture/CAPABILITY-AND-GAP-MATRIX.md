@@ -2,6 +2,18 @@
 
 This document compares **InvariaGate** honestly against established engineering tools. InvariaGate does **not** replace Datadog, Stripe, NeMo Guardrails, or Future AGI; it closes one specific inline verification gap between LLM tool proposals and real state mutation.
 
+## Inline Verification Position in the Stack
+
+```mermaid
+flowchart LR
+    Cust["Customer / App Event"] --> Agent["AI Agent"]
+    Agent --> Pre["Prompt Guardrails\n(Pre-LLM Text)"]
+    Pre --> IG["InvariaGate Inline Monitor\n(Kill Switch -> Policy -> Exec -> DB Read-Back)"]
+    IG --> APIs["Backend APIs & SQLite / REST"]
+    IG --> Obs["Observability & Evals\n(Future AGI / OTel)"]
+    IG --> Ledger["SHA-256 Audit Ledger\n& HITL Approval Queue"]
+```
+
 ---
 
 ## 1. Honest Side-by-Side Capability Matrix

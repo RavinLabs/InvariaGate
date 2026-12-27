@@ -2,6 +2,29 @@
 
 The Rust agent runtime enforces **verified customer identity** and **allowlisted, schema-validated tool execution** before any data is returned to or mutated by an LLM.
 
+## Identity Verification & Grounded Read Sequence
+
+```mermaid
+sequenceDiagram
+    participant Agent as Untrusted LLM Agent
+    participant RT as agent_runtime.rs
+    participant DB as SQLite (accounts/orders)
+    Agent->>RT: verify_customer_identity(id, email, name, checksum?)
+    RT->>DB: SELECT account by account_id
+    DB-->>RT: Account row
+    RT->>RT: Recompute SHA-256(id|email|name)
+    alt Mismatch or Missing
+        RT-->>Agent: verified=false (EMAIL_MISMATCH / NOT_FOUND)
+    else Exact Match
+        RT-->>Agent: verified=true + identity_checksum
+        Agent->>RT: execute_read_tool("db_get_orders", verified)
+        RT->>RT: Check table allowlist (blocks SQLi)
+        RT->>DB: SELECT orders WHERE account_id = verified.id
+        DB-->>RT: Tenant-scoped rows
+        RT-->>Agent: Rows + result_sha256 digest
+    end
+```
+
 ## Customer Identity and Checksum Gate
 
 Before reading customer records, `verify_customer_identity` validates a `CustomerIdentityClaim` against the real SQLite `accounts` row:

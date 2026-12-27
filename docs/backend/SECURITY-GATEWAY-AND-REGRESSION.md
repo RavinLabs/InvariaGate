@@ -2,6 +2,41 @@
 
 InvariaGate includes a native Rust pre-execution security gateway ([guard_gateway.rs](../../src-tauri/src/guard_gateway.rs)) and an offline deterministic red-team regression suite ([security_suite.rs](../../src-tauri/src/security_suite.rs)). Both run completely offline with zero LLM API keys required.
 
+## End-to-End Gateway Flow
+
+```mermaid
+flowchart TD
+    Req["Incoming Action (UI Queue / IPC / HTTP)"] --> KS{"Kill Switch Active?\n(Global / Tenant / Tool)"}
+    KS -- Yes --> DenyKS["DENY: GUARD_BLOCKED\nEnqueue HITL + SHA-256 Receipt"]
+    KS -- No --> RL{"Sliding-Window\nRate Limit OK?"}
+    RL -- No --> DenyRL["DENY: RATE_LIMIT_EXCEEDED"]
+    RL -- Yes --> Scan["Deterministic Scanners\n(Injection / SQLi / SSRF / Secrets)"]
+    Scan -- Match --> DenyScan["DENY + Redact Payload"]
+    Scan -- Clean --> Ev{"Mutates State &\nEvidence Required?"}
+    Ev -- Missing Proof --> Esc["ESCALATE: MISSING_EVIDENCE"]
+    Ev -- Verified --> Allow["ALLOW + Issue HMAC-SHA256\nActionPermit (120s TTL)"]
+    Allow --> Policy["Proceed to policy.rs\nand DB Read-Back"]
+```
+
+## Regression & Compliance Sequence
+
+```mermaid
+sequenceDiagram
+    participant Op as Operator / CI Benchmark
+    participant Suite as security_suite.rs
+    participant GW as guard_gateway.rs
+    participant TG as terminal_guard.rs
+    participant L as audit-ledger.jsonl
+    Op->>Suite: run_security_regression_suite()
+    Suite->>GW: 13 Attack & Evidence Probes
+    GW-->>Suite: Decisions + Microsecond Latencies
+    Suite->>TG: 2 Shell Risk Probes
+    TG-->>Suite: BLOCKED_DANGEROUS / SAFE_READ
+    Suite-->>Op: 15/15 PASS + avg/p95 Latency
+    Op->>L: build_compliance_report()
+    L-->>Op: Hash-Chain Proof + JSON / Markdown Export
+```
+
 ## 1. Pre-Execution Action Gateway (`guard_gateway.rs`)
 
 Every incoming tool call evaluated via Tauri IPC (`evaluate_guard_action`) or headless HTTP (`POST /api/v1/guard/evaluate`) passes through 4 deterministic layers before execution:

@@ -2,6 +2,27 @@
 
 `src-tauri/src/chaos.rs` provides deterministic fault injection so engineers can test how autonomous agents react to real production failure modes **without risking live customer accounts**.
 
+## Fault Injection & Retry Loop
+
+```mermaid
+flowchart TD
+    Call["Proposed Tool Write"] --> Inj{"chaos.rs Mode"}
+    Inj -- NONE --> OK["Apply Real SQLite Write"]
+    Inj -- "502_HTML / SILENT_DROP" --> Drop["Return Fake 200 / HTML 502\n(No DB Write)"]
+    Inj -- PARTIAL_MUTATION --> Part["Apply Partial State Only"]
+    Inj -- STALE_VERSION --> Stale["Reject Version Conflict"]
+    Inj -- DUPLICATE_WRITE --> Dup["Double-Write Attempt"]
+    OK --> RB["Independent DB Read-Back"]
+    Drop --> RB
+    Part --> RB
+    Stale --> RB
+    Dup --> RB
+    RB -- Match --> Ver["VERIFIED"]
+    RB -- Mismatch --> Retry{"Retries < 2?"}
+    Retry -- Yes --> Inj
+    Retry -- No --> Block["SILENT_SUCCESS_BLOCKED\n-> HITL Queue"]
+```
+
 ---
 
 ## 1. Supported Fault Modes

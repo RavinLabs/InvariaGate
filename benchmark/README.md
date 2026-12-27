@@ -2,6 +2,18 @@
 
 Centralized, reproducible benchmarking and evidence harness for **InvariaGate**. Every number written to `benchmark/results/latest.json` and `benchmark/results/latest.md` is measured live from this repository (never mocked or hardcoded).
 
+## 6-Step Benchmark Pipeline
+
+```mermaid
+flowchart LR
+    S1["1. Rust Unit Tests\n(33/33)"] --> S2["2. Vitest Suite\n(21/21)"]
+    S2 --> S3["3. 20-Case Bench\n& Evals"]
+    S3 --> S4["4. HMAC-SHA256\np50/p95/p99"]
+    S4 --> S5["5. @traceai/fi-core\n100 OTel Spans"]
+    S5 --> S6["6. Security Suite\n15/15 Probes"]
+    S6 --> Out["results/latest.{json,md}\n8/8 SLA Gates PASS"]
+```
+
 ---
 
 ## Directory Layout

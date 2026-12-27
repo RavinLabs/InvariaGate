@@ -2,6 +2,32 @@
 
 **InvariaGate is B2B developer / enterprise software, NOT a B2C app or customer-facing chatbot.** It is a **runtime verification firewall and operations console** built for **AI Engineers, Support Ops Leads, SREs, and Security/Risk Teams** inside companies (SaaS, e-commerce, fintech, telecoms) that deploy autonomous AI agents against real accounts and billing.
 
+## Business Process Flow (BPMN-Style)
+
+```mermaid
+flowchart LR
+    subgraph Customer["Customer Channel"]
+        T["Support Ticket / API Request"]
+        Reply["Verified Resolution / Status"]
+    end
+    subgraph AI["AI Layer (Untrusted)"]
+        LLM["LLM Proposes Typed Action"]
+    end
+    subgraph IG["InvariaGate Runtime"]
+        GW["Kill Switch & Scanners"]
+        Pol["Policy & Identity Gate"]
+        RB["Execute + DB Read-Back"]
+        HITL["HITL Approval Queue"]
+        Case["Case History & Closing Report"]
+    end
+    T --> LLM --> GW --> Pol
+    Pol -- Blocked --> HITL
+    Pol -- Allowed --> RB
+    RB -- Mismatch --> HITL
+    RB -- Verified --> Case --> Reply
+    HITL -- Approve / Reject --> Case
+```
+
 > **Mental model:** Think **Cloudflare** or **Datadog** for AI agents. End customers keep using normal support chat/email (Zendesk, Intercom, Shopify, Stripe) and never see InvariaGate.
 
 ---

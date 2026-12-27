@@ -2,6 +2,19 @@
 
 InvariaGate treats **every LLM output as untrusted input** and isolates all security invariants, database mutations, subprocess execution, and cryptographic logging inside deterministic Rust code.
 
+## Defense-in-Depth Trust Boundaries
+
+```mermaid
+flowchart TD
+    Untrusted["Untrusted Zone\n(LLM Output / External Payload / Prompt)"] --> Redact["redact.rs\n(Strip Secrets & Keys)"]
+    Redact --> GW["guard_gateway.rs\n(Kill Switch / Rate Limit / Injection / SSRF / Secrets)"]
+    GW --> ID["agent_runtime.rs\n(SHA-256 Identity & Table Allowlist)"]
+    ID --> Pol["policy.rs\n(Out-of-Context Invariants)"]
+    Pol --> TG["terminal_guard.rs\n(Shell Risk Classifier)"]
+    Pol --> Trusted["Trusted Execution Zone\n(SQLite / Read-Back / Audit Ledger)"]
+    TG --> Trusted
+```
+
 ---
 
 ## 1. Threat Model & Mitigations

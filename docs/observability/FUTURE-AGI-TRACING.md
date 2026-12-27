@@ -2,6 +2,20 @@
 
 InvariaGate integrates the official **`@traceai/fi-core` (`v1.4.2`)** SDK inside `agent-bridge/export-traces.ts` to emit full OpenTelemetry traces to **Future AGI** (`app.futureagi.com`) with **zero OpenAI API key required**.
 
+## 5-Span OpenTelemetry Export Waterfall
+
+```mermaid
+flowchart LR
+    Root["1. AGENT: scenario_run"] --> S2["2. LLM: llm_propose"]
+    Root --> S3["3. GUARD: policy_guard\n+ guard_gateway"]
+    Root --> S4["4. TOOL: action_execute"]
+    Root --> S5["5. EVALUATOR: db_readback\n& ledger_receipt"]
+    S5 --> OTel["@traceai/fi-core Exporter\n(100 Spans / 20 Scenarios)"]
+    OTel --> Mode{"FI_API_KEY &\nFI_SECRET_KEY Set?"}
+    Mode -- No --> Off["OFFLINE_READY Summary"]
+    Mode -- Yes --> Cloud["Flush Live to app.futureagi.com"]
+```
+
 ---
 
 ## 1. 5-Span OpenTelemetry Hierarchy

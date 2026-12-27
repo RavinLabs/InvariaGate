@@ -6,6 +6,21 @@ All 21 tools are defined in [agent_runtime.rs](../../src-tauri/src/agent_runtime
 - **HTTP:** `GET http://127.0.0.1:8787/api/v1/tools`
 - **Tauri IPC:** `list_agent_tools()`
 
+## 21-Tool Architecture & Business Domain Map
+
+```mermaid
+flowchart LR
+    Agent["LLM Agent / External SDK"] --> Gate["Identity & Security Gate\n(agent_runtime.rs + guard_gateway.rs)"]
+    Gate --> R["6 Read Tools\n(db_list, describe, customer,\norders, subs, tickets)"]
+    Gate --> A["5 Action Tools\n(credit, unlock, role,\nsubscription, ticket_close)"]
+    Gate --> T["6 Multi-Tenant, Workflow\n& Callback Tools"]
+    Gate --> S["4 Security & Audit Tools\n(guard_eval, kill_switch,\nregression, verify_chain)"]
+    R --> DB[("SQLite Ground Truth")]
+    A --> Mon["Rust Reference Monitor\n(policy.rs + monitor.rs)"] --> DB
+    T --> Multi[("tenants.db / workflows.db\nHMAC Webhooks / PTY")]
+    S --> Ledger[("audit-ledger.jsonl\n& security_suite.rs")]
+```
+
 ---
 
 ## 1. Schema & Grounded Read Tools (6)
