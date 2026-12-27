@@ -21,6 +21,7 @@ pub mod terminal;
 pub mod terminal_guard;
 pub mod tracing_store;
 pub mod webhook;
+pub mod worker_control;
 pub mod workflows;
 
 use db::Database;
@@ -1043,6 +1044,49 @@ async fn openui_case_chat(
 }
 
 #[tauri::command]
+fn interrupt_worker_job(
+    state: State<'_, AppState>,
+    job_id: String,
+    reason: Option<String>,
+) -> Result<worker_control::WorkerCheckpoint, String> {
+    let conn = worker_control::open_db(&data_dir().join("worker_checkpoints.db"))?;
+    let cp = worker_control::request_interrupt(
+        &conn,
+        &job_id,
+        reason.as_deref().unwrap_or("Operator interrupted worker"),
+    )?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "worker_interrupted",
+        &serde_json::to_value(&cp).unwrap_or_default(),
+    );
+    Ok(cp)
+}
+
+#[tauri::command]
+fn save_worker_checkpoint(
+    state: State<'_, AppState>,
+    input: worker_control::WorkerCheckpointInput,
+) -> Result<worker_control::WorkerCheckpoint, String> {
+    let conn = worker_control::open_db(&data_dir().join("worker_checkpoints.db"))?;
+    let cp = worker_control::save_checkpoint(&conn, input)?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "worker_checkpoint_saved",
+        &serde_json::to_value(&cp).unwrap_or_default(),
+    );
+    Ok(cp)
+}
+
+#[tauri::command]
+fn list_worker_checkpoints(
+    limit: Option<i64>,
+) -> Result<Vec<worker_control::WorkerCheckpoint>, String> {
+    let conn = worker_control::open_db(&data_dir().join("worker_checkpoints.db"))?;
+    worker_control::list_checkpoints(&conn, limit.unwrap_or(20))
+}
+
+#[tauri::command]
 fn execute_agent_read_tool(
     state: State<'_, AppState>,
     tool_name: String,
@@ -1202,6 +1246,9 @@ pub fn run() {
             save_cloud_storage_config,
             upload_cloud_artifact,
             openui_case_chat,
+            interrupt_worker_job,
+            save_worker_checkpoint,
+            list_worker_checkpoints,
             list_db_connections,
             save_db_connection,
             delete_db_connection,

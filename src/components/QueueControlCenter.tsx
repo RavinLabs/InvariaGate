@@ -12,8 +12,10 @@ import {
   RotateCcw,
   ShieldAlert,
   Sparkles,
+  Square,
   XCircle
 } from "lucide-react";
+import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import type { HitlItem, LedgerVerifyResult, RunResult, Scenario } from "../types";
 
@@ -155,6 +157,27 @@ export function QueueControlCenter({
   onResolveHitl
 }: QueueControlCenterProps) {
   const [note, setNote] = useState("");
+  const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
+
+  const loadCheckpoints = () => {
+    api
+      .listWorkerCheckpoints(12)
+      .then((list) => setCheckpoints(list))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadCheckpoints();
+  }, [doneCount, failedCount, activeWorkers.length]);
+
+  const interruptSlot = async (jobId: string, title: string) => {
+    try {
+      await api.interruptWorkerJob(jobId, `Interrupted from Worker Board: ${title}`);
+      loadCheckpoints();
+    } catch {
+      // ignore if offline
+    }
+  };
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -395,13 +418,25 @@ export function QueueControlCenter({
                           : `Worker #${slotNum} · Idle`}
                     </span>
                   </div>
-                  <span className="shrink-0 font-mono text-[9px] text-muted">
-                    {active
-                      ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s · ${active.provider}`
-                      : last
-                        ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
-                        : activeProvider || "ready"}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono text-[9px] text-muted">
+                      {active
+                        ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s · ${active.provider}`
+                        : last
+                          ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
+                          : activeProvider || "ready"}
+                    </span>
+                    {active && (
+                      <button
+                        type="button"
+                        onClick={() => void interruptSlot(active.job.id, active.job.title)}
+                        title="Interrupt this worker job & record checkpoint"
+                        className="flex h-5 w-5 items-center justify-center rounded-md border border-blocked/40 bg-blocked/15 text-blocked transition hover:bg-blocked/25"
+                      >
+                        <Square className="h-2.5 w-2.5 fill-current" />
+                      </button>
+                    )}
+                  </div>
                 </motion.div>
               );
             })}
@@ -569,6 +604,39 @@ export function QueueControlCenter({
               </div>
             </div>
           )}
+        </div>
+      )}
+      {/* 6. Worker Checkpoints & Interrupt History (SQLite) */}
+      {checkpoints.length > 0 && (
+        <div className="glass-card rounded-2xl p-3">
+          <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <span>Worker Checkpoints & Interrupt Log</span>
+            <span className="font-mono text-primary">{checkpoints.length}</span>
+          </div>
+          <div className="max-h-32 space-y-1.5 overflow-y-auto pr-0.5">
+            {checkpoints.slice(0, 6).map((cp) => (
+              <div
+                key={cp.job_id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-subtle/70 bg-canvas/55 px-2.5 py-1.5 font-mono text-[10px]"
+              >
+                <div className="min-w-0 truncate">
+                  <span className="font-semibold text-primary">{cp.job_id.slice(0, 12)}</span>
+                  <span className="mx-1.5 text-muted">·</span>
+                  <span className="text-muted">{cp.stage}</span>
+                  {cp.note && <span className="ml-1.5 text-muted">({cp.note})</span>}
+                </div>
+                <span
+                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold ${
+                    cp.status === "INTERRUPTED"
+                      ? "bg-blocked/15 text-blocked"
+                      : "bg-verified/15 text-verified"
+                  }`}
+                >
+                  {cp.status}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

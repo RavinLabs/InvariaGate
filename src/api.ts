@@ -188,7 +188,13 @@ export const api = {
     provider: string;
     model?: string | null;
     message: string;
-  }) => invoke<OpenUiChatResponse>("openui_case_chat", params)
+  }) => invoke<OpenUiChatResponse>("openui_case_chat", params),
+  interruptWorkerJob: (jobId: string, reason?: string) =>
+    invoke<WorkerCheckpoint>("interrupt_worker_job", { jobId, reason }),
+  saveWorkerCheckpoint: (input: WorkerCheckpointInput) =>
+    invoke<WorkerCheckpoint>("save_worker_checkpoint", { input }),
+  listWorkerCheckpoints: (limit = 20) =>
+    invoke<WorkerCheckpoint[]>("list_worker_checkpoints", { limit })
 };
 
 export interface ClosingReport {
@@ -636,4 +642,23 @@ export interface OpenUiChatResponse {
   answer_text?: string | null;
   openui_lang?: string | null;
   error?: string | null;
+}
+
+export interface WorkerCheckpoint {
+  job_id: string;
+  trace_id?: string | null;
+  stage: string;
+  status: string;
+  state_json: string;
+  note: string;
+  updated_at: string;
+}
+
+export interface WorkerCheckpointInput {
+  job_id: string;
+  trace_id?: string | null;
+  stage: string;
+  status: string;
+  state_json?: string;
+  note?: string;
 }
