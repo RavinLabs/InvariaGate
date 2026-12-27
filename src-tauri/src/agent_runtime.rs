@@ -301,6 +301,26 @@ pub fn tool_specs() -> Vec<AgentToolSpec> {
                 "required": ["event_type", "trace_id"]
             }),
         },
+        AgentToolSpec {
+            name: "custom_workflow_run".into(),
+            category: "action".into(),
+            mutates_state: true,
+            requires_identity: false,
+            requires_policy_guard: true,
+            description: "Execute a domain-agnostic workflow (finance, devops, hr, healthcare, ecommerce) with custom deterministic rules.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "domain": { "type": "string" },
+                    "action_name": { "type": "string" },
+                    "target_entity": { "type": "string" },
+                    "params": { "type": "object" },
+                    "rules": { "type": "array" },
+                    "requires_human_review": { "type": "boolean" }
+                },
+                "required": ["domain", "action_name", "target_entity", "params"]
+            }),
+        },
     ]
 }
 

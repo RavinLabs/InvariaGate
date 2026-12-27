@@ -94,8 +94,8 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
         const t = d.trace;
         const autoLine =
           t.verdict === "VERIFIED"
-            ? `Your request has been completed and verified against our database (Receipt: ${t.trace_id}).`
-            : `Your request is currently held for human specialist review to ensure account accuracy (${t.verdict}). We will update you shortly.`;
+            ? `[${t.verdict}] Workflow completed and verified (${t.mode}, chaos=${t.chaos_mode}, trace=${t.trace_id}).`
+            : `[${t.verdict}] Action held for human review prior to execution (${t.mode}, chaos=${t.chaos_mode}, trace=${t.trace_id}).`;
         try {
           const saved = await api.getClosingReport(t.trace_id);
           if (saved) {

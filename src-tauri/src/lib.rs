@@ -16,6 +16,7 @@ pub mod terminal;
 pub mod terminal_guard;
 pub mod tracing_store;
 pub mod webhook;
+pub mod workflows;
 
 use db::Database;
 use ledger::AuditLedger;
@@ -738,6 +739,22 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn run_custom_workflow(
+    input: workflows::CustomWorkflowInput,
+) -> Result<workflows::CustomWorkflowRecord, String> {
+    let conn = workflows::open_db(&data_dir().join("workflows.db"))?;
+    workflows::run_workflow(&conn, input)
+}
+
+#[tauri::command]
+fn list_custom_workflows(
+    limit: Option<i64>,
+) -> Result<Vec<workflows::CustomWorkflowRecord>, String> {
+    let conn = workflows::open_db(&data_dir().join("workflows.db"))?;
+    workflows::list_workflows(&conn, limit.unwrap_or(50))
+}
+
+#[tauri::command]
 fn save_closing_report(
     state: State<'_, AppState>,
     trace_id: String,
@@ -1010,6 +1027,8 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            run_custom_workflow,
+            list_custom_workflows,
             save_closing_report,
             get_closing_report,
             list_tenants,

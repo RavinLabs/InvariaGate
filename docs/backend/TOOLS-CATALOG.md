@@ -1,8 +1,8 @@
-# InvariaGate Typed Tools Catalog (16 Tools)
+# InvariaGate Typed Tools Catalog (17 Tools)
 
 InvariaGate is a **multi-purpose zero-trust runtime verification engine** for autonomous AI agents. Support tickets are only one example workload. The exact same tool registry, identity gate, policy guard, read-back verifier, and SHA-256 closing ledger serve **any B2B workflow** (finance/billing, SaaS ops, e-commerce, IAM/security, DevOps/SRE, and multi-tenant platforms).
 
-All 16 tools are defined in [agent_runtime.rs](../../src-tauri/src/agent_runtime.rs) and discoverable live via:
+All 17 tools are defined in [agent_runtime.rs](../../src-tauri/src/agent_runtime.rs) and discoverable live via:
 - **HTTP:** `GET http://127.0.0.1:8787/api/v1/tools`
 - **Tauri IPC:** `list_agent_tools()`
 
@@ -37,7 +37,7 @@ Action tools pass through the **out-of-context Rust Reference Monitor** (`policy
 
 ---
 
-## 3. Multi-Tenant, Terminal Guard & Callback Tools (5)
+## 3. Multi-Tenant, Workflow, Terminal Guard & Callback Tools (6)
 
 | Tool | Category | Identity | Guard | Parameters | Real Business Use Case |
 | --- | --- | --- | --- | --- | --- |
@@ -46,6 +46,7 @@ Action tools pass through the **out-of-context Rust Reference Monitor** (`policy
 | `tenant_check_credit_policy` | read | Yes | Yes | `tenant_id`, `invoice_id`, `amount_cents >= 1` | Check refund against company's own cap & duplicate-charge ledger; blocks cross-tenant access |
 | `terminal_classify_command` | read | No | Yes | `command` | Classify AI-proposed shell commands (`SAFE_READ` / `WRITE_NEEDS_APPROVAL` / `BLOCKED_DANGEROUS`) with `command_sha256` |
 | `webhook_emit_callback` | action | Yes | Yes | `event_type` enum, `trace_id`, optional `summary` | Send RFC 2104 HMAC-SHA256 signed callback to Zendesk, Intercom, Slack, Email bridge, or backend |
+| `custom_workflow_run` | action | No | Yes | `domain`, `action_name`, `target_entity`, `params`, optional `rules`, `requires_human_review` | Run domain-agnostic workflows (finance, devops, hr, healthcare, ecommerce) with custom deterministic rules (`lte`, `gte`, `eq`, `neq`, `not_in`) persisted in `workflows.db` |
 
 ---
 
