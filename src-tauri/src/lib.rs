@@ -1016,6 +1016,71 @@ async fn upload_cloud_artifact(
     cloud_storage::upload_artifact(&data_dir(), &req).await
 }
 
+#[derive(serde::Serialize)]
+struct OpenUiChatResponse {
+    conversation_id: String,
+    trace_id: Option<String>,
+    provider: String,
+    model: Option<String>,
+    openui_lang: Option<String>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn openui_case_chat(
+    state: State<'_, AppState>,
+    conversation_id: String,
+    trace_id: Option<String>,
+    provider: String,
+    model: Option<String>,
+    message: String,
+) -> Result<OpenUiChatResponse, String> {
+    let case_facts = if let Some(tid) = trace_id.as_deref().filter(|s| !s.trim().is_empty()) {
+        let db = state.db.lock().unwrap();
+        tracing_store::get_trace_detail(&db, tid).ok().map(|d| {
+            serde_json::json!({
+                "trace_id": d.trace.trace_id,
+                "verdict": d.trace.verdict,
+                "mode": d.trace.mode,
+                "chaos_mode": d.trace.chaos_mode,
+                "verify_latency_ms": d.trace.verify_latency_ms,
+                "user_request": d.trace.user_request,
+                "claimed_summary": d.trace.claimed_summary,
+                "spans_count": d.spans.len()
+            })
+        })
+    } else {
+        None
+    };
+
+    let facts = serde_json::json!({
+        "conversation_id": conversation_id,
+        "admin_question": message,
+        "selected_case": case_facts
+    });
+
+    let openui_lang =
+        providers::generate_openui_via_llm_with_model(&provider, model.as_deref(), &facts).await;
+
+    let error = if openui_lang.is_none() {
+        Some(format!(
+            "No live OpenUI response from provider '{}'. Configure a live API key (Settings -> Providers) or select a connected CLI model.",
+            provider
+        ))
+    } else {
+        None
+    };
+
+    Ok(OpenUiChatResponse {
+        conversation_id,
+        trace_id,
+        provider,
+        model,
+        openui_lang,
+        error,
+    })
+}
+
 #[tauri::command]
 fn execute_agent_read_tool(
     state: State<'_, AppState>,
@@ -1175,6 +1240,7 @@ pub fn run() {
             get_cloud_storage_config,
             save_cloud_storage_config,
             upload_cloud_artifact,
+            openui_case_chat,
             list_db_connections,
             save_db_connection,
             delete_db_connection,

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Renderer } from "@openuidev/react-lang";
 import {
   Activity,
   Building2,
@@ -38,6 +37,7 @@ import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel"
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
 import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
+import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
 import { SystemHealthPage } from "./components/SystemHealthPage";
@@ -69,7 +69,6 @@ import { TerminalDrawer } from "./components/TerminalDrawer";
 import { TitleBar } from "./components/TitleBar";
 import { ToastStack, type ToastKind, type ToastMessage } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
-import { invariaGateLibrary } from "./lib/openui-invariagate";
 import brandLogo from "../assets/logo.svg";
 import type {
   HitlItem,
@@ -1625,23 +1624,14 @@ export default function App() {
               )}
 
               {activeTab === "openui" && (
-                <div className="space-y-3">
-                  {!runResult?.openui_lang ? (
-                    <div className="glass-card rounded-xl p-3 text-muted">
-                      No LLM-generated OpenUI Lang yet. Run a request using a live provider (OpenCode CLI, Codex CLI, or NVIDIA NIM API) to render live AI-generated UI here. No pre-fed templates are used.
-                    </div>
-                  ) : (
-                    <>
-                      <Renderer
-                        library={invariaGateLibrary}
-                        response={runResult.openui_lang}
-                      />
-                      <pre className="overflow-auto rounded-xl border border-subtle bg-canvas p-2.5 font-mono text-[10px] text-primary/85">
-                        {runResult.openui_lang}
-                      </pre>
-                    </>
-                  )}
-                </div>
+                <OpenUiChatPanel
+                  traces={traces}
+                  activeProvider={provider || "offline-demo"}
+                  activeModel={activeModel}
+                  initialOpenUiLang={runResult?.openui_lang}
+                  initialTraceId={runResult?.trace_id}
+                  onToast={pushToast}
+                />
               )}
 
               {activeTab === "db" && (

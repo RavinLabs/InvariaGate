@@ -181,7 +181,14 @@ export const api = {
   runCustomWorkflow: (input: CustomWorkflowInput) =>
     invoke<CustomWorkflowRecord>("run_custom_workflow", { input }),
   listCustomWorkflows: (limit = 50) =>
-    invoke<CustomWorkflowRecord[]>("list_custom_workflows", { limit })
+    invoke<CustomWorkflowRecord[]>("list_custom_workflows", { limit }),
+  openuiCaseChat: (params: {
+    conversationId: string;
+    traceId?: string | null;
+    provider: string;
+    model?: string | null;
+    message: string;
+  }) => invoke<OpenUiChatResponse>("openui_case_chat", params)
 };
 
 export interface ClosingReport {
@@ -608,4 +615,13 @@ export interface CustomWorkflowRecord {
   reason: string;
   receipt_sha256: string;
   created_at: string;
+}
+
+export interface OpenUiChatResponse {
+  conversation_id: string;
+  trace_id?: string | null;
+  provider: string;
+  model?: string | null;
+  openui_lang?: string | null;
+  error?: string | null;
 }
