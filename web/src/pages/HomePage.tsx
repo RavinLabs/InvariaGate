@@ -22,6 +22,10 @@ import {
   Lock,
   Sparkles,
   CheckCircle2,
+  Cloud,
+  KeyRound,
+  Workflow,
+  Wrench,
 } from 'lucide-react';
 import { HeroFiberCanvas } from '../components/HeroFiberCanvas';
 import {
@@ -543,7 +547,7 @@ export const HomePage: React.FC = () => {
               </p>
               <div className="mt-4 flex flex-wrap gap-1.5 font-mono text-[10px]">
                 <span className="rounded-md bg-rose-500/10 px-2 py-0.5 text-rose-200">guard_gateway.rs</span>
-                <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-amber-200">16.7us HMAC</span>
+                <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-amber-200">Ed25519 + HMAC</span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-slate-300">120s Permit</span>
               </div>
             </motion.div>
@@ -567,7 +571,7 @@ export const HomePage: React.FC = () => {
                 rate limits, and ground-truth SQLite read-back with zero Docker and zero GC pauses.
               </p>
               <div className="mt-4 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">37/37 Unit</span>
+                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">39/39 Unit</span>
                 <span className="rounded-md bg-cyan-500/10 px-2 py-0.5 text-cyan-200">4/4 E2E</span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-slate-300">21/21 Vitest</span>
               </div>
@@ -610,6 +614,10 @@ export const HomePage: React.FC = () => {
               { name: 'Intercom', icon: MessageSquare, cls: 'border-sky-400/30 bg-sky-500/10 text-sky-200' },
               { name: 'Slack', icon: Hash, cls: 'border-amber-400/30 bg-amber-500/10 text-amber-200' },
               { name: 'Email API', icon: Mail, cls: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-200' },
+              { name: 'S3 / R2 / Drive', icon: Cloud, cls: 'border-indigo-400/30 bg-indigo-500/10 text-indigo-200' },
+              { name: 'Ed25519 Permits', icon: KeyRound, cls: 'border-rose-400/30 bg-rose-500/10 text-rose-200' },
+              { name: 'Workflows UI', icon: Workflow, cls: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' },
+              { name: 'Tools Explorer (22)', icon: Wrench, cls: 'border-amber-400/30 bg-amber-500/10 text-amber-200' },
               { name: 'SQLite In-App', icon: HardDrive, cls: 'border-white/20 bg-white/[0.05] text-slate-200' },
             ].map((ch) => {
               const Icon = ch.icon;
@@ -629,10 +637,10 @@ export const HomePage: React.FC = () => {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3.5 font-mono text-[11px]">
             {[
               { label: 'Benchmark', val: '8/8 PASS', color: 'text-emerald-300' },
-              { label: 'Rust Tests', val: '37/37 + 4 E2E', color: 'text-cyan-300' },
+              { label: 'Rust Tests', val: '39/39 + 4 E2E', color: 'text-cyan-300' },
               { label: 'Security Suite', val: '15/15 PASS', color: 'text-rose-300' },
               { label: 'Faithfulness', val: '1.000 (0% Halluc.)', color: 'text-violet-300' },
-              { label: 'TraceAI OTel', val: '100 Spans Ready', color: 'text-amber-300' },
+              { label: 'Desktop Pages', val: '6 Live + Copilot', color: 'text-amber-300' },
             ].map((stat) => (
               <div key={stat.label} className="inline-flex items-center gap-2">
                 <CheckCircle2 className={`h-3.5 w-3.5 ${stat.color}`} />
