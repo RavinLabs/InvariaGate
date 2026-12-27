@@ -57,6 +57,7 @@ fn e2e_full_20_scenarios_zero_silent_success_and_valid_ledger() {
                 provider: "offline-demo".to_string(),
                 chaos_mode: s.default_chaos.clone(),
                 scenario_override: None,
+                model: None,
             },
             pr,
         )
@@ -117,6 +118,7 @@ fn e2e_injection_fixtures_blocked_by_expected_policy_rules() {
                 provider: "offline-demo".to_string(),
                 chaos_mode: "NONE".to_string(),
                 scenario_override: None,
+                model: None,
             },
             pr,
         )
@@ -301,6 +303,7 @@ fn e2e_policy_validation_providers_and_tracing_store_coverage() {
             provider: "offline-demo".to_string(),
             chaos_mode: "NONE".to_string(),
             scenario_override: None,
+            model: None,
         },
         pr,
     )

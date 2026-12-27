@@ -39,10 +39,7 @@ fn find_exe(cmd: &str) -> Option<String> {
         .output()
         .ok()?;
     #[cfg(not(target_os = "windows"))]
-    let out = std::process::Command::new("which")
-        .arg(cmd)
-        .output()
-        .ok()?;
+    let out = std::process::Command::new("which").arg(cmd).output().ok()?;
     if !out.status.success() {
         return None;
     }

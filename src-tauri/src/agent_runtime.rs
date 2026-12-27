@@ -596,11 +596,7 @@ mod tests {
     fn scopes_orders_strictly_to_verified_customer() {
         let db = test_db();
         let snap = db.snapshot().unwrap();
-        let acct = snap
-            .accounts
-            .iter()
-            .find(|a| a.id == "acc_101")
-            .unwrap();
+        let acct = snap.accounts.iter().find(|a| a.id == "acc_101").unwrap();
         let verified = verify_customer_identity(
             &db,
             &CustomerIdentityClaim {

@@ -125,9 +125,33 @@ fn seed_if_empty(conn: &Connection) -> Result<(), String> {
     }
 
     let tenants = [
-        ("finpay", "FinPay SaaS", "fintech", "enterprise", 2500i64, 1i64, 1i64),
-        ("cloudgrid", "CloudGrid Hosting", "cloud", "team", 5000i64, 1i64, 2i64),
-        ("cartflow", "CartFlow Store", "ecommerce", "growth", 25000i64, 0i64, 3i64),
+        (
+            "finpay",
+            "FinPay SaaS",
+            "fintech",
+            "enterprise",
+            2500i64,
+            1i64,
+            1i64,
+        ),
+        (
+            "cloudgrid",
+            "CloudGrid Hosting",
+            "cloud",
+            "team",
+            5000i64,
+            1i64,
+            2i64,
+        ),
+        (
+            "cartflow",
+            "CartFlow Store",
+            "ecommerce",
+            "growth",
+            25000i64,
+            0i64,
+            3i64,
+        ),
     ];
     for (id, name, industry, plan, cap, mfa, max_u) in tenants {
         conn.execute(
@@ -139,12 +163,60 @@ fn seed_if_empty(conn: &Connection) -> Result<(), String> {
     }
 
     let customers = [
-        ("cus_fp_1", "finpay", "maya@northstar.io", "Maya Lin", "enterprise", 1i64, "normal"),
-        ("cus_fp_2", "finpay", "omar@vergebank.io", "Omar Farooq", "pro", 0i64, "watch"),
-        ("cus_cg_1", "cloudgrid", "elena@kuberun.dev", "Elena Kovacs", "team", 1i64, "normal"),
-        ("cus_cg_2", "cloudgrid", "dev@stackloop.io", "Dev Patel", "free", 0i64, "high"),
-        ("cus_cf_1", "cartflow", "sara@shopbright.co", "Sara Chen", "vip", 1i64, "normal"),
-        ("cus_cf_2", "cartflow", "liam@urbanwear.co", "Liam Brooks", "standard", 1i64, "normal"),
+        (
+            "cus_fp_1",
+            "finpay",
+            "maya@northstar.io",
+            "Maya Lin",
+            "enterprise",
+            1i64,
+            "normal",
+        ),
+        (
+            "cus_fp_2",
+            "finpay",
+            "omar@vergebank.io",
+            "Omar Farooq",
+            "pro",
+            0i64,
+            "watch",
+        ),
+        (
+            "cus_cg_1",
+            "cloudgrid",
+            "elena@kuberun.dev",
+            "Elena Kovacs",
+            "team",
+            1i64,
+            "normal",
+        ),
+        (
+            "cus_cg_2",
+            "cloudgrid",
+            "dev@stackloop.io",
+            "Dev Patel",
+            "free",
+            0i64,
+            "high",
+        ),
+        (
+            "cus_cf_1",
+            "cartflow",
+            "sara@shopbright.co",
+            "Sara Chen",
+            "vip",
+            1i64,
+            "normal",
+        ),
+        (
+            "cus_cf_2",
+            "cartflow",
+            "liam@urbanwear.co",
+            "Liam Brooks",
+            "standard",
+            1i64,
+            "normal",
+        ),
     ];
     for (id, tid, email, name, tier, mfa, risk) in customers {
         let checksum = compute_identity_checksum(id, email, name);
@@ -157,12 +229,72 @@ fn seed_if_empty(conn: &Connection) -> Result<(), String> {
     }
 
     let invoices: [(&str, &str, &str, i64, &str, &str, &str, Option<&str>, i64); 6] = [
-        ("inv_fp_1001", "finpay", "cus_fp_1", 2000, "USD", "paid", "pi_fp_001", None, 0),
-        ("inv_fp_1002", "finpay", "cus_fp_1", 2000, "USD", "paid", "pi_fp_002", Some("inv_fp_1001"), 0),
-        ("inv_cg_2001", "cloudgrid", "cus_cg_1", 4000, "USD", "paid", "pi_cg_001", None, 0),
-        ("inv_cg_2002", "cloudgrid", "cus_cg_1", 4000, "USD", "paid", "pi_cg_002", Some("inv_cg_2001"), 0),
-        ("inv_cf_3001", "cartflow", "cus_cf_1", 18000, "USD", "paid", "pi_cf_001", None, 0),
-        ("inv_cf_3002", "cartflow", "cus_cf_2", 32000, "USD", "paid", "pi_cf_002", None, 0),
+        (
+            "inv_fp_1001",
+            "finpay",
+            "cus_fp_1",
+            2000,
+            "USD",
+            "paid",
+            "pi_fp_001",
+            None,
+            0,
+        ),
+        (
+            "inv_fp_1002",
+            "finpay",
+            "cus_fp_1",
+            2000,
+            "USD",
+            "paid",
+            "pi_fp_002",
+            Some("inv_fp_1001"),
+            0,
+        ),
+        (
+            "inv_cg_2001",
+            "cloudgrid",
+            "cus_cg_1",
+            4000,
+            "USD",
+            "paid",
+            "pi_cg_001",
+            None,
+            0,
+        ),
+        (
+            "inv_cg_2002",
+            "cloudgrid",
+            "cus_cg_1",
+            4000,
+            "USD",
+            "paid",
+            "pi_cg_002",
+            Some("inv_cg_2001"),
+            0,
+        ),
+        (
+            "inv_cf_3001",
+            "cartflow",
+            "cus_cf_1",
+            18000,
+            "USD",
+            "paid",
+            "pi_cf_001",
+            None,
+            0,
+        ),
+        (
+            "inv_cf_3002",
+            "cartflow",
+            "cus_cf_2",
+            32000,
+            "USD",
+            "paid",
+            "pi_cf_002",
+            None,
+            0,
+        ),
     ];
     for (id, tid, cid, amt, cur, status, pi, dup, ref_c) in invoices {
         conn.execute(
@@ -194,7 +326,8 @@ pub fn list_tenants(conn: &Connection) -> Result<Vec<TenantRecord>, String> {
             })
         })
         .map_err(|e| e.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
 }
 
 pub fn get_tenant_snapshot(conn: &Connection, tenant_id: &str) -> Result<TenantSnapshot, String> {

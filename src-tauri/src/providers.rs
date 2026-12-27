@@ -257,8 +257,9 @@ pub async fn generate_openui_via_llm_with_model(
                     .filter(|m| !m.trim().is_empty())
                     .map(|m| m.to_string())
                     .unwrap_or_else(|| {
-                        std::env::var("NVIDIA_MODEL")
-                            .unwrap_or_else(|_| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string())
+                        std::env::var("NVIDIA_MODEL").unwrap_or_else(|_| {
+                            "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string()
+                        })
                     });
                 let client = reqwest::Client::new();
                 let body = json!({

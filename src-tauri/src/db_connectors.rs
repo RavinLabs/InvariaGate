@@ -171,8 +171,13 @@ pub fn save_connection(
         target: input.target.trim().to_string(),
         has_secret,
         read_only: input.read_only,
-        active: existing_idx.map(|i| stored[i].profile.active).unwrap_or(false),
-        notes: input.notes.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()),
+        active: existing_idx
+            .map(|i| stored[i].profile.active)
+            .unwrap_or(false),
+        notes: input
+            .notes
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty()),
         last_status: existing_idx.and_then(|i| stored[i].profile.last_status.clone()),
         last_latency_ms: existing_idx.and_then(|i| stored[i].profile.last_latency_ms),
         updated_at: now,
@@ -211,14 +216,8 @@ pub fn set_active_connection(app_dir: &Path, id: &str) -> Result<(), String> {
 }
 
 pub fn parse_host_port(uri: &str, default_port: u16) -> Result<(String, u16), String> {
-    let without_scheme = uri
-        .find("://")
-        .map(|i| &uri[i + 3..])
-        .unwrap_or(uri);
-    let authority_and_path = without_scheme
-        .rsplit('@')
-        .next()
-        .unwrap_or(without_scheme);
+    let without_scheme = uri.find("://").map(|i| &uri[i + 3..]).unwrap_or(uri);
+    let authority_and_path = without_scheme.rsplit('@').next().unwrap_or(without_scheme);
     let authority = authority_and_path
         .split(['/', '?', '#'])
         .next()
@@ -565,8 +564,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("sample.sqlite");
         let conn = Connection::open(&db_path).unwrap();
-        conn.execute("CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT)", [])
-            .unwrap();
+        conn.execute(
+            "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT)",
+            [],
+        )
+        .unwrap();
         conn.execute("INSERT INTO customers (name) VALUES ('Acme Corp')", [])
             .unwrap();
         drop(conn);

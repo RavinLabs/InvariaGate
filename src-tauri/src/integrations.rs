@@ -104,7 +104,10 @@ pub fn save_integration(
         kind,
         label: input.label.trim().to_string(),
         endpoint,
-        email: input.email.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()),
+        email: input
+            .email
+            .map(|e| e.trim().to_string())
+            .filter(|e| !e.is_empty()),
         has_secret: final_secret.is_some(),
         last_status: idx.and_then(|i| items[i].profile.last_status.clone()),
         last_latency_ms: idx.and_then(|i| items[i].profile.last_latency_ms),
@@ -195,9 +198,7 @@ pub async fn test_integration_by_id(app_dir: &Path, id: &str) -> IntegrationTest
                 format!("{}.myshopify.com", shop)
             };
             let url = format!("https://{}/admin/api/2024-10/shop.json", host);
-            client
-                .get(url)
-                .header("X-Shopify-Access-Token", &secret)
+            client.get(url).header("X-Shopify-Access-Token", &secret)
         }
         _ => {
             return IntegrationTestResult {
@@ -238,7 +239,12 @@ pub async fn test_integration_by_id(app_dir: &Path, id: &str) -> IntegrationTest
                 kind: kind.clone(),
                 status_code: Some(status),
                 latency_ms,
-                message: format!("{} HTTP {} in {}ms", kind.to_uppercase(), status, latency_ms),
+                message: format!(
+                    "{} HTTP {} in {}ms",
+                    kind.to_uppercase(),
+                    status,
+                    latency_ms
+                ),
                 detail: Some(summary),
             }
         }

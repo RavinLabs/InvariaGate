@@ -819,7 +819,10 @@ impl Database {
         }))
     }
 
-    pub fn get_closing_report(&self, trace_id: &str) -> Result<Option<serde_json::Value>, AppError> {
+    pub fn get_closing_report(
+        &self,
+        trace_id: &str,
+    ) -> Result<Option<serde_json::Value>, AppError> {
         let mut stmt = self.conn.prepare(
             "SELECT trace_id, customer_reply, reviewer_name, disposition, report_sha256, saved_at
              FROM closing_reports WHERE trace_id = ?1",
