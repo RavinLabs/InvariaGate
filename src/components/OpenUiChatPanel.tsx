@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
-import { AlertCircle, Hash, Plus, Send, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowUp,
+  CheckCircle2,
+  Hash,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Wrench
+} from "lucide-react";
 import { api } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import type { TraceSummary } from "../types";
@@ -74,10 +85,21 @@ export function OpenUiChatPanel({
   const [activeId, setActiveId] = useState<string>(() => sessions[0]?.id || "");
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [toolBusy, setToolBusy] = useState<string | null>(null);
+  const [toolCount, setToolCount] = useState<number>(22);
   const [streamPreview, setStreamPreview] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeSession = sessions.find((s) => s.id === activeId) || sessions[0];
+
+  useEffect(() => {
+    api
+      .listAgentTools()
+      .then((list) => {
+        if (list.length > 0) setToolCount(list.length);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -137,10 +159,51 @@ export function OpenUiChatPanel({
     );
   };
 
-  const sendMessage = async () => {
-    const text = draft.trim();
+  const runLiveTool = async (toolName: "ledger_verify_chain" | "security_regression_run" | "kill_switch_status") => {
+    if (!activeSession || toolBusy || sending) return;
+    setToolBusy(toolName);
+    try {
+      let summary = "";
+      let ok = true;
+      if (toolName === "ledger_verify_chain") {
+        const v = await api.verifyLedger();
+        ok = v.valid;
+        summary = `Ledger chain: ${v.valid ? "VALID" : "TAMPERED"} (${v.total_records} receipts)`;
+      } else if (toolName === "security_regression_run") {
+        const r = await api.runSecurityRegression();
+        ok = r.all_passed;
+        summary = `Security suite: ${r.passed}/${r.total_probes} probes PASS (avg ${r.avg_latency_us.toFixed(0)}us, p95 ${r.p95_latency_us}us)`;
+      } else {
+        const g = await api.getGuardStatus();
+        ok = !g.kill_switch.global_enabled;
+        summary = `Kill switch: ${g.kill_switch.global_enabled ? "ENGAGED" : "ARMED"} · ${g.counters.total_evaluations} evals · ${g.counters.denied_count} denied`;
+      }
+      const toolMsg: ChatMessage = {
+        id: `m_${Date.now()}_t`,
+        role: "assistant",
+        text: `${ok ? "PASS" : "ALERT"} · [${toolName}] ${summary}`,
+        traceId: activeSession.traceId,
+        createdAt: new Date().toISOString()
+      };
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? { ...s, messages: [...s.messages, toolMsg], updatedAt: new Date().toISOString() }
+            : s
+        )
+      );
+      onToast(ok ? "success" : "error", toolName, summary);
+    } catch (e) {
+      onToast("error", `${toolName} failed`, String(e));
+    } finally {
+      setToolBusy(null);
+    }
+  };
+
+  const sendMessage = async (overrideText?: string) => {
+    const text = (overrideText ?? draft).trim();
     if (!text || !activeSession || sending) return;
-    setDraft("");
+    if (!overrideText) setDraft("");
 
     const userMsg: ChatMessage = {
       id: `m_${Date.now()}_u`,
@@ -279,8 +342,29 @@ export function OpenUiChatPanel({
         )}
 
         {activeSession?.messages.length === 0 && !initialOpenUiLang && (
-          <div className="rounded-xl border border-dashed border-subtle p-4 text-center text-[11px] text-muted">
-            Pick a case above and ask a question below. Answers render smoothly as live OpenUI visual cards using your connected model (no raw JSON).
+          <div className="space-y-3 rounded-2xl border border-dashed border-subtle bg-panel/40 p-4 text-center">
+            <div className="text-[11px] font-medium text-primary">
+              Case Copilot Ready
+            </div>
+            <div className="text-[10px] leading-relaxed text-muted">
+              Pick a case above, run a live Rust tool, or ask a question. Answers render smoothly as visual OpenUI cards (zero raw JSON).
+            </div>
+            <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+              {[
+                "Why was this case held?",
+                "Summarize DB read-back",
+                "Verify policy & receipt"
+              ].map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void sendMessage(prompt)}
+                  className="rounded-lg border border-subtle bg-canvas px-2.5 py-1 text-[10px] font-medium text-primary transition hover:border-accent/50 hover:text-accent"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -309,6 +393,11 @@ export function OpenUiChatPanel({
                   response={streamPreview[msg.id] ?? msg.openuiLang}
                 />
               </div>
+            ) : msg.text ? (
+              <div className="flex items-start gap-2 rounded-xl border border-subtle bg-panel/80 p-2.5 font-mono text-[10px] text-primary">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-verified" />
+                <span className="leading-relaxed">{msg.text}</span>
+              </div>
             ) : (
               <div className="flex items-start gap-2 rounded-xl border border-blocked/40 bg-blocked/10 p-2.5 text-[10px] text-primary">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blocked" />
@@ -326,9 +415,47 @@ export function OpenUiChatPanel({
         )}
       </div>
 
-      {/* Pinned Bottom Chat Composer */}
-      <div className="shrink-0 rounded-xl border border-subtle bg-panel/80 p-2">
-        <div className="flex items-end gap-1.5">
+      {/* Premium Studio Chat Composer with Live Tool Chips & Animated Grid Send Button */}
+      <div className="shrink-0 space-y-2 rounded-2xl border border-subtle bg-panel/90 p-2.5 shadow-sm transition-shadow focus-within:border-accent/60 focus-within:shadow-[0_0_0_3px_rgba(249,115,22,0.12)]">
+        {/* Live Rust Tool Action Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+          <button
+            type="button"
+            disabled={Boolean(toolBusy) || sending}
+            onClick={() => void runLiveTool("ledger_verify_chain")}
+            className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas px-2 py-0.5 font-mono text-[9px] font-semibold text-primary transition hover:border-verified/50 hover:text-verified disabled:opacity-40"
+            title="Run live SHA-256 audit chain verification"
+          >
+            <ShieldCheck className="h-2.5 w-2.5 text-verified" />
+            {toolBusy === "ledger_verify_chain" ? "Checking..." : "Verify Chain"}
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(toolBusy) || sending}
+            onClick={() => void runLiveTool("security_regression_run")}
+            className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas px-2 py-0.5 font-mono text-[9px] font-semibold text-primary transition hover:border-accent/50 hover:text-accent disabled:opacity-40"
+            title="Run 15-probe offline Rust security regression suite"
+          >
+            <ShieldAlert className="h-2.5 w-2.5 text-accent" />
+            {toolBusy === "security_regression_run" ? "Probing..." : "15 Probes"}
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(toolBusy) || sending}
+            onClick={() => void runLiveTool("kill_switch_status")}
+            className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas px-2 py-0.5 font-mono text-[9px] font-semibold text-primary transition hover:border-primary/40 disabled:opacity-40"
+            title="Inspect live kill switch and guard counters"
+          >
+            <Wrench className="h-2.5 w-2.5 text-muted" />
+            {toolBusy === "kill_switch_status" ? "Reading..." : "Guard"}
+          </button>
+          <span className="ml-auto rounded-md border border-subtle bg-elevated/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
+            {toolCount} tools
+          </span>
+        </div>
+
+        {/* Input Row */}
+        <div className="flex items-end gap-2">
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -339,25 +466,76 @@ export function OpenUiChatPanel({
               }
             }}
             rows={2}
-            placeholder="Ask about the selected case or system..."
-            className="min-h-[38px] flex-1 resize-none rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 text-[11px] text-primary placeholder:text-muted focus:border-accent focus:outline-none"
+            placeholder={
+              activeSession?.traceId
+                ? `Ask Copilot about case ${activeSession.traceId.slice(0, 10)}...`
+                : "Ask about any case, policy, or live tool..."
+            }
+            className="min-h-[44px] flex-1 resize-none rounded-xl border border-subtle/80 bg-canvas px-3 py-2 text-[11px] leading-relaxed text-primary placeholder:text-muted focus:border-accent/60 focus:outline-none"
           />
+
+          {/* Send / Animated 3x3 Streaming Dot-Grid Button */}
           <button
             type="button"
-            disabled={sending || !draft.trim()}
+            disabled={sending || (!draft.trim() && !sending)}
             onClick={() => void sendMessage()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-white transition hover:opacity-90 disabled:opacity-40"
-            aria-label="Send message"
-            title="Send"
+            className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+              sending
+                ? "bg-primary text-canvas shadow-md"
+                : draft.trim()
+                  ? "bg-accent text-white shadow-sm hover:opacity-90 active:scale-95"
+                  : "border border-subtle bg-elevated text-muted"
+            }`}
+            aria-label={sending ? "Streaming OpenUI response" : "Send message"}
+            title={sending ? "Streaming visual OpenUI..." : "Send (Enter)"}
           >
-            <Send className="h-3.5 w-3.5" />
+            <AnimatePresence mode="wait" initial={false}>
+              {sending || toolBusy ? (
+                <motion.div
+                  key="grid"
+                  initial={{ scale: 0.6, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.6, opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="grid grid-cols-3 gap-[3px]"
+                >
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                    <motion.span
+                      key={i}
+                      className="h-[4px] w-[4px] rounded-[1px] bg-current"
+                      animate={{ opacity: [0.22, 1, 0.22], scale: [0.85, 1.1, 0.85] }}
+                      transition={{
+                        duration: 0.9,
+                        repeat: Infinity,
+                        delay: (i % 3) * 0.12 + Math.floor(i / 3) * 0.08,
+                        ease: "easeInOut"
+                      }}
+                    />
+                  ))}
+                </motion.div>
+              ) : (
+                <motion.span
+                  key="send"
+                  initial={{ scale: 0.7, opacity: 0, y: 2 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.7, opacity: 0, y: -2 }}
+                  transition={{ duration: 0.15 }}
+                  className="flex items-center justify-center"
+                >
+                  <ArrowUp className="h-4 w-4 stroke-[2.5]" />
+                </motion.span>
+              )}
+            </AnimatePresence>
           </button>
         </div>
-        <div className="mt-1.5 flex items-center justify-between px-0.5 font-mono text-[9px] text-muted">
+
+        {/* Footer Telemetry Line (clears corner floating icon cleanly) */}
+        <div className="flex items-center justify-between gap-2 px-0.5 pr-6 font-mono text-[9px] text-muted">
           <span className="truncate">
             {activeProvider} · {activeModel || "default"}
+            {activeSession?.traceId ? ` · #${activeSession.traceId.slice(0, 8)}` : ""}
           </span>
-          <span>Enter to send</span>
+          <span className="shrink-0">{sending ? "Streaming..." : "↵ Send"}</span>
         </div>
       </div>
     </div>
