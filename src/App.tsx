@@ -39,6 +39,7 @@ import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
+import { SystemHealthPage } from "./components/SystemHealthPage";
 import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
@@ -132,6 +133,7 @@ export default function App() {
   const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
     "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
@@ -687,6 +689,7 @@ export default function App() {
                 onClick={() => {
                   setSettingsOpen(false);
                   setHistoryOpen(false);
+                  setHealthOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -708,10 +711,11 @@ export default function App() {
                   onClick={() => {
                     setSettingsOpen(false);
                     setHistoryOpen(false);
+                    setHealthOpen(false);
                     setScenariosPaneOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen && !historyOpen
+                    !settingsOpen && !historyOpen && !healthOpen
                       ? "border border-accent/35 bg-accent/10 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -730,6 +734,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setSettingsOpen(false);
+                    setHealthOpen(false);
                     setHistoryOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -744,6 +749,27 @@ export default function App() {
                   </span>
                   <span className="rounded-md border border-subtle bg-canvas/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
                     {traces.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(false);
+                    setHealthOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && healthOpen
+                      ? "border border-emerald-500/40 bg-emerald-500/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Activity className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>System Health</span>
+                  </span>
+                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                    LIVE
                   </span>
                 </button>
               </div>
@@ -835,7 +861,7 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            {!settingsOpen && !historyOpen && (
+            {!settingsOpen && !historyOpen && !healthOpen && (
               <button
                 type="button"
                 onClick={() => setScenariosPaneOpen((v) => !v)}
@@ -855,9 +881,11 @@ export default function App() {
                 ? "Settings"
                 : historyOpen
                   ? "Case History & Closing Desk"
-                  : selected
-                    ? selected.title
-                    : "Queue Control Center"}
+                  : healthOpen
+                    ? "System Health & Live Integrations"
+                    : selected
+                      ? selected.title
+                      : "Queue Control Center"}
             </h1>
           </div>
 
@@ -961,6 +989,16 @@ export default function App() {
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {!settingsOpen && historyOpen ? (
             <HistoryReviewPage traces={traces} onToast={pushToast} />
+          ) : !settingsOpen && healthOpen ? (
+            <SystemHealthPage
+              onToast={pushToast}
+              onOpenSettingsTab={(tab) => {
+                setHealthOpen(false);
+                setHistoryOpen(false);
+                setSettingsOpen(true);
+                setSettingsTab(tab);
+              }}
+            />
           ) : settingsOpen ? (
             <motion.div
               key="inline-settings"

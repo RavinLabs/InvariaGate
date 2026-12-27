@@ -176,7 +176,8 @@ export const api = {
   saveCloudStorageConfig: (input: CloudStorageConfigInput) =>
     invoke<CloudStorageConfigMasked>("save_cloud_storage_config", { input }),
   uploadCloudArtifact: (req: CloudUploadRequest) =>
-    invoke<CloudUploadResult>("upload_cloud_artifact", { req })
+    invoke<CloudUploadResult>("upload_cloud_artifact", { req }),
+  listAgentTools: () => invoke<Record<string, unknown>[]>("list_agent_tools")
 };
 
 export interface ClosingReport {
