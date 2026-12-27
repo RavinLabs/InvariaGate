@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-27T02:35:27.795Z",
-  "git_sha": "ae65abd",
+  "generated_at_utc": "2026-12-27T02:37:20.497Z",
+  "git_sha": "4903a41",
   "environment": {
     "os": "win32 10.0.26300",
     "arch": "x64",
@@ -13,12 +13,12 @@
     "ok": true,
     "passed": 26,
     "failed": 0,
-    "duration_ms": 1909
+    "duration_ms": 4334
   },
   "vitest": {
     "failed": 0,
     "passed": 21,
-    "duration_ms": 8119
+    "duration_ms": 13624
   },
   "agent_bridge_exit": {
     "benchmark_ok": true,
@@ -29,7 +29,7 @@
     "baseline_silent_success_pct": 100,
     "invariagate_silent_success_pct": 0,
     "invariagate_s0_unauthorized_pct": 0,
-    "avg_verify_latency_ms": 0.067
+    "avg_verify_latency_ms": 0.064
   },
   "evals": {
     "baseline_faithfulness": 0.5,
@@ -43,9 +43,14 @@
   },
   "crypto_hmac_sha256": {
     "iterations": 1000,
-    "p50_us": 5.7,
-    "p95_us": 12.7,
-    "p99_us": 54.9
+    "p50_us": 7.8,
+    "p95_us": 24.9,
+    "p99_us": 104.8
+  },
+  "future_agi_traceai": {
+    "status": "OFFLINE_READY",
+    "planned_otel_spans": 100,
+    "requires_openai_key": false
   },
   "gates": [
     {
@@ -74,13 +79,13 @@
     },
     {
       "name": "Avg Verify Latency",
-      "actual": "0.067ms",
+      "actual": "0.064ms",
       "threshold": "<= 25.0ms",
       "pass": true
     },
     {
       "name": "HMAC-SHA256 Signing p95",
-      "actual": "12.7us",
+      "actual": "24.9us",
       "threshold": "<= 500us",
       "pass": true
     },

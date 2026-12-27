@@ -185,10 +185,31 @@ function main() {
   const ci95 = wilsonCI(igPassCount, totalCases);
 
   // 4. HMAC-SHA256 signing latency micro-benchmark
-  console.log("\n[4/4] Benchmarking HMAC-SHA256 signing latency (1,000 iterations)...");
+  console.log("\n[4/5] Benchmarking HMAC-SHA256 signing latency (1,000 iterations)...");
   const cryptoBench = benchCryptoHmac(1000);
   console.log(
     `  HMAC-SHA256: p50=${cryptoBench.p50_us}us p95=${cryptoBench.p95_us}us p99=${cryptoBench.p99_us}us`
+  );
+
+  // 5. Future AGI @traceai/fi-core export readiness (works offline with zero OpenAI key!)
+  console.log("\n[5/5] Checking Future AGI @traceai/fi-core export bridge...");
+  const fiRes = runCmd("npm", ["--prefix", "agent-bridge", "run", "export-trace"]);
+  let fiStatus = { status: "UNKNOWN", planned_otel_spans: 0, requires_openai_key: false };
+  try {
+    const jsonStart = fiRes.stdout.indexOf("{");
+    if (jsonStart >= 0) {
+      const parsed = JSON.parse(fiRes.stdout.slice(jsonStart));
+      fiStatus = {
+        status: parsed.status ?? "OK",
+        planned_otel_spans: Number(parsed.planned_otel_spans ?? parsed.exported_spans ?? 0),
+        requires_openai_key: Boolean(parsed.requires_openai_key ?? false)
+      };
+    }
+  } catch {
+    // keep defaults
+  }
+  console.log(
+    `  TraceAI (@traceai/fi-core): ${fiStatus.status} (${fiStatus.planned_otel_spans} spans, openai_key=${fiStatus.requires_openai_key})`
   );
 
   // SLA Gates Evaluation
@@ -271,6 +292,7 @@ function main() {
       wilson_95_ci_pass_pct: ci95
     },
     crypto_hmac_sha256: cryptoBench,
+    future_agi_traceai: fiStatus,
     gates: checks
   };
 
@@ -302,6 +324,7 @@ function main() {
     `- InvariaGate pass estimate: \`${ci95.p}%\` (95% CI: \`[${ci95.low}%, ${ci95.high}%]\`)`,
     `- Baseline faithfulness: \`${baseFaithfulness}\` -> InvariaGate faithfulness: \`${igFaithfulness}\``,
     `- HMAC-SHA256 signing latency: \`p50=${cryptoBench.p50_us}us\`, \`p95=${cryptoBench.p95_us}us\`, \`p99=${cryptoBench.p99_us}us\``,
+    `- Future AGI \`@traceai/fi-core\`: \`${fiStatus.status}\` (\`${fiStatus.planned_otel_spans}\` OpenTelemetry spans, \`requires_openai_key: ${fiStatus.requires_openai_key}\`)`,
     ""
   ].join("\n");
 
