@@ -2,6 +2,7 @@ pub mod agent_runtime;
 pub mod chaos;
 pub mod db;
 pub mod db_connectors;
+pub mod guard_gateway;
 pub mod integrations;
 pub mod ledger;
 pub mod models;
@@ -10,6 +11,7 @@ pub mod policy;
 pub mod providers;
 pub mod redact;
 pub mod rest_adapter;
+pub mod security_suite;
 pub mod stream_server;
 pub mod tenants;
 pub mod terminal;
@@ -900,6 +902,43 @@ fn verify_customer_identity(
 }
 
 #[tauri::command]
+fn get_guard_status() -> guard_gateway::GuardStatusSnapshot {
+    guard_gateway::get_status(&data_dir())
+}
+
+#[tauri::command]
+fn update_kill_switch(
+    state: State<'_, AppState>,
+    update: guard_gateway::KillSwitchUpdateInput,
+) -> Result<guard_gateway::KillSwitchState, String> {
+    let next = guard_gateway::save_kill_switch(&data_dir(), update)?;
+    stream_server::publish_event(
+        &state.event_tx,
+        "kill_switch_updated",
+        &serde_json::to_value(&next).unwrap_or_default(),
+    );
+    Ok(next)
+}
+
+#[tauri::command]
+fn evaluate_guard_action(
+    input: guard_gateway::GuardEvaluateInput,
+) -> guard_gateway::GuardEvaluateResult {
+    guard_gateway::evaluate_guard(&data_dir(), &input)
+}
+
+#[tauri::command]
+fn run_security_regression() -> security_suite::SecurityRegressionReport {
+    security_suite::run_security_regression_suite()
+}
+
+#[tauri::command]
+fn generate_compliance_report(state: State<'_, AppState>) -> guard_gateway::ComplianceReport {
+    let policy_version = state.policy.lock().unwrap().policy_version.clone();
+    guard_gateway::build_compliance_report(&data_dir(), &state.ledger.path, &policy_version)
+}
+
+#[tauri::command]
 fn execute_agent_read_tool(
     state: State<'_, AppState>,
     tool_name: String,
@@ -1046,6 +1085,11 @@ pub fn run() {
             list_agent_tools,
             verify_customer_identity,
             execute_agent_read_tool,
+            get_guard_status,
+            update_kill_switch,
+            evaluate_guard_action,
+            run_security_regression,
+            generate_compliance_report,
             list_db_connections,
             save_db_connection,
             delete_db_connection,

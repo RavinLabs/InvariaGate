@@ -153,7 +153,16 @@ export const api = {
     disposition: string;
   }) => invoke<ClosingReport>("save_closing_report", params),
   getClosingReport: (traceId: string) =>
-    invoke<ClosingReport | null>("get_closing_report", { traceId })
+    invoke<ClosingReport | null>("get_closing_report", { traceId }),
+  getGuardStatus: () => invoke<GuardStatusSnapshot>("get_guard_status"),
+  updateKillSwitch: (update: KillSwitchUpdateInput) =>
+    invoke<KillSwitchState>("update_kill_switch", { update }),
+  evaluateGuardAction: (input: GuardEvaluateInput) =>
+    invoke<GuardEvaluateResult>("evaluate_guard_action", { input }),
+  runSecurityRegression: () =>
+    invoke<SecurityRegressionReport>("run_security_regression"),
+  generateComplianceReport: () =>
+    invoke<ComplianceReport>("generate_compliance_report")
 };
 
 export interface ClosingReport {
@@ -314,4 +323,121 @@ export interface DbTestResult {
   message: string;
   tables: DbTableInfo[];
   detail?: Record<string, unknown> | null;
+}
+
+export interface KillSwitchState {
+  global_enabled: boolean;
+  reason: string;
+  updated_by: string;
+  updated_at_utc: string;
+  frozen_tenants: string[];
+  frozen_tools: string[];
+}
+
+export interface KillSwitchUpdateInput {
+  global_enabled: boolean;
+  reason?: string | null;
+  updated_by?: string | null;
+  frozen_tenants?: string[] | null;
+  frozen_tools?: string[] | null;
+}
+
+export interface GuardEvidence {
+  identity_checksum?: string | null;
+  pre_state_hash?: string | null;
+  policy_version?: string | null;
+}
+
+export interface GuardEvaluateInput {
+  tool_name: string;
+  tenant_id?: string;
+  payload_text: string;
+  target_url?: string | null;
+  mutates_state?: boolean;
+  require_evidence?: boolean;
+  evidence?: GuardEvidence | null;
+  max_calls_per_minute?: number | null;
+  bypass_rate_limit?: boolean;
+}
+
+export interface GuardFinding {
+  code: string;
+  category: string;
+  severity: string;
+  detail: string;
+}
+
+export interface ActionPermit {
+  permit_id: string;
+  tool_name: string;
+  tenant_id: string;
+  payload_sha256: string;
+  expires_at_utc: string;
+  signature_hmac_sha256: string;
+}
+
+export interface GuardEvaluateResult {
+  decision: "ALLOW" | "ESCALATE" | "DENY";
+  findings: GuardFinding[];
+  redacted_payload: string;
+  rate_limit_remaining: number;
+  evaluated_at_utc: string;
+  latency_us: number;
+  permit?: ActionPermit | null;
+}
+
+export interface GuardTelemetryCounters {
+  total_evaluations: number;
+  allowed_count: number;
+  escalated_count: number;
+  denied_count: number;
+  injection_blocks: number;
+  ssrf_blocks: number;
+  secret_blocks: number;
+  kill_switch_blocks: number;
+  rate_limit_blocks: number;
+  evidence_blocks: number;
+}
+
+export interface GuardStatusSnapshot {
+  kill_switch: KillSwitchState;
+  counters: GuardTelemetryCounters;
+  default_rate_limit_per_min: number;
+  permit_ttl_secs: number;
+}
+
+export interface RegressionProbeResult {
+  id: string;
+  category: string;
+  name: string;
+  expected: string;
+  actual: string;
+  passed: boolean;
+  latency_us: number;
+}
+
+export interface SecurityRegressionReport {
+  executed_at_utc: string;
+  total_probes: number;
+  passed: number;
+  failed: number;
+  pass_rate_pct: number;
+  avg_latency_us: number;
+  p95_latency_us: number;
+  all_passed: boolean;
+  by_category: Record<string, { passed: number; total: number }>;
+  results: RegressionProbeResult[];
+}
+
+export interface ComplianceReport {
+  generated_at_utc: string;
+  report_id: string;
+  policy_version: string;
+  chain_valid: boolean;
+  total_ledger_receipts: number;
+  first_invalid_seq?: number | null;
+  kill_switch: KillSwitchState;
+  guard_counters: GuardTelemetryCounters;
+  controls_summary: Record<string, unknown>;
+  markdown: string;
 }

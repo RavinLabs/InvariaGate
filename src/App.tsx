@@ -36,6 +36,7 @@ import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
+import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
 import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
@@ -131,9 +132,28 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
-    "providers" | "databases" | "integrations" | "webhooks" | "policy" | "data"
+    "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
   >("providers");
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [killSwitchActive, setKillSwitchActive] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const syncKs = () => {
+      api
+        .getGuardStatus()
+        .then((s) => {
+          if (active) setKillSwitchActive(Boolean(s.kill_switch.global_enabled));
+        })
+        .catch(() => {});
+    };
+    syncKs();
+    const timer = window.setInterval(syncKs, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [settingsOpen]);
 
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
   const [provider, setProvider] = useState("");
@@ -880,6 +900,21 @@ export default function App() {
               }))}
             />
 
+            {killSwitchActive && (
+              <button
+                onClick={() => {
+                  setHistoryOpen(false);
+                  setSettingsOpen(true);
+                  setSettingsTab("security");
+                }}
+                className="inline-flex animate-pulse items-center gap-1.5 rounded-xl border border-blocked/60 bg-blocked/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-blocked hover:bg-blocked/25"
+                title="Emergency Kill Switch is active - click to manage"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Kill Switch ON
+              </button>
+            )}
+
             {/* Mode Toggle Pill */}
             <div className="relative flex rounded-xl border border-subtle bg-elevated/60 p-0.5 text-[11px]">
               {(["baseline", "invariagate"] as const).map((m) => (
@@ -944,6 +979,7 @@ export default function App() {
                       { id: "databases", label: "Databases", icon: DbIcon, color: "text-verified" },
                       { id: "integrations", label: "Companies & SaaS", icon: Building2, color: "text-indigo-400" },
                       { id: "webhooks", label: "Webhooks", icon: Webhook, color: "text-violet-400" },
+                      { id: "security", label: "Security & Guard", icon: ShieldAlert, color: "text-rose-400" },
                       { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
                       { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
                     ] as const
@@ -982,9 +1018,11 @@ export default function App() {
                           ? "Multi-Company Tenants & SaaS Connectors"
                           : settingsTab === "webhooks"
                             ? "Signed Webhooks (HMAC-SHA256)"
-                            : settingsTab === "policy"
-                              ? "Policy-as-Code (invariants.json)"
-                              : "Data & Local Storage"}
+                            : settingsTab === "security"
+                              ? "Security Gateway, Kill Switch & Regression"
+                              : settingsTab === "policy"
+                                ? "Policy-as-Code (invariants.json)"
+                                : "Data & Local Storage"}
                   </h2>
                   <button
                     onClick={() => setSettingsOpen(false)}
@@ -1031,6 +1069,10 @@ export default function App() {
 
                   {settingsTab === "webhooks" && (
                     <WebhooksSettingsPanel onToast={pushToast} />
+                  )}
+
+                  {settingsTab === "security" && (
+                    <SecurityGuardPanel onToast={pushToast} />
                   )}
 
                   {settingsTab === "policy" && (

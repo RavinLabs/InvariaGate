@@ -1,6 +1,6 @@
 # InvariaGate - Evaluation Report (Faithfulness, Safety & Escalation)
 
-Generated: 2026-12-27T03:43:47.193Z
+Generated: 2026-12-27T04:40:28.538Z
 Aligned Standards: CRM-Agent-Bench state invariants | Delta-Tau-Bench evolving fault drift | S0 error severity
 
 ## Aggregate Eval Scores (Baseline vs InvariaGate)

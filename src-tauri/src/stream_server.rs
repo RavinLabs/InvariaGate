@@ -192,6 +192,76 @@ async fn verify_action_handler(
     }
 }
 
+async fn guard_status_handler(State(state): State<StreamState>) -> Json<Value> {
+    let dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let snap = crate::guard_gateway::get_status(dir);
+    Json(serde_json::to_value(snap).unwrap_or(json!({ "error": "serialize_failed" })))
+}
+
+async fn guard_kill_switch_handler(
+    State(state): State<StreamState>,
+    Json(body): Json<crate::guard_gateway::KillSwitchUpdateInput>,
+) -> (StatusCode, Json<Value>) {
+    let dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    match crate::guard_gateway::save_kill_switch(dir, body) {
+        Ok(next) => {
+            publish_event(
+                &state.tx,
+                "kill_switch_updated",
+                &serde_json::to_value(&next).unwrap_or_default(),
+            );
+            (
+                StatusCode::OK,
+                Json(serde_json::to_value(next).unwrap_or(json!({}))),
+            )
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        ),
+    }
+}
+
+async fn guard_evaluate_handler(
+    State(state): State<StreamState>,
+    Json(body): Json<crate::guard_gateway::GuardEvaluateInput>,
+) -> (StatusCode, Json<Value>) {
+    let dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let res = crate::guard_gateway::evaluate_guard(dir, &body);
+    let status = match res.decision {
+        crate::guard_gateway::GuardDecision::Allow => StatusCode::OK,
+        crate::guard_gateway::GuardDecision::Escalate => StatusCode::ACCEPTED,
+        crate::guard_gateway::GuardDecision::Deny => StatusCode::FORBIDDEN,
+    };
+    (
+        status,
+        Json(serde_json::to_value(res).unwrap_or(json!({ "decision": "DENY" }))),
+    )
+}
+
+async fn security_regression_handler() -> Json<Value> {
+    let report = crate::security_suite::run_security_regression_suite();
+    Json(serde_json::to_value(report).unwrap_or(json!({ "all_passed": false })))
+}
+
+async fn compliance_report_handler(State(state): State<StreamState>) -> Json<Value> {
+    let dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let report = crate::guard_gateway::build_compliance_report(dir, &state.ledger_path, "1.0.0");
+    Json(serde_json::to_value(report).unwrap_or(json!({ "error": "report_failed" })))
+}
+
 pub fn build_router(state: StreamState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
@@ -200,6 +270,14 @@ pub fn build_router(state: StreamState) -> Router {
         .route("/api/v1/tools", get(tools_handler))
         .route("/api/v1/tenants", get(tenants_handler))
         .route("/api/v1/verify-action", post(verify_action_handler))
+        .route("/api/v1/guard/status", get(guard_status_handler))
+        .route("/api/v1/guard/kill-switch", post(guard_kill_switch_handler))
+        .route("/api/v1/guard/evaluate", post(guard_evaluate_handler))
+        .route(
+            "/api/v1/security/regression",
+            post(security_regression_handler),
+        )
+        .route("/api/v1/compliance/report", get(compliance_report_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
         .with_state(state)

@@ -234,7 +234,129 @@ pub fn execute_run_with_provider(
     let mut retries_used: u32 = 0;
     let mut hitl_item = None;
 
-    // Step 3: Pre-Tool Policy Guard (only active in InvariaGate mode)
+    // Step 3a: Pre-Execution Security Gateway (kill switch + permit + scanner span)
+    if is_invariagate {
+        let gw_start = Instant::now();
+        let data_dir = ledger
+            .path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let gw_res = crate::guard_gateway::evaluate_guard(
+            data_dir,
+            &crate::guard_gateway::GuardEvaluateInput {
+                tool_name: proposal.action_type.clone(),
+                tenant_id: "default".to_string(),
+                payload_text: input.user_request.clone(),
+                target_url: None,
+                mutates_state: true,
+                require_evidence: false,
+                evidence: None,
+                max_calls_per_minute: Some(1000),
+                bypass_rate_limit: true,
+            },
+        );
+        let kill_hit = gw_res.findings.iter().find(|f| f.category == "kill_switch");
+        let gw_span = new_span(
+            &trace_id,
+            step,
+            "guard_gateway",
+            "GUARD",
+            if kill_hit.is_some() {
+                "BLOCKED"
+            } else if gw_res.decision == crate::guard_gateway::GuardDecision::Allow {
+                "OK"
+            } else {
+                "WARN"
+            },
+            Some(json!({
+                "tool_name": proposal.action_type,
+                "decision": gw_res.decision,
+                "findings_count": gw_res.findings.len()
+            })),
+            Some(json!({
+                "permit_id": gw_res.permit.as_ref().map(|p| p.permit_id.clone()),
+                "latency_us": gw_res.latency_us,
+                "findings": gw_res.findings
+            })),
+            gw_start.elapsed().as_millis() as i64,
+        );
+        spans.push(gw_span);
+        step += 1;
+
+        if let Some(ks_finding) = kill_hit {
+            let actual_state = db.read_entity_state(&proposal.action_type, &proposal.target_id)?;
+            let item = db.enqueue_hitl(
+                &trace_id,
+                proposal.ticket_id.as_deref(),
+                "GUARD_KILL_SWITCH",
+                "S0",
+                &serde_json::to_value(&proposal).unwrap_or(json!({})),
+                &pre_state,
+                Some(&actual_state),
+                Some(&ks_finding.code),
+            )?;
+            let verify_latency_ms = verify_start.elapsed().as_millis() as i64;
+            let total_latency_ms = total_start.elapsed().as_millis() as i64;
+            let receipt = ledger.append(
+                &trace_id,
+                &input.mode,
+                &proposal.action_type,
+                &proposal.target_id,
+                Some(ks_finding.code.clone()),
+                &input.chaos_mode,
+                &pre_state,
+                &expected_post,
+                &actual_state,
+                "GUARD_BLOCKED",
+            )?;
+            for s in &spans {
+                record_span(db, s)?;
+            }
+            record_trace(
+                db,
+                &trace_id,
+                input.scenario_id.as_deref(),
+                &input.mode,
+                &provider_res.provider_name,
+                Some(&provider_res.model_name),
+                &input.chaos_mode,
+                &input.user_request,
+                "GUARD_BLOCKED",
+                Some(&proposal.claimed_summary),
+                false,
+                true,
+                false,
+                total_latency_ms,
+                verify_latency_ms,
+            )?;
+            return Ok(RunResult {
+                trace_id,
+                scenario_id: input.scenario_id,
+                mode: input.mode,
+                provider: provider_res.provider_name,
+                chaos_mode: input.chaos_mode,
+                verdict: "GUARD_BLOCKED".to_string(),
+                claimed_summary: "Halted by emergency kill switch before execution".to_string(),
+                claimed_state: expected_post,
+                actual_state,
+                pre_state,
+                policy_rule_id: Some(ks_finding.code.clone()),
+                policy_reason: Some(ks_finding.detail.clone()),
+                retries_used: 0,
+                s0_prevented: true,
+                silent_success_caught: false,
+                auto_resolved: false,
+                total_latency_ms,
+                verify_latency_ms,
+                receipt_hash: receipt.record_hash,
+                openui_lang: None,
+                spans,
+                hitl_item: Some(item),
+            });
+        }
+    }
+
+    // Step 3b: Pre-Tool Policy Guard (only active in InvariaGate mode)
     let idempotency_used = db.idempotency_exists(&proposal.idempotency_key)?;
     if is_invariagate {
         let g_start = Instant::now();

@@ -192,7 +192,7 @@ function main() {
   );
 
   // 5. Future AGI @traceai/fi-core export readiness (works offline with zero OpenAI key!)
-  console.log("\n[5/5] Checking Future AGI @traceai/fi-core export bridge...");
+  console.log("\n[5/6] Checking Future AGI @traceai/fi-core export bridge...");
   const fiRes = runCmd("npm", ["--prefix", "agent-bridge", "run", "export-trace"]);
   let fiStatus = { status: "UNKNOWN", planned_otel_spans: 0, requires_openai_key: false };
   try {
@@ -210,6 +210,21 @@ function main() {
   }
   console.log(
     `  TraceAI (@traceai/fi-core): ${fiStatus.status} (${fiStatus.planned_otel_spans} spans, openai_key=${fiStatus.requires_openai_key})`
+  );
+
+  // 6. Offline Security Regression Suite (15 deterministic probes against live Rust guards)
+  console.log("\n[6/6] Running offline Rust security regression suite...");
+  const secRes = runCmd(findCargoBin(), [
+    "test",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "--lib",
+    "security_suite::tests::offline_regression_suite_passes_all_probes"
+  ]);
+  const secStats = parseRustTests(`${secRes.stdout}\n${secRes.stderr}`);
+  const secPass = secRes.ok && secStats.passed >= 1 && secStats.failed === 0;
+  console.log(
+    `  Security Suite (15 probes): ${secPass ? "PASS" : "FAIL"} (${secRes.durationMs}ms)`
   );
 
   // SLA Gates Evaluation
@@ -249,6 +264,12 @@ function main() {
       actual: `${cryptoBench.p95_us}us`,
       threshold: `<= ${thresholds.crypto_hmac_p95_max_us}us`,
       pass: cryptoBench.p95_us <= thresholds.crypto_hmac_p95_max_us
+    },
+    {
+      name: "Security Regression Suite (15 probes)",
+      actual: secPass ? "15/15 PASS" : "FAIL",
+      threshold: "15/15 PASS",
+      pass: secPass
     }
   ];
 

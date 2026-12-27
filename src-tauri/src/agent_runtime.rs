@@ -321,6 +321,53 @@ pub fn tool_specs() -> Vec<AgentToolSpec> {
                 "required": ["domain", "action_name", "target_entity", "params"]
             }),
         },
+        AgentToolSpec {
+            name: "guard_evaluate".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: false,
+            requires_policy_guard: true,
+            description: "Run pre-execution gateway checks (kill switch, rate limit, prompt injection, SSRF egress, secret scan, evidence gate) and issue a signed HMAC-SHA256 permit on ALLOW.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "tool_name": { "type": "string" },
+                    "tenant_id": { "type": "string" },
+                    "payload_text": { "type": "string" },
+                    "target_url": { "type": "string" },
+                    "mutates_state": { "type": "boolean" },
+                    "require_evidence": { "type": "boolean" }
+                },
+                "required": ["tool_name", "payload_text"]
+            }),
+        },
+        AgentToolSpec {
+            name: "kill_switch_status".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: false,
+            requires_policy_guard: false,
+            description: "Inspect global, tenant-level, and tool-level emergency kill switch status and live guard counters.".into(),
+            parameters: json!({ "type": "object", "properties": {}, "required": [] }),
+        },
+        AgentToolSpec {
+            name: "security_regression_run".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: false,
+            requires_policy_guard: false,
+            description: "Execute the offline deterministic red-team security regression suite against live Rust guards.".into(),
+            parameters: json!({ "type": "object", "properties": {}, "required": [] }),
+        },
+        AgentToolSpec {
+            name: "ledger_verify_chain".into(),
+            category: "read".into(),
+            mutates_state: false,
+            requires_identity: false,
+            requires_policy_guard: false,
+            description: "Verify SHA-256 hash-chain integrity across all audit ledger receipts and report any tampering.".into(),
+            parameters: json!({ "type": "object", "properties": {}, "required": [] }),
+        },
     ]
 }
 
