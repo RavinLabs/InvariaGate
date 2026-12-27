@@ -112,5 +112,50 @@ export const api = {
   ptyWrite: (sessionId: string, data: string) => invoke("pty_write", { sessionId, data }),
   ptyResize: (sessionId: string, cols: number, rows: number) =>
     invoke("pty_resize", { sessionId, cols, rows }),
-  ptyKill: (sessionId: string) => invoke("pty_kill", { sessionId })
+  ptyKill: (sessionId: string) => invoke("pty_kill", { sessionId }),
+  listDbConnections: () => invoke<DbConnectionProfile[]>("list_db_connections"),
+  saveDbConnection: (input: DbConnectionInput) =>
+    invoke<DbConnectionProfile>("save_db_connection", { input }),
+  deleteDbConnection: (id: string) => invoke<void>("delete_db_connection", { id }),
+  setActiveDbConnection: (id: string) => invoke<void>("set_active_db_connection", { id }),
+  testDbConnection: (id: string) => invoke<DbTestResult>("test_db_connection", { id })
 };
+
+export interface DbConnectionProfile {
+  id: string;
+  name: string;
+  kind: "sqlite-bundled" | "sqlite-file" | "postgres" | "mysql" | "mongodb" | "redis" | "rest" | string;
+  target: string;
+  has_secret: boolean;
+  read_only: boolean;
+  active: boolean;
+  notes?: string | null;
+  last_status?: string | null;
+  last_latency_ms?: number | null;
+  updated_at: string;
+}
+
+export interface DbConnectionInput {
+  id?: string | null;
+  name: string;
+  kind: string;
+  target: string;
+  secret?: string | null;
+  read_only: boolean;
+  notes?: string | null;
+}
+
+export interface DbTableInfo {
+  name: string;
+  row_count: number;
+}
+
+export interface DbTestResult {
+  ok: boolean;
+  kind: string;
+  verification_level: string;
+  latency_ms: number;
+  message: string;
+  tables: DbTableInfo[];
+  detail?: Record<string, unknown> | null;
+}

@@ -1,5 +1,6 @@
 pub mod chaos;
 pub mod db;
+pub mod db_connectors;
 pub mod ledger;
 pub mod models;
 pub mod monitor;
@@ -689,6 +690,40 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn list_db_connections() -> Vec<db_connectors::DbConnectionProfile> {
+    let dir = data_dir();
+    let bundled = dir.join("invariagate.db");
+    db_connectors::list_connections(&dir, &bundled)
+}
+
+#[tauri::command]
+fn save_db_connection(
+    input: db_connectors::DbConnectionInput,
+) -> Result<db_connectors::DbConnectionProfile, String> {
+    let dir = data_dir();
+    db_connectors::save_connection(&dir, input)
+}
+
+#[tauri::command]
+fn delete_db_connection(id: String) -> Result<(), String> {
+    let dir = data_dir();
+    db_connectors::delete_connection(&dir, &id)
+}
+
+#[tauri::command]
+fn set_active_db_connection(id: String) -> Result<(), String> {
+    let dir = data_dir();
+    db_connectors::set_active_connection(&dir, &id)
+}
+
+#[tauri::command]
+async fn test_db_connection(id: String) -> db_connectors::DbTestResult {
+    let dir = data_dir();
+    let bundled = dir.join("invariagate.db");
+    db_connectors::test_connection_by_id(&dir, &bundled, &id).await
+}
+
+#[tauri::command]
 fn pty_list_shells() -> Vec<terminal::ShellInfo> {
     terminal::detect_shells()
 }
@@ -768,6 +803,11 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            list_db_connections,
+            save_db_connection,
+            delete_db_connection,
+            set_active_db_connection,
+            test_db_connection,
             pty_list_shells,
             pty_spawn,
             pty_write,

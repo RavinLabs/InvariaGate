@@ -30,6 +30,7 @@ import {
 import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
+import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import {
   QueueControlCenter,
   type ActiveWorkerJob,
@@ -122,7 +123,7 @@ export default function App() {
   const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
-  const [settingsTab, setSettingsTab] = useState<"providers" | "policy" | "data">(
+  const [settingsTab, setSettingsTab] = useState<"providers" | "databases" | "policy" | "data">(
     "providers"
   );
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -896,6 +897,7 @@ export default function App() {
                   {(
                     [
                       { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
+                      { id: "databases", label: "Databases", icon: DbIcon, color: "text-verified" },
                       { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
                       { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
                     ] as const
@@ -928,9 +930,11 @@ export default function App() {
                   <h2 className="text-sm font-semibold text-primary">
                     {settingsTab === "providers"
                       ? "Connected Providers"
-                      : settingsTab === "policy"
-                        ? "Policy-as-Code (invariants.json)"
-                        : "Data & Local Storage"}
+                      : settingsTab === "databases"
+                        ? "Database Connections"
+                        : settingsTab === "policy"
+                          ? "Policy-as-Code (invariants.json)"
+                          : "Data & Local Storage"}
                   </h2>
                   <button
                     onClick={() => setSettingsOpen(false)}
@@ -965,6 +969,10 @@ export default function App() {
                         if (model) setActiveModel(model);
                       }}
                     />
+                  )}
+
+                  {settingsTab === "databases" && (
+                    <DatabaseConnectionsPanel onToast={pushToast} />
                   )}
 
                   {settingsTab === "policy" && (
