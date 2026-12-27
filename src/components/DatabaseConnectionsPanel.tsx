@@ -305,16 +305,39 @@ export function DatabaseConnectionsPanel({ onToast }: DatabaseConnectionsPanelPr
             </label>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-primary">
-                <input
-                  type="checkbox"
-                  checked={readOnly}
-                  onChange={(e) => setReadOnly(e.target.checked)}
-                  className="accent-orange-500"
+              <button
+                type="button"
+                role="switch"
+                aria-checked={readOnly}
+                onClick={() => setReadOnly((v) => !v)}
+                className={`group flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                  readOnly
+                    ? "border-emerald-500/35 bg-emerald-500/8 text-primary"
+                    : "border-subtle bg-panel/60 text-muted hover:text-primary"
+                }`}
+              >
+                <span
+                  className={`relative flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors duration-200 ${
+                    readOnly
+                      ? "border-emerald-500/60 bg-emerald-500"
+                      : "border-subtle bg-elevated"
+                  }`}
+                >
+                  <motion.span
+                    layout
+                    transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                    className={`h-3.5 w-3.5 rounded-full bg-white shadow-sm ${
+                      readOnly ? "ml-auto" : "mr-auto"
+                    }`}
+                  />
+                </span>
+                <ShieldCheck
+                  className={`h-3.5 w-3.5 shrink-0 transition-colors ${
+                    readOnly ? "text-emerald-400" : "text-muted"
+                  }`}
                 />
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                Enforce Read-Only Safe Mode (recommended until verified)
-              </label>
+                <span>Read-Only Safe Mode</span>
+              </button>
 
               <button
                 type="submit"
