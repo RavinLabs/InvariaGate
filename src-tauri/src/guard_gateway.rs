@@ -2,6 +2,7 @@ use crate::ledger::AuditLedger;
 use crate::redact::redact_text;
 use crate::webhook::hmac_sha256_hex;
 use chrono::{Duration, Utc};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -114,6 +115,8 @@ pub struct ActionPermit {
     pub payload_sha256: String,
     pub expires_at_utc: String,
     pub signature_hmac_sha256: String,
+    pub ed25519_public_key_hex: String,
+    pub ed25519_signature_hex: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -184,6 +187,44 @@ fn local_permit_secret() -> &'static str {
         std::env::var("INVARIAGATE_PERMIT_SECRET")
             .unwrap_or_else(|_| format!("ig-local-permit-{}", Uuid::new_v4()))
     })
+}
+
+fn local_ed25519_keypair() -> &'static SigningKey {
+    static KEY: OnceLock<SigningKey> = OnceLock::new();
+    KEY.get_or_init(|| {
+        let seed_hash = Sha256::digest(local_permit_secret().as_bytes());
+        let mut bytes = [0u8; 32];
+        bytes.copy_from_slice(&seed_hash);
+        SigningKey::from_bytes(&bytes)
+    })
+}
+
+pub fn verify_permit_ed25519(permit: &ActionPermit) -> bool {
+    let Ok(pk_bytes) = hex::decode(&permit.ed25519_public_key_hex) else {
+        return false;
+    };
+    let Ok(sig_bytes) = hex::decode(&permit.ed25519_signature_hex) else {
+        return false;
+    };
+    let Ok(pk_arr): Result<[u8; 32], _> = pk_bytes.try_into() else {
+        return false;
+    };
+    let Ok(sig_arr): Result<[u8; 64], _> = sig_bytes.try_into() else {
+        return false;
+    };
+    let Ok(vk) = VerifyingKey::from_bytes(&pk_arr) else {
+        return false;
+    };
+    let sig = Signature::from_bytes(&sig_arr);
+    let signing_input = format!(
+        "{}|{}|{}|{}|{}",
+        permit.permit_id,
+        permit.tenant_id,
+        permit.tool_name,
+        permit.payload_sha256,
+        permit.expires_at_utc
+    );
+    vk.verify(signing_input.as_bytes(), &sig).is_ok()
 }
 
 fn sha256_hex(input: &str) -> String {
@@ -418,6 +459,10 @@ fn issue_permit(tool_name: &str, tenant_id: &str, payload: &str) -> ActionPermit
     );
     let signature_hmac_sha256 =
         hmac_sha256_hex(local_permit_secret().as_bytes(), signing_input.as_bytes());
+    let sk = local_ed25519_keypair();
+    let ed_sig = sk.sign(signing_input.as_bytes());
+    let ed25519_public_key_hex = hex::encode(sk.verifying_key().to_bytes());
+    let ed25519_signature_hex = hex::encode(ed_sig.to_bytes());
     ActionPermit {
         permit_id,
         tool_name: tool_name.to_string(),
@@ -425,6 +470,8 @@ fn issue_permit(tool_name: &str, tenant_id: &str, payload: &str) -> ActionPermit
         payload_sha256,
         expires_at_utc,
         signature_hmac_sha256,
+        ed25519_public_key_hex,
+        ed25519_signature_hex,
     }
 }
 
@@ -697,6 +744,9 @@ mod tests {
         assert_eq!(res.decision, GuardDecision::Allow);
         let permit = res.permit.expect("permit must be issued on ALLOW");
         assert_eq!(permit.signature_hmac_sha256.len(), 64);
+        assert_eq!(permit.ed25519_public_key_hex.len(), 64);
+        assert_eq!(permit.ed25519_signature_hex.len(), 128);
+        assert!(verify_permit_ed25519(&permit));
     }
 
     #[test]

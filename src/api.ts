@@ -165,6 +165,10 @@ export const api = {
     invoke<ComplianceReport>("generate_compliance_report"),
   listReplyChannels: () =>
     invoke<ReplyChannelStatus[]>("list_reply_channels"),
+  getReplyChannelsConfig: () =>
+    invoke<ReplyChannelsConfigMasked>("get_reply_channels_config"),
+  saveReplyChannelsConfig: (input: ReplyChannelsConfigInput) =>
+    invoke<ReplyChannelsConfigMasked>("save_reply_channels_config", { input }),
   composeAndSendReply: (req: ReplyDispatchRequest) =>
     invoke<ReplyDispatchResult>("compose_and_send_reply", { req })
 };
@@ -378,6 +382,8 @@ export interface ActionPermit {
   payload_sha256: string;
   expires_at_utc: string;
   signature_hmac_sha256: string;
+  ed25519_public_key_hex: string;
+  ed25519_signature_hex: string;
 }
 
 export interface GuardEvaluateResult {
@@ -451,6 +457,33 @@ export interface ReplyChannelStatus {
   configured: boolean;
   mode: string;
   note: string;
+}
+
+export interface ReplyChannelsConfigMasked {
+  zendesk_subdomain: string;
+  zendesk_email: string;
+  zendesk_has_token: boolean;
+  zendesk_token_hint: string;
+  intercom_has_token: boolean;
+  intercom_token_hint: string;
+  slack_has_webhook: boolean;
+  slack_webhook_hint: string;
+  email_api_url: string;
+  email_from: string;
+  email_has_key: boolean;
+  email_key_hint: string;
+  updated_at: string;
+}
+
+export interface ReplyChannelsConfigInput {
+  zendesk_subdomain?: string | null;
+  zendesk_email?: string | null;
+  zendesk_api_token?: string | null;
+  intercom_access_token?: string | null;
+  slack_webhook_url?: string | null;
+  email_api_url?: string | null;
+  email_api_key?: string | null;
+  email_from?: string | null;
 }
 
 export interface GroundedReplyFacts {

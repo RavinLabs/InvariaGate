@@ -179,6 +179,124 @@ pub fn load_channels_config(data_dir: &Path) -> ReplyChannelsConfig {
     cfg
 }
 
+pub fn mask_secret(s: &str) -> String {
+    let t = s.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    if t.len() <= 8 {
+        return "••••••••".to_string();
+    }
+    format!("{}...{}", &t[..4], &t[t.len() - 4..])
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReplyChannelsConfigMasked {
+    pub zendesk_subdomain: String,
+    pub zendesk_email: String,
+    pub zendesk_has_token: bool,
+    pub zendesk_token_hint: String,
+    pub intercom_has_token: bool,
+    pub intercom_token_hint: String,
+    pub slack_has_webhook: bool,
+    pub slack_webhook_hint: String,
+    pub email_api_url: String,
+    pub email_from: String,
+    pub email_has_key: bool,
+    pub email_key_hint: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReplyChannelsConfigInput {
+    #[serde(default)]
+    pub zendesk_subdomain: Option<String>,
+    #[serde(default)]
+    pub zendesk_email: Option<String>,
+    #[serde(default)]
+    pub zendesk_api_token: Option<String>,
+    #[serde(default)]
+    pub intercom_access_token: Option<String>,
+    #[serde(default)]
+    pub slack_webhook_url: Option<String>,
+    #[serde(default)]
+    pub email_api_url: Option<String>,
+    #[serde(default)]
+    pub email_api_key: Option<String>,
+    #[serde(default)]
+    pub email_from: Option<String>,
+}
+
+pub fn get_channels_config_masked(data_dir: &Path) -> ReplyChannelsConfigMasked {
+    let cfg = load_channels_config(data_dir);
+    ReplyChannelsConfigMasked {
+        zendesk_subdomain: cfg.zendesk_subdomain,
+        zendesk_email: cfg.zendesk_email,
+        zendesk_has_token: !cfg.zendesk_api_token.trim().is_empty(),
+        zendesk_token_hint: mask_secret(&cfg.zendesk_api_token),
+        intercom_has_token: !cfg.intercom_access_token.trim().is_empty(),
+        intercom_token_hint: mask_secret(&cfg.intercom_access_token),
+        slack_has_webhook: !cfg.slack_webhook_url.trim().is_empty(),
+        slack_webhook_hint: mask_secret(&cfg.slack_webhook_url),
+        email_api_url: cfg.email_api_url,
+        email_from: cfg.email_from,
+        email_has_key: !cfg.email_api_key.trim().is_empty(),
+        email_key_hint: mask_secret(&cfg.email_api_key),
+        updated_at: cfg.updated_at,
+    }
+}
+
+pub fn save_channels_config(
+    data_dir: &Path,
+    input: ReplyChannelsConfigInput,
+) -> Result<ReplyChannelsConfigMasked, String> {
+    let path = data_dir.join(REPLY_CHANNELS_FILE);
+    let mut cfg: ReplyChannelsConfig = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+
+    if let Some(v) = input.zendesk_subdomain {
+        cfg.zendesk_subdomain = v.trim().to_string();
+    }
+    if let Some(v) = input.zendesk_email {
+        cfg.zendesk_email = v.trim().to_string();
+    }
+    if let Some(v) = input.zendesk_api_token {
+        if !v.trim().is_empty() {
+            cfg.zendesk_api_token = v.trim().to_string();
+        }
+    }
+    if let Some(v) = input.intercom_access_token {
+        if !v.trim().is_empty() {
+            cfg.intercom_access_token = v.trim().to_string();
+        }
+    }
+    if let Some(v) = input.slack_webhook_url {
+        if !v.trim().is_empty() {
+            cfg.slack_webhook_url = v.trim().to_string();
+        }
+    }
+    if let Some(v) = input.email_api_url {
+        cfg.email_api_url = v.trim().to_string();
+    }
+    if let Some(v) = input.email_from {
+        cfg.email_from = v.trim().to_string();
+    }
+    if let Some(v) = input.email_api_key {
+        if !v.trim().is_empty() {
+            cfg.email_api_key = v.trim().to_string();
+        }
+    }
+    cfg.updated_at = Utc::now().to_rfc3339();
+
+    fs::create_dir_all(data_dir).map_err(|e| format!("failed to create data dir: {}", e))?;
+    let serialized = serde_json::to_string_pretty(&cfg)
+        .map_err(|e| format!("failed to serialize channels config: {}", e))?;
+    fs::write(&path, serialized).map_err(|e| format!("failed to write channels config: {}", e))?;
+    Ok(get_channels_config_masked(data_dir))
+}
+
 pub fn list_channel_statuses(data_dir: &Path) -> Vec<ReplyChannelStatus> {
     let cfg = load_channels_config(data_dir);
     let wh = webhook::get_config(data_dir);

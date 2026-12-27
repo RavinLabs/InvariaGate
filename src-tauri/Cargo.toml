@@ -21,6 +21,7 @@ futures-util = "0.3"
 tokio-stream = { version = "0.1", features = ["sync"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"
+ed25519-dalek = "2"
 hex = "0.4"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }

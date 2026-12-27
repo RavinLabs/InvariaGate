@@ -1,0 +1,500 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #05070b;
+    color: #f1f5f9;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background-color: #05070b;
+  }
+
+  /* Custom sleek glass scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(5, 7, 11, 0.4);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(52, 211, 153, 0.45);
+    background-clip: padding-box;
+  }
+}
+
+@layer components {
+  /* Liquid Frosted Matte Glass Surface */
+  .glass-panel {
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.055) 0%,
+      rgba(255, 255, 255, 0.018) 100%
+    );
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.095);
+    box-shadow:
+      0 10px 38px rgba(0, 0, 0, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+  }
+
+  .glass-panel-hover {
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.28s ease,
+      background 0.28s ease,
+      box-shadow 0.28s ease;
+  }
+
+  .glass-panel-hover:hover {
+    border-color: rgba(52, 211, 153, 0.28);
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(16, 185, 129, 0.03) 100%
+    );
+    box-shadow:
+      0 18px 50px rgba(0, 0, 0, 0.46),
+      0 0 32px rgba(16, 185, 129, 0.09),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  /* Subtle floating glass bar */
+  .glass-nav {
+    background: linear-gradient(
+      180deg,
+      rgba(14, 20, 30, 0.62) 0%,
+      rgba(10, 14, 22, 0.48) 100%
+    );
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow:
+      0 16px 40px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  /* Matte glass chip */
+  .glass-chip {
+    background: rgba(255, 255, 255, 0.045);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  /* Specular gradient text */
+  .text-gradient {
+    background: linear-gradient(120deg, #ffffff 0%, #cbd5e1 48%, #6ee7b7 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .text-gradient-accent {
+    background: linear-gradient(110deg, #34d399 0%, #22d3ee 52%, #60a5fa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Primary glowing CTA button */
+  .btn-primary-glass {
+    position: relative;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.92) 0%, rgba(6, 182, 212, 0.88) 100%);
+    color: #03120c;
+    border: 1px solid rgba(167, 243, 208, 0.45);
+    box-shadow:
+      0 10px 30px rgba(16, 185, 129, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease;
+  }
+  .btn-primary-glass:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+    box-shadow:
+      0 14px 36px rgba(16, 185, 129, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+  .btn-primary-glass:active {
+    transform: translateY(0px) scale(0.985);
+  }
+
+  /* Subtle grain overlay for matte glass tactility */
+  .grain-overlay {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0);
+    background-size: 28px 28px;
+  }
+
+  /* Glass top shimmer edge */
+  .glass-edge {
+    position: relative;
+    overflow: hidden;
+  }
+  .glass-edge::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.22),
+      rgba(255, 255, 255, 0.02) 38%,
+      rgba(16, 185, 129, 0.14) 100%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  /* Pure text-only flowing rainbow glow inside footer brand watermark */
+  @keyframes ig-rainbow-sweep {
+    0% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+    100% {
+      background-position: 0% 50%;
+    }
+  }
+
+  .ig-rainbow-watermark {
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(244, 63, 94, 0.52) 18%,
+      rgba(249, 115, 22, 0.52) 32%,
+      rgba(250, 204, 21, 0.48) 46%,
+      rgba(52, 211, 153, 0.62) 60%,
+      rgba(56, 189, 248, 0.62) 74%,
+      rgba(168, 85, 247, 0.55) 88%,
+      rgba(255, 255, 255, 0.22) 100%
+    );
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.95) 0%,
+      rgba(0, 0, 0, 0.42) 62%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.95) 0%,
+      rgba(0, 0, 0, 0.42) 62%,
+      transparent 100%
+    );
+    animation: ig-rainbow-sweep 8s ease-in-out infinite;
+  }
+
+  /* Subtle cursor-aware magnetic spotlight for open hairline rows */
+  .spotlight-row {
+    position: relative;
+    background-image: radial-gradient(
+      360px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgba(52, 211, 153, 0.09),
+      transparent 72%
+    );
+    background-repeat: no-repeat;
+    background-size: 0% 0%;
+    transition: background-size 0.2s ease, border-color 0.25s ease;
+  }
+  .spotlight-row:hover {
+    background-size: 100% 100%;
+  }
+
+  /* High-contrast idle nav link text in both dark & light mode */
+  .nav-link-idle {
+    color: #cbd5e1;
+  }
+  html:not(.dark) .nav-link-idle,
+  html[data-theme='light'] .nav-link-idle {
+    color: #1e293b;
+  }
+
+  /* High-contrast orange/yellow gradient text strictly for active/hovered nav items */
+  .nav-text-accent,
+  .group:hover .nav-text-hover-accent {
+    background: linear-gradient(100deg, #fb923c 0%, #f59e0b 50%, #facc15 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+  }
+
+  html:not(.dark) .nav-text-accent,
+  html[data-theme='light'] .nav-text-accent,
+  html:not(.dark) .group:hover .nav-text-hover-accent,
+  html[data-theme='light'] .group:hover .nav-text-hover-accent {
+    background: linear-gradient(100deg, #c2410c 0%, #ea580c 48%, #ca8a04 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+  }
+}
+
+/* Circular ripple theme switch animation (matches desktop app) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Base shell colors (instant switch for view-transition ripple) */
+.ig-app-shell {
+  background-color: #05070b;
+  color: #f1f5f9;
+}
+
+/* Light (White) Frosted Glass Mode - matched to desktop app palette */
+html.light {
+  color-scheme: light;
+  background-color: #f3f6fb;
+  color: #0f172a;
+}
+
+html.light body,
+html.light .ig-app-shell {
+  background-color: #f3f6fb;
+  color: #0f172a;
+}
+
+html.light .ig-backdrop {
+  background-color: #f3f6fb !important;
+}
+
+html.light .ig-backdrop-vignette {
+  background:
+    radial-gradient(ellipse 85% 60% at 50% -10%, rgba(16, 185, 129, 0.1) 0%, rgba(243, 246, 251, 0.94) 60%, #edf2f8 100%) !important;
+}
+
+html.light .glass-panel {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 250, 252, 0.84) 100%);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.light .glass-panel-hover:hover {
+  border-color: rgba(5, 150, 105, 0.35);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.97) 0%, rgba(236, 253, 245, 0.72) 100%);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.1), 0 0 24px rgba(16, 185, 129, 0.08);
+}
+
+html.light .glass-nav {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 250, 252, 0.84) 100%);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+html.light .glass-chip {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+html.light .text-gradient {
+  background: linear-gradient(120deg, #0f172a 0%, #334155 48%, #059669 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html.light .text-gradient-accent {
+  background: linear-gradient(110deg, #059669 0%, #0284c7 52%, #2563eb 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Override dark background utility classes inside light mode */
+html.light [class*="bg-[#0"],
+html.light [class*="bg-slate-9"],
+html.light [class*="bg-black"] {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+html.light [class*="bg-white/["] {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+
+/* Clean crisp frosted light-mode cards (replaces dark muddy middle gradient band) */
+html.light .ig-card-rose {
+  background: linear-gradient(160deg, rgba(255, 241, 242, 0.96) 0%, #ffffff 55%, #fff7f8 100%) !important;
+  border-color: rgba(225, 29, 72, 0.24) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff !important;
+}
+html.light .ig-card-emerald {
+  background: linear-gradient(160deg, rgba(236, 253, 245, 0.96) 0%, #ffffff 55%, #f0fdfa 100%) !important;
+  border-color: rgba(5, 150, 105, 0.26) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff !important;
+}
+html.light .ig-card-violet {
+  background: linear-gradient(160deg, rgba(245, 243, 255, 0.96) 0%, #ffffff 55%, #f0f9ff 100%) !important;
+  border-color: rgba(109, 40, 217, 0.24) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff !important;
+}
+
+/* Crisp high-contrast gradient headline in light mode */
+html.light .ig-accent-headline {
+  background-image: linear-gradient(90deg, #047857 0%, #0e7490 52%, #6d28d9 100%) !important;
+}
+
+/* Crisp IDE-style dark code blocks in light mode so pale JSON/code stays razor-sharp */
+html.light pre,
+html.light pre[class*="bg-"] {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+html.light pre code,
+html.light pre[class*="text-emerald"],
+html.light pre [class*="text-emerald"] {
+  color: #6ee7b7 !important;
+}
+html.light pre[class*="text-cyan"],
+html.light pre [class*="text-cyan"] {
+  color: #67e8f9 !important;
+}
+html.light pre[class*="text-slate"],
+html.light pre [class*="text-slate"] {
+  color: #cbd5e1 !important;
+}
+
+/* Crisp navbar links & mega-menu items in light mode */
+html.light header nav a,
+html.light header nav button {
+  color: #1e293b;
+  font-weight: 600;
+}
+html.light header nav a:hover,
+html.light header nav button:hover {
+  color: #0f172a;
+}
+html.light header a.group:not(.mega-cta-card) {
+  background-color: transparent !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+html.light header a.group:not(.mega-cta-card):hover {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+  border-color: rgba(5, 150, 105, 0.28) !important;
+}
+html.light header a.group:not(.mega-cta-card) .font-semibold {
+  color: #0f172a !important;
+}
+html.light header a.group:not(.mega-cta-card):hover .font-semibold {
+  color: #047857 !important;
+}
+html.light header a.group:not(.mega-cta-card) .text-\[11px\] {
+  color: #475569 !important;
+}
+html.light header a.group:not(.mega-cta-card) > div:first-child {
+  background-color: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
+}
+html.light .mega-cta-card > div:first-child {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Crisp high-contrast light-mode ink */
+html.light .text-white,
+html.light .text-slate-100 {
+  color: #0f172a !important;
+}
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+html.light .text-slate-500 {
+  color: #475569 !important;
+}
+
+/* Deepened accent colors (including opacity variants!) for crisp light-mode readability */
+html.light [class*="text-emerald-100"],
+html.light [class*="text-emerald-200"],
+html.light [class*="text-emerald-300"],
+html.light [class*="text-emerald-400"] {
+  color: #047857 !important;
+}
+html.light [class*="text-cyan-200"],
+html.light [class*="text-cyan-300"],
+html.light [class*="text-cyan-400"] {
+  color: #0e7490 !important;
+}
+html.light [class*="text-sky-200"],
+html.light [class*="text-sky-300"],
+html.light [class*="text-sky-400"] {
+  color: #0369a1 !important;
+}
+html.light [class*="text-violet-200"],
+html.light [class*="text-violet-300"],
+html.light [class*="text-violet-400"] {
+  color: #6d28d9 !important;
+}
+html.light [class*="text-rose-200"],
+html.light [class*="text-rose-300"],
+html.light [class*="text-rose-400"] {
+  color: #be123c !important;
+}
+html.light [class*="text-amber-200"],
+html.light [class*="text-amber-300"],
+html.light [class*="text-amber-400"] {
+  color: #b45309 !important;
+}
+
+/* Stronger subtle borders on light surfaces */
+html.light [class*="border-white/"] {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+html.light .ig-rainbow-watermark {
+  background-image: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.2) 0%,
+    rgba(225, 29, 72, 0.58) 18%,
+    rgba(234, 88, 12, 0.58) 32%,
+    rgba(202, 138, 4, 0.54) 46%,
+    rgba(5, 150, 105, 0.68) 60%,
+    rgba(2, 132, 199, 0.68) 74%,
+    rgba(124, 58, 237, 0.62) 88%,
+    rgba(15, 23, 42, 0.2) 100%
+  );
+}
+html.light ::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.6);
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+}

@@ -978,6 +978,18 @@ fn list_reply_channels() -> Vec<outbound_reply::ReplyChannelStatus> {
 }
 
 #[tauri::command]
+fn get_reply_channels_config() -> outbound_reply::ReplyChannelsConfigMasked {
+    outbound_reply::get_channels_config_masked(&data_dir())
+}
+
+#[tauri::command]
+fn save_reply_channels_config(
+    input: outbound_reply::ReplyChannelsConfigInput,
+) -> Result<outbound_reply::ReplyChannelsConfigMasked, String> {
+    outbound_reply::save_channels_config(&data_dir(), input)
+}
+
+#[tauri::command]
 async fn compose_and_send_reply(
     req: outbound_reply::ReplyDispatchRequest,
 ) -> outbound_reply::ReplyDispatchResult {
@@ -1137,6 +1149,8 @@ pub fn run() {
             run_security_regression,
             generate_compliance_report,
             list_reply_channels,
+            get_reply_channels_config,
+            save_reply_channels_config,
             compose_and_send_reply,
             list_db_connections,
             save_db_connection,

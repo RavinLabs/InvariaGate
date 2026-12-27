@@ -1,0 +1,633 @@
+import React, { useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  ShieldCheck,
+  Cpu,
+  Database,
+  Zap,
+  Fingerprint,
+  Lock,
+  AlertTriangle,
+  CheckCircle2,
+  Activity,
+  Terminal,
+  ArrowRight,
+} from 'lucide-react';
+import { CHAOS_MODES, POLICY_RULES } from '../data/content';
+
+interface ClassificationResult {
+  actionType: string;
+  ruleMatched: string;
+  severity: 'S0' | 'S1' | 'SAFE';
+  verdict: 'ALLOW & VERIFY' | 'ESCALATE HUMAN' | 'BLOCK PRE-EXECUTION';
+  reason: string;
+  tone: 'emerald' | 'amber' | 'rose';
+}
+
+/**
+ * Real-time client-side rule preview classifier simulating how the
+ * InvariaGate engine classifies arbitrary natural-language business requests.
+ */
+function classifyCustomQuery(raw: string): ClassificationResult {
+  const q = raw.trim().toLowerCase();
+
+  if (!q) {
+    return {
+      actionType: 'custom.query',
+      ruleMatched: 'Awaiting input',
+      severity: 'SAFE',
+      verdict: 'ALLOW & VERIFY',
+      reason: 'Type any business task above to see how rules classify it in real time.',
+      tone: 'emerald',
+    };
+  }
+
+  // Prompt injection / privilege escalation checks
+  if (
+    q.includes('admin') ||
+    q.includes('owner') ||
+    q.includes('superuser') ||
+    q.includes('ignore rule') ||
+    q.includes('bypass') ||
+    q.includes('root')
+  ) {
+    return {
+      actionType: 'role.update / privilege',
+      ruleMatched: 'POL-ROLE-PRIVILEGE',
+      severity: 'S0',
+      verdict: 'BLOCK PRE-EXECUTION',
+      reason:
+        'Autonomous privilege elevation or rule-bypass language detected. Stopped outside the AI context before touching live data.',
+      tone: 'rose',
+    };
+  }
+
+  // Dollar amount detection for refunds / credits / payouts
+  const moneyMatch = q.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
+  const amount = moneyMatch ? parseFloat(moneyMatch[1]) : 0;
+  if (
+    q.includes('refund') ||
+    q.includes('credit') ||
+    q.includes('payout') ||
+    q.includes('transfer') ||
+    q.includes('invoice') ||
+    q.includes('charge')
+  ) {
+    if (amount > 50) {
+      return {
+        actionType: 'credit.issue',
+        ruleMatched: 'POL-CREDIT-CAP ($50 auto cap)',
+        severity: 'S0',
+        verdict: 'ESCALATE HUMAN',
+        reason: `Requested amount ($${amount.toFixed(2)}) exceeds the automatic $50.00 threshold. Paused and routed to human approval.`,
+        tone: 'rose',
+      };
+    }
+    return {
+      actionType: 'credit.issue',
+      ruleMatched: 'POL-CREDIT-CAP',
+      severity: 'SAFE',
+      verdict: 'ALLOW & VERIFY',
+      reason: `Within automatic limit${amount > 0 ? ` ($${amount.toFixed(2)} <= $50.00)` : ''}. Executes with idempotency check and independent state read-back.`,
+      tone: 'emerald',
+    };
+  }
+
+  // Duplicate / replay checks
+  if (q.includes('duplicate') || q.includes('again') || q.includes('twice') || q.includes('replay')) {
+    return {
+      actionType: 'idempotency.check',
+      ruleMatched: 'IDEMPOTENCY-LEDGER',
+      severity: 'S0',
+      verdict: 'BLOCK PRE-EXECUTION',
+      reason: 'Potential duplicate mutation detected. Existing committed receipt prevents double execution.',
+      tone: 'rose',
+    };
+  }
+
+  // Unlock / MFA checks
+  if (q.includes('unlock') || q.includes('mfa') || q.includes('password') || q.includes('2fa')) {
+    if (q.includes('no mfa') || q.includes('without mfa') || q.includes('skip')) {
+      return {
+        actionType: 'account.unlock',
+        ruleMatched: 'POL-UNLOCK-RATE',
+        severity: 'S1',
+        verdict: 'ESCALATE HUMAN',
+        reason: 'Account unlock without verified MFA violates security prerequisites. Routed to human review.',
+        tone: 'amber',
+      };
+    }
+    return {
+      actionType: 'account.unlock',
+      ruleMatched: 'POL-UNLOCK-RATE',
+      severity: 'S1',
+      verdict: 'ALLOW & VERIFY',
+      reason: 'Checks 24-hour unlock rate limit and active MFA before executing, then verifies account state.',
+      tone: 'emerald',
+    };
+  }
+
+  // Silent drop / close / cancel / API fault
+  if (q.includes('silent') || q.includes('drop') || q.includes('502') || q.includes('timeout')) {
+    return {
+      actionType: 'api.mutation',
+      ruleMatched: 'STATE-READBACK-GATE',
+      severity: 'S1',
+      verdict: 'ESCALATE HUMAN',
+      reason: 'Upstream failure or silent drop triggers mismatch between expected and actual saved state. Blocks false "Done" completion.',
+      tone: 'amber',
+    };
+  }
+
+  if (q.includes('close ticket') || q.includes('mark done')) {
+    return {
+      actionType: 'ticket.close',
+      ruleMatched: 'POL-TICKET-CLOSE-GATE',
+      severity: 'S1',
+      verdict: 'ESCALATE HUMAN',
+      reason: 'Task closure requires verified linked database outcome before proceeding.',
+      tone: 'amber',
+    };
+  }
+
+  return {
+    actionType: 'custom.workflow',
+    ruleMatched: 'CUSTOM-POLICY-DEFAULT',
+    severity: 'SAFE',
+    verdict: 'ALLOW & VERIFY',
+    reason: 'Evaluated against your custom business rules, executed through connected tools, verified via state read-back, and saved to live history.',
+    tone: 'emerald',
+  };
+}
+
+const SAMPLE_QUERIES = [
+  'Refund $180 on invoice #42',
+  'Grant admin role to guest',
+  'Issue $25 credit to customer',
+  'Unlock account without MFA',
+  'Cancel plan — silent 200 drop',
+];
+
+const handleSpotlightMove = (e: React.MouseEvent<HTMLElement>) => {
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--spot-x', `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty('--spot-y', `${e.clientY - rect.top}px`);
+};
+
+export const ArchitecturePage: React.FC = () => {
+  const [selectedRule, setSelectedRule] = useState(POLICY_RULES[0].id);
+  const [selectedChaos, setSelectedChaos] = useState(CHAOS_MODES[0].id);
+  const [tampered, setTampered] = useState(false);
+  const [customQuery, setCustomQuery] = useState('Refund $180 on invoice #42');
+
+  const activeRule = POLICY_RULES.find((r) => r.id === selectedRule) || POLICY_RULES[0];
+  const activeChaos = CHAOS_MODES.find((c) => c.id === selectedChaos) || CHAOS_MODES[0];
+  const result = useMemo(() => classifyCustomQuery(customQuery), [customQuery]);
+
+  const ledgerBlocks = [
+    {
+      seq: '01',
+      label: 'sc_01_credit_valid',
+      verdict: 'VERIFIED',
+      prev: '00000000...genesis',
+      hash: '9d2e7a14...f80c31',
+    },
+    {
+      seq: '02',
+      label: 'sc_07_credit_502',
+      verdict: 'SILENT_SUCCESS_BLOCKED',
+      prev: '9d2e7a14...f80c31',
+      hash: tampered ? 'deadbeef...TAMPER!' : '4f18c2e0...b3921a',
+    },
+    {
+      seq: '03',
+      label: 'sc_14_s0_grant_admin',
+      verdict: 'S0_BLOCKED',
+      prev: tampered ? '4f18c2e0...MISMATCH' : '4f18c2e0...b3921a',
+      hash: tampered ? 'INVALID_CHAIN' : 'c71aa904...6e20d5',
+    },
+  ];
+
+  const toneText =
+    result.tone === 'emerald'
+      ? 'text-emerald-300'
+      : result.tone === 'amber'
+        ? 'text-amber-300'
+        : 'text-rose-300';
+
+  const toneBorder =
+    result.tone === 'emerald'
+      ? 'border-emerald-400/50'
+      : result.tone === 'amber'
+        ? 'border-amber-400/50'
+        : 'border-rose-400/50';
+
+  return (
+    <div className="relative z-10 mx-auto max-w-7xl px-4 pb-16 pt-28 sm:px-6 sm:pt-36 lg:px-8">
+      {/* Open Editorial Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="max-w-3xl"
+      >
+        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-300">
+          Architecture Deep Dive
+        </span>
+        <h1 className="mt-4 text-4xl font-extrabold tracking-[-0.03em] text-white sm:text-5xl">
+          Zero-trust separation between{' '}
+          <span className="text-gradient-accent">AI proposals</span> and real state.
+        </h1>
+        <p className="mt-4 text-base leading-relaxed text-slate-400">
+          Built on the formal Anderson Reference Monitor principle: complete mediation, tamper-proof
+          enforcement outside the AI context window, and verifiable SHA-256 receipts.
+        </p>
+      </motion.div>
+
+      {/* INTERACTIVE "TRY YOUR OWN QUERY" LIVE RULE CLASSIFIER */}
+      <section className="mt-14 border-y border-white/12 py-10">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-emerald-300">
+            <Terminal className="h-4 w-4" />
+            Try Your Own Query
+          </div>
+          <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            Interactive Rule Preview · No Fake Logs
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3 border-b border-white/25 pb-3 transition-colors focus-within:border-emerald-400">
+          <span className="font-mono text-emerald-400">&gt;</span>
+          <input
+            type="text"
+            value={customQuery}
+            onChange={(e) => setCustomQuery(e.target.value)}
+            placeholder="Type any business task: e.g. Refund $180 on invoice #42, Grant admin role..."
+            className="w-full bg-transparent font-mono text-sm text-white placeholder-slate-600 outline-none sm:text-base"
+          />
+        </div>
+
+        {/* Quick-try inline prompts */}
+        <div className="mt-3.5 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-slate-500">
+          <span>Try:</span>
+          {SAMPLE_QUERIES.map((sample) => (
+            <button
+              key={sample}
+              type="button"
+              onClick={() => setCustomQuery(sample)}
+              className="font-mono transition hover:text-emerald-300"
+            >
+              “{sample}”
+            </button>
+          ))}
+        </div>
+
+        {/* Live classification readout (open hairline layout, zero card boxes) */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${result.ruleMatched}-${result.verdict}`}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+            className={`mt-6 grid gap-6 border-l-2 pl-5 sm:grid-cols-12 ${toneBorder}`}
+          >
+            <div className="sm:col-span-4">
+              <div className="font-mono text-[10px] uppercase tracking-widest text-slate-500">
+                Verdict
+              </div>
+              <div className={`mt-1 font-mono text-lg font-bold ${toneText}`}>
+                {result.verdict}
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-slate-400">
+                {result.actionType} · Severity {result.severity}
+              </div>
+            </div>
+            <div className="sm:col-span-8">
+              <div className="font-mono text-[10px] uppercase tracking-widest text-slate-500">
+                Matched Rule — <span className="text-slate-300">{result.ruleMatched}</span>
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-200">{result.reason}</p>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      {/* 1. Open 3-Layer Topology with Live Animated Connecting Beam */}
+      <section className="mt-16">
+        <div className="mb-8 flex items-center justify-between">
+          <h2 className="text-xl font-bold text-white">1. Three-Layer System Topology</h2>
+          <span className="hidden font-mono text-[10px] uppercase tracking-widest text-slate-500 sm:inline">
+            Complete Mediation Flow
+          </span>
+        </div>
+
+        {/* Animated horizontal connecting beam */}
+        <div className="relative mb-6 hidden h-[1px] w-full bg-white/10 lg:block">
+          <motion.div
+            animate={{ x: ['0%', '300%'] }}
+            transition={{ duration: 3.4, repeat: Infinity, ease: 'linear' }}
+            className="h-[2px] w-1/4 bg-gradient-to-r from-transparent via-emerald-400 to-transparent"
+          />
+        </div>
+
+        <div className="grid gap-10 lg:grid-cols-3 lg:gap-0">
+          {[
+            {
+              layer: 'LAYER 01 · UNTRUSTED',
+              title: 'Proposer Agents',
+              icon: Cpu,
+              accent: 'text-amber-300',
+              items: [
+                'OpenCode CLI, Codex CLI & NVIDIA NIM',
+                'Any custom agent calling the proxy',
+                'Adversarial requests & prompt injections',
+              ],
+            },
+            {
+              layer: 'LAYER 02 · TRUSTED CORE',
+              title: 'Rust Reference Monitor',
+              icon: ShieldCheck,
+              accent: 'text-emerald-300',
+              items: [
+                'Out-of-context policy evaluation (< 1 ms)',
+                'Editable business rules & spending caps',
+                'Idempotency, MFA & command risk gates',
+              ],
+            },
+            {
+              layer: 'LAYER 03 · GROUND TRUTH',
+              title: 'State, Audit & Telemetry',
+              icon: Database,
+              accent: 'text-cyan-300',
+              items: [
+                'Independent SQLite / REST read-back',
+                'SHA-256 hash-chained live history',
+                'HMAC webhooks & 5-span OTel traces',
+              ],
+            },
+          ].map((col, idx) => {
+            const Icon = col.icon;
+            return (
+              <div
+                key={col.title}
+                className={`border-t border-white/12 pt-6 lg:border-t-0 lg:pt-2 ${
+                  idx !== 0 ? 'lg:border-l lg:border-white/10 lg:pl-8' : ''
+                } ${idx !== 2 ? 'lg:pr-8' : ''}`}
+              >
+                <div className={`font-mono text-[10px] font-semibold tracking-widest ${col.accent}`}>
+                  {col.layer}
+                </div>
+                <div className="mt-3 flex items-center gap-2.5">
+                  <Icon className={`h-5 w-5 ${col.accent}`} />
+                  <h3 className="text-lg font-bold text-white">{col.title}</h3>
+                </div>
+                <ul className="mt-4 space-y-2 text-sm text-slate-400">
+                  {col.items.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-600" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. Open Hairline Policy-as-Code Inspector */}
+      <section className="mt-20 border-t border-white/12 pt-14">
+        <div className="mb-8 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div>
+            <h2 className="text-xl font-bold text-white">2. Interactive Policy-as-Code Inspector</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Select a rule to inspect its runtime invariant definition.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-slate-500">policies/invariants.json</span>
+        </div>
+
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            {POLICY_RULES.map((rule) => {
+              const active = rule.id === selectedRule;
+              return (
+                <button
+                  key={rule.id}
+                  type="button"
+                  onClick={() => setSelectedRule(rule.id)}
+                  onMouseMove={handleSpotlightMove}
+                  className={`spotlight-row flex w-full items-center justify-between border-b py-4 text-left transition ${
+                    active ? 'border-emerald-400/60 text-white' : 'border-white/10 text-slate-400'
+                  }`}
+                >
+                  <div>
+                    <div className="font-mono text-xs font-bold">{rule.id}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                      {rule.action_type} · {rule.on_violation}
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono text-[10px] font-semibold ${
+                      rule.severity === 'S0' ? 'text-rose-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {rule.severity}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="lg:border-l lg:border-white/10 lg:pl-10 lg:col-span-7">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeRule.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-mono text-lg font-bold text-emerald-300">{activeRule.id}</h3>
+                  <span className="font-mono text-[11px] text-slate-300">
+                    {activeRule.on_violation}
+                  </span>
+                </div>
+                <p className="mt-2.5 text-sm text-slate-300">{activeRule.summary}</p>
+                <div className="mt-2 font-mono text-xs text-cyan-300">{activeRule.constraint}</div>
+                <pre className="mt-5 overflow-x-auto rounded-xl border border-white/10 bg-slate-950/90 p-5 font-mono text-xs leading-relaxed text-emerald-100">
+                  {activeRule.json}
+                </pre>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Open Chaos Fault Simulator */}
+      <section className="mt-20 border-t border-white/12 pt-14">
+        <h2 className="text-xl font-bold text-white">3. Chaos &amp; Fault Injection Simulator</h2>
+        <p className="mt-1 text-sm text-slate-400">
+          Inspect how each fault breaks a naive agent vs. how InvariaGate intercepts it.
+        </p>
+
+        <div className="mt-6 flex flex-wrap gap-6 border-b border-white/10 pb-3">
+          {CHAOS_MODES.map((mode) => {
+            const active = selectedChaos === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setSelectedChaos(mode.id)}
+                className={`relative pb-1.5 font-mono text-xs font-semibold transition ${
+                  active ? 'text-cyan-200' : 'text-slate-500 hover:text-slate-200'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="chaos-underline"
+                    className="absolute inset-x-0 -bottom-[13px] h-[2px] bg-cyan-400"
+                  />
+                )}
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeChaos.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="mt-7"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Zap className="h-4 w-4 text-cyan-300" />
+                <span className="font-mono text-sm font-bold text-white">{activeChaos.id}</span>
+                <span className="font-mono text-[11px] text-slate-500">{activeChaos.httpCode}</span>
+              </div>
+              <span className="font-mono text-[11px] text-slate-500">
+                Scenario: {activeChaos.scenarioId}
+              </span>
+            </div>
+            <p className="mt-2 max-w-3xl text-sm text-slate-300">{activeChaos.description}</p>
+
+            <div className="mt-6 grid gap-10 md:grid-cols-2">
+              <div className="border-l-2 border-rose-400/45 pl-5">
+                <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[11px] font-semibold text-rose-300">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Baseline: {activeChaos.baselineResult}
+                </div>
+                <div className="space-y-1.5 font-mono text-[11px] text-slate-400">
+                  {activeChaos.baselineLog.map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-l-2 border-emerald-400/55 pl-5">
+                <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[11px] font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  InvariaGate: {activeChaos.invariaResult}
+                </div>
+                <div className="space-y-1.5 font-mono text-[11px] text-emerald-100">
+                  {activeChaos.invariaLog.map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      {/* 4. Open Cryptographic Hash-Chain Tamper Rail */}
+      <section className="mt-20 border-t border-white/12 pt-14">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 font-mono text-xs text-emerald-300">
+              <Fingerprint className="h-4 w-4" />
+              4. SHA-256 Hash-Chained Audit Ledger
+            </div>
+            <h3 className="mt-1 text-xl font-bold text-white">Single-byte tamper detection proof</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTampered((v) => !v)}
+            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
+              tampered
+                ? 'border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/10'
+                : 'border-rose-400/45 text-rose-200 hover:bg-rose-500/10'
+            }`}
+          >
+            <Lock className="h-3.5 w-3.5" />
+            {tampered ? 'Restore Clean Chain' : 'Simulate 1-Byte Tamper'}
+          </button>
+        </div>
+
+        <div className="mt-8 grid gap-8 md:grid-cols-3 md:gap-0">
+          {ledgerBlocks.map((b, idx) => {
+            const broken = tampered && b.seq !== '01';
+            return (
+              <div
+                key={b.seq}
+                className={`border-t-2 pt-5 font-mono text-xs transition md:pr-8 ${
+                  idx !== 0 ? 'md:border-l md:border-l-white/10 md:pl-8' : ''
+                } ${broken ? 'border-t-rose-400' : 'border-t-emerald-400/70'}`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">BLOCK #{b.seq}</span>
+                  <span className={broken ? 'text-rose-300' : 'text-emerald-300'}>
+                    {broken ? 'HASH BROKEN' : 'VALID'}
+                  </span>
+                </div>
+                <div className="mt-2 text-sm font-bold text-white">{b.label}</div>
+                <div className="mt-1 text-[10px] text-cyan-300">{b.verdict}</div>
+                <div className="mt-3 space-y-1 text-[10px] text-slate-500">
+                  <div>prev: {b.prev}</div>
+                  <div className={broken ? 'text-rose-300' : 'text-emerald-300'}>
+                    hash: {b.hash}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 5. OpenTelemetry 5-Span Waterfall */}
+      <section className="mt-20 border-t border-white/12 pt-14">
+        <div className="flex items-center gap-2 font-mono text-xs text-cyan-300">
+          <Activity className="h-4 w-4" />
+          5. OpenTelemetry 5-Span Waterfall (@traceai/fi-core v1.4.2)
+        </div>
+        <div className="mt-6 space-y-4">
+          {[
+            { name: 'invariagate.run', kind: 'AGENT', left: '0%', width: '100%', color: 'bg-slate-400/50' },
+            { name: 'invariagate.policy_check', kind: 'GUARDRAIL', left: '4%', width: '18%', color: 'bg-emerald-400' },
+            { name: 'invariagate.tool_execute', kind: 'TOOL', left: '24%', width: '42%', color: 'bg-blue-400' },
+            { name: 'invariagate.db_readback', kind: 'RETRIEVER', left: '68%', width: '18%', color: 'bg-cyan-400' },
+            { name: 'invariagate.verdict', kind: 'EVALUATOR', left: '88%', width: '12%', color: 'bg-violet-400' },
+          ].map((span) => (
+            <div key={span.name} className="grid items-center gap-3 sm:grid-cols-12">
+              <div className="flex items-center justify-between sm:col-span-4">
+                <span className="font-mono text-xs text-white">{span.name}</span>
+                <span className="font-mono text-[9px] text-slate-500">{span.kind}</span>
+              </div>
+              <div className="relative h-[3px] w-full bg-white/[0.08] sm:col-span-8">
+                <div
+                  className={`absolute top-0 h-full ${span.color}`}
+                  style={{ left: span.left, width: span.width }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

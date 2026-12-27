@@ -358,9 +358,15 @@ export function SecurityGuardPanel({ onToast }: Props) {
               </ul>
             )}
             {evalResult.permit && (
-              <div className="mt-2 truncate text-[10px] text-verified">
-                Permit {evalResult.permit.permit_id} · hmac:{" "}
-                {evalResult.permit.signature_hmac_sha256.slice(0, 24)}...
+              <div className="mt-2 space-y-0.5 truncate text-[10px] text-verified">
+                <div>
+                  Permit {evalResult.permit.permit_id} · hmac:{" "}
+                  {evalResult.permit.signature_hmac_sha256.slice(0, 20)}...
+                </div>
+                <div className="text-sky-400">
+                  ed25519 pk: {evalResult.permit.ed25519_public_key_hex.slice(0, 20)}... · sig:{" "}
+                  {evalResult.permit.ed25519_signature_hex.slice(0, 20)}...
+                </div>
               </div>
             )}
           </div>

@@ -36,6 +36,7 @@ import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
+import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
 import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
@@ -978,7 +979,7 @@ export default function App() {
                       { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
                       { id: "databases", label: "Databases", icon: DbIcon, color: "text-verified" },
                       { id: "integrations", label: "Companies & SaaS", icon: Building2, color: "text-indigo-400" },
-                      { id: "webhooks", label: "Webhooks", icon: Webhook, color: "text-violet-400" },
+                      { id: "webhooks", label: "Webhooks & Channels", icon: Webhook, color: "text-violet-400" },
                       { id: "security", label: "Security & Guard", icon: ShieldAlert, color: "text-rose-400" },
                       { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
                       { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
@@ -1068,7 +1069,10 @@ export default function App() {
                   )}
 
                   {settingsTab === "webhooks" && (
-                    <WebhooksSettingsPanel onToast={pushToast} />
+                    <>
+                      <WebhooksSettingsPanel onToast={pushToast} />
+                      <ReplyChannelsPanel onToast={pushToast} />
+                    </>
                   )}
 
                   {settingsTab === "security" && (
