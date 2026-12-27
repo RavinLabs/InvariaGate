@@ -58,6 +58,10 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
     }
   });
   const [replyDraft, setReplyDraft] = useState("");
+  const [deliveryChannel, setDeliveryChannel] = useState<
+    "WEBHOOK" | "ZENDESK" | "INTERCOM" | "SLACK" | "EMAIL" | "IN_APP"
+  >("WEBHOOK");
+  const [showRawJson, setShowRawJson] = useState(false);
   const [savedReportHash, setSavedReportHash] = useState<string | null>(null);
   const [savingReport, setSavingReport] = useState(false);
   const [sendingWebhook, setSendingWebhook] = useState(false);
@@ -97,6 +101,12 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
           if (saved) {
             setReplyDraft(saved.customer_reply);
             if (saved.reviewer_name) setReviewerName(saved.reviewer_name);
+            if (saved.disposition.includes(":")) {
+              const ch = saved.disposition.split(":")[1] as typeof deliveryChannel;
+              if (["WEBHOOK", "ZENDESK", "INTERCOM", "SLACK", "EMAIL", "IN_APP"].includes(ch)) {
+                setDeliveryChannel(ch);
+              }
+            }
             setSavedReportHash(saved.report_sha256);
             return;
           }
@@ -172,6 +182,7 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
       `- **Mode:** \`${t.mode}\` | **Provider:** \`${t.provider}\` | **Chaos:** \`${t.chaos_mode}\``,
       `- **Verify Latency:** \`${t.verify_latency_ms}ms\` | **Total Latency:** \`${t.total_latency_ms}ms\``,
       `- **Assigned Reviewer:** ${reviewerName || "(unassigned)"}`,
+      `- **Delivery Channel:** \`${deliveryChannel}\``,
       `- **Request:** ${t.user_request}`,
       "",
       "## Outbound Customer Reply Draft",
@@ -196,6 +207,7 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
     const payload = {
       exported_at_utc: new Date().toISOString(),
       assigned_reviewer: reviewerName || null,
+      delivery_channel: deliveryChannel,
       outbound_reply_draft: replyDraft,
       trace_detail: detail
     };
@@ -495,9 +507,9 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
 
             {/* Closing Output & Outbound Customer Reply */}
             <div className="rounded-2xl border border-subtle bg-canvas/75 p-4">
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-primary">
-                  Closing Output &amp; Customer Auto-Reply
+                  Final Audit Summary &amp; Outbound Delivery
                 </span>
                 <span
                   className={`rounded-md px-2 py-0.5 font-mono text-[9px] font-semibold ${
@@ -507,10 +519,34 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                   }`}
                 >
                   {detail.trace.verdict === "VERIFIED"
-                    ? "AUTO-REPLY READY"
-                    : "HOLD UNTIL APPROVED"}
+                    ? `AUTO-REPLY VIA ${deliveryChannel}`
+                    : `HOLD UNTIL APPROVED · ${deliveryChannel}`}
                 </span>
               </div>
+
+              {/* Delivery Channel Pills */}
+              <div className="mb-2.5 flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[9px] font-semibold uppercase tracking-wider text-muted">
+                  Sent Via:
+                </span>
+                {(["WEBHOOK", "ZENDESK", "INTERCOM", "SLACK", "EMAIL", "IN_APP"] as const).map(
+                  (ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setDeliveryChannel(ch)}
+                      className={`rounded-lg border px-2 py-0.5 font-mono text-[9px] font-semibold transition ${
+                        deliveryChannel === ch
+                          ? "border-accent/50 bg-accent/15 text-accent"
+                          : "border-subtle bg-panel text-muted hover:text-primary"
+                      }`}
+                    >
+                      {ch}
+                    </button>
+                  )
+                )}
+              </div>
+
               <textarea
                 rows={3}
                 value={replyDraft}
@@ -521,10 +557,10 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                 <span className="text-[10px] text-muted">
                   {savedReportHash ? (
                     <span className="font-mono text-verified">
-                      Saved in SQLite · #{savedReportHash.slice(0, 10)}
+                      Saved in SQLite via {deliveryChannel} · #{savedReportHash.slice(0, 10)}
                     </span>
                   ) : (
-                    "Sends HMAC-SHA256 signed callback to your configured Zendesk/Intercom/Slack webhook."
+                    `Dispatches signed HMAC-SHA256 payload configured for ${deliveryChannel}.`
                   )}
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -534,7 +570,7 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                     onClick={() => {
                       if (!detail) return;
                       setSavingReport(true);
-                      const disp =
+                      const baseDisp =
                         detail.trace.verdict === "VERIFIED"
                           ? "AUTO_REPLIED"
                           : "HUMAN_REVIEWED";
@@ -543,11 +579,11 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                           traceId: detail.trace.trace_id,
                           customerReply: replyDraft,
                           reviewerName: reviewerName || "unassigned",
-                          disposition: disp
+                          disposition: `${baseDisp}:${deliveryChannel}`
                         })
                         .then((r) => {
                           setSavedReportHash(r.report_sha256);
-                          onToast("success", "Saved Closing Report", `#${r.report_sha256.slice(0, 8)}`);
+                          onToast("success", "Saved Closing Report", `${deliveryChannel} · #${r.report_sha256.slice(0, 8)}`);
                         })
                         .catch((err) => onToast("error", "Save Failed", String(err)))
                         .finally(() => setSavingReport(false));
@@ -712,6 +748,25 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
               ) : (
                 <pre className="max-h-60 overflow-auto rounded-xl border border-subtle bg-panel p-2.5 font-mono text-[10px] text-primary">
                   {attachment.text}
+                </pre>
+              )}
+            </div>
+
+            {/* Expandable Full Technical Audit JSON */}
+            <div className="rounded-2xl border border-subtle bg-canvas/75 p-4">
+              <button
+                type="button"
+                onClick={() => setShowRawJson((v) => !v)}
+                className="flex w-full items-center justify-between text-left text-[11px] font-semibold text-primary"
+              >
+                <span>Full Technical Audit JSON (Trace, Spans, Context &amp; API Calls)</span>
+                <span className="rounded-lg border border-subtle bg-panel px-2 py-0.5 font-mono text-[9px] text-muted">
+                  {showRawJson ? "Collapse" : "Expand"}
+                </span>
+              </button>
+              {showRawJson && (
+                <pre className="mt-2.5 max-h-80 overflow-auto rounded-xl border border-subtle bg-panel p-3 font-mono text-[10px] text-primary/90">
+                  {JSON.stringify(detail, null, 2)}
                 </pre>
               )}
             </div>
