@@ -18,7 +18,7 @@
   <img alt="Rust 1.101" src="https://img.shields.io/badge/Rust-1.101+-000000?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" />
   <img alt="Benchmark 8/8 PASS" src="https://img.shields.io/badge/Benchmark-8%2F8%20PASS-10b981?style=flat-square" />
-  <img alt="Rust Tests 33/33 + 4 E2E" src="https://img.shields.io/badge/Rust%20Tests-33%2F33%20%2B%204%20E2E-10b981?style=flat-square" />
+  <img alt="Rust Tests 39/39 + 4 E2E" src="https://img.shields.io/badge/Rust%20Tests-39%2F39%20%2B%204%20E2E-10b981?style=flat-square" />
   <img alt="Security Probes 15/15" src="https://img.shields.io/badge/Security%20Probes-15%2F15%20PASS-06b6d4?style=flat-square" />
   <img alt="Docker-less Offline" src="https://img.shields.io/badge/Runtime-Offline%20%7C%20Zero%20Docker-8b5cf6?style=flat-square" />
 </p>
@@ -54,7 +54,7 @@ Every number below is measured live by running `npm run benchmark` against this 
 
 | SLA Gate | Measured Result | Threshold | Status |
 | --- | --- | --- | --- |
-| **Rust Unit Tests** (`cargo test --lib`) | `33 passed / 0 failed` | `>= 33 passed, 0 failed` | PASS |
+| **Rust Unit Tests** (`cargo test --lib`) | `39 passed / 0 failed` | `>= 37 passed, 0 failed` | PASS |
 | **Rust E2E Tests** (`e2e_monitor.rs`) | `4 passed / 0 failed` | `4 passed, 0 failed` | PASS |
 | **Vitest Frontend & SDK Tests** | `21 passed / 0 failed` | `>= 21 passed, 0 failed` | PASS |
 | **InvariaGate Silent Success Rate** | **`0.0%`** (Baseline: `100.0%`) | `<= 0.0%` | PASS |
@@ -176,10 +176,11 @@ stateDiagram-v2
 - **Inline 2-Pane Settings:** `Providers`, `Databases`, `Companies & SaaS`, `Webhooks`, **`Security & Guard`**, `Policy Rules`, and `Data & Reset`.
 - **Bottom Split PTY Terminal Dock (`TerminalDrawer.tsx`):** Up to 3 parallel cross-platform `portable-pty` panes + **Guarded AI Command Bar** (`SAFE_READ` / `WRITE_NEEDS_APPROVAL` / `BLOCKED_DANGEROUS` + SHA-256 receipt).
 
-### Pure Rust Core (`src-tauri/src/` - 23 Modules)
-- **Security Gateway (`guard_gateway.rs`):** Fail-closed Kill Switch (global/tenant/tool), sliding-window rate limiter, prompt-injection/SQLi/SSRF/secret scanners, evidence gate, HMAC-SHA256 `ActionPermit`, and compliance JSON/MD exporter.
+### Pure Rust Core (`src-tauri/src/` - 24 Modules)
+- **Security Gateway (`guard_gateway.rs`):** Fail-closed Kill Switch (global/tenant/tool), sliding-window rate limiter, prompt-injection/SQLi/SSRF/secret scanners, evidence gate, **HMAC-SHA256 + Ed25519** `ActionPermit`, and compliance JSON/MD exporter.
 - **Offline Regression Suite (`security_suite.rs`):** 15 deterministic probes run live against Rust guards (no LLM key needed).
-- **Typed Tool Registry (`agent_runtime.rs`):** **21 typed tools** (6 read, 5 policy-gated actions, 6 multi-tenant/workflow/webhook/terminal, 4 security/audit) + SHA-256 identity checksum gate.
+- **Typed Tool Registry (`agent_runtime.rs`):** **22 typed tools** (6 read, 5 policy-gated actions, 6 multi-tenant/workflow/webhook/terminal, 5 security/audit/reply) + SHA-256 identity checksum gate.
+- **Omnichannel Reply & Cloud Storage (`outbound_reply.rs`, `cloud_storage.rs`):** Direct Zendesk/Intercom/Slack/Email API/Webhook/`in_app` dispatch with grounded LLM polish & fact guard, HITL auto-resume, plus pure-Rust **AWS S3 / R2 / MinIO SigV4** and **Google Drive v3** uploads.
 - **Headless HTTP & Event Bus (`stream_server.rs`):** Axum sidecar on `127.0.0.1:8787` (`/api/v1/verify-action`, `/api/v1/guard/status`, `/api/v1/guard/kill-switch`, `/api/v1/guard/evaluate`, `/api/v1/security/regression`, `/api/v1/compliance/report`, `/api/v1/tools`, `/api/v1/tenants`, `/api/v1/policy`, SSE, WebSocket).
 - **Multi-Tenant & SaaS (`tenants.rs`, `integrations.rs`, `db_connectors.rs`, `workflows.rs`):** Isolated `finpay` / `cloudgrid` / `cartflow` DB, live Stripe/Zendesk/Shopify HTTPS connectors, external SQLite/REST/TCP probes, and domain-agnostic custom rule runner.
 - **Signed Webhooks & Audit Ledger (`webhook.rs`, `ledger.rs`):** Pure RFC 2104 HMAC-SHA256 callbacks + append-only SHA-256 hash-chained `audit-ledger.jsonl`.
@@ -194,8 +195,8 @@ stateDiagram-v2
 | Area | Implemented Today | Intentionally Deferred (Out of Offline Desktop Scope) |
 | --- | --- | --- |
 | **Databases** | Direct `rusqlite` (bundled + external `.db`), live HTTP/REST (`Supabase`/`PostgREST`/`Hasura`), live TCP probes (`Postgres`/`MySQL`/`MongoDB`/`Redis`) | Bundling native `sqlx` Postgres/MySQL TLS wire drivers inside the desktop binary |
-| **Permits & Crypto** | Local HMAC-SHA256 `ActionPermit` (`14.2 us` p95) + SHA-256 hash-chained ledger | Cross-org asymmetric Ed25519 public-key permit verification |
-| **Cloud / Office** | PDF/image/CSV/JSON/text preview + HMAC-SHA256 webhook callbacks | Native `.docx`/`.xlsx`/`.pptx` WebView rendering, direct SMTP, Drive/S3 OAuth uploads |
+| **Permits & Crypto** | Local HMAC-SHA256 + **asymmetric Ed25519** `ActionPermit` (`ed25519-dalek v2.2.0`) + SHA-256 hash-chained ledger | External KMS / HSM key rotation |
+| **Cloud / Office** | PDF/image/CSV/JSON/text preview + HMAC-SHA256 webhooks + **AWS S3/R2/MinIO SigV4** + **Google Drive v3** | Native `.docx`/`.xlsx`/`.pptx` WebView rendering, direct SMTP |
 | **Future AGI Cloud** | `@traceai/fi-core` `OFFLINE_READY` (`100` OpenTelemetry spans, `openai_key=false`) | Live flush to `app.futureagi.com` pending `FI_API_KEY` & `FI_SECRET_KEY` waitlist approval |
 
 ---
@@ -230,5 +231,5 @@ Full documentation lives in [docs/README.md](docs/README.md) (original planning 
 
 - **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md) | [Capability Matrix](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md) | [Headless Proxy & SDK](docs/architecture/HEADLESS-PROXY-AND-SDK.md)
 - **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [Tools Catalog (21)](docs/backend/TOOLS-CATALOG.md) | [Security Gateway & Regression](docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md) | [Agent Runtime & Tools](docs/backend/AGENT-RUNTIME-AND-TOOLS.md) | [Database Connectors](docs/backend/DATABASE-CONNECTORS.md) | [Multi-Tenant & SaaS](docs/backend/MULTI-TENANT-AND-INTEGRATIONS.md) | [Webhooks & Terminal Guard](docs/backend/WEBHOOKS-AND-TERMINAL-GUARD.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md)
-- **Frontend & Guides:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md) | [Custom Dataset Import](docs/guides/CUSTOM-DATASET-IMPORT.md)
+- **Frontend & Guides:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md) | [Web Marketing & Docs Site](web/README.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md) | [Custom Dataset Import](docs/guides/CUSTOM-DATASET-IMPORT.md)
 - **Observability, Testing & Ops:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals & Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md) | [Test Strategy](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment & Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md)

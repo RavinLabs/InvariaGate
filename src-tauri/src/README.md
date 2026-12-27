@@ -5,17 +5,18 @@ Contains the pure Rust backend modules compiled into the **Tauri v2** desktop bi
 ```text
 src-tauri/src/
 ├── main.rs            # Binary entry point -> invariagate_lib::run()
-├── lib.rs             # Tauri IPC commands, AppState, and core unit tests
+├── lib.rs             # Tauri IPC commands (incl. openui_case_chat), AppState, and core unit tests
 ├── models.rs          # Serde domain structs (state, proposals, spans, ledger, benchmarks)
 ├── db.rs              # Bundled SQLite schema, seed data, entity read-back, HITL queue, closing_reports
 ├── db_connectors.rs   # Universal DB connectors (SQLite, REST/PostgREST, TCP probes for Postgres/MySQL/Mongo/Redis)
+├── cloud_storage.rs   # Real AWS S3 / R2 / MinIO (pure-Rust SigV4) & Google Drive API v3 multipart uploads
 ├── tenants.rs         # Multi-company isolated SQLite schema (finpay, cloudgrid, cartflow) & duplicate-invoice guard
 ├── integrations.rs    # Live HTTPS connectors (Stripe, Zendesk, Shopify) with credential masking
 ├── workflows.rs       # Domain-agnostic workflow engine & custom deterministic rules (workflows.db)
 ├── policy.rs          # Deterministic Policy-as-Code evaluator (policies/invariants.json)
-├── guard_gateway.rs   # Kill switch, rate limiter, injection/SSRF/secret scanner, evidence gate, HMAC permits, compliance report
+├── guard_gateway.rs   # Kill switch, rate limiter, injection/SSRF/secret scanner, evidence gate, HMAC + Ed25519 permits, compliance report
 ├── security_suite.rs  # Offline 15-probe red-team security regression harness against live Rust guards
-├── agent_runtime.rs   # SHA-256 customer identity gate & 21 typed read/action/security tool registry
+├── agent_runtime.rs   # SHA-256 customer identity gate & 22 typed read/action/security/reply tool registry
 ├── chaos.rs           # Fault injector (502_HTML, SILENT_DROP, PARTIAL_MUTATION, STALE_VERSION, DUPLICATE_WRITE)
 ├── monitor.rs         # Anderson Reference Monitor (guard_gateway -> policy -> retry -> exec -> read-back -> receipt)
 ├── ledger.rs          # Append-only SHA-256 hash-chained audit-ledger.jsonl writer & verifier

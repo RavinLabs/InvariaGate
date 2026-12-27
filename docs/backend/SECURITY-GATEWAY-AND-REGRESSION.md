@@ -54,7 +54,7 @@ Every incoming tool call evaluated via Tauri IPC (`evaluate_guard_action`) or he
    - **Secret / Credential Leak Prevention:** Detects and blocks AWS access keys (`AKIA...`), OpenAI/NVIDIA API tokens, GitHub/Slack tokens, and PEM private keys; also returns redacted text via `redact_text`.
 4. **Evidence-Gated Mutations & Signed Permits**
    - When `mutates_state = true` and `require_evidence = true`, missing `identity_checksum` or `pre_state_hash` proof triggers `ESCALATE` (`MISSING_EVIDENCE`).
-   - Every `ALLOW` decision receives an HMAC-SHA256 signed `ActionPermit` (`permit_id`, `payload_sha256`, `expires_at_utc`, `signature_hmac_sha256`, 120s TTL).
+   - Every `ALLOW` decision receives both an HMAC-SHA256 signature AND an asymmetric **Ed25519** (`ed25519-dalek v2.2.0`) `ActionPermit` (`permit_id`, `payload_sha256`, `expires_at_utc`, `signature_hmac_sha256`, `ed25519_public_key_hex`, `ed25519_signature_hex`, 120s TTL), publicly verifiable via `verify_permit_ed25519()`.
 
 ## 2. Offline Red-Team Regression Suite (`security_suite.rs`)
 

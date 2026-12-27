@@ -6,7 +6,7 @@ React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the 
 
 | Path | Responsibility |
 | --- | --- |
-| `App.tsx` | Floating rounded-square 3-panel shell (Left Nav, Middle Console / Inline Settings / Case History, Right Workbench Drawer, Header Kill Switch pill) |
+| `App.tsx` | Floating rounded-square 3-panel shell (6 clean nav pages: Queue & Workers, Case History, System Health LIVE, Workflows, Tools 22, Settings + Right Drawer) |
 | `api.ts` | Typed wrappers around all Tauri IPC `invoke()` commands |
 | `types.ts` | TypeScript interfaces mirroring `src-tauri/src/models.rs` |
 | `index.css` | Dual-theme Liquid Glass tokens, animations, and scrollbar styles |
@@ -18,7 +18,13 @@ React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the 
 | `components/SecurityGuardPanel.tsx` | Settings -> Security & Guard: fail-closed Kill Switch, live Gateway Tester, 15-probe Regression Suite runner, and Compliance JSON/MD export |
 | `components/DatabaseConnectionsPanel.tsx` | Settings -> Databases manager for SQLite, REST/PostgREST, and TCP probes with masked credentials |
 | `components/IntegrationsPanel.tsx` | Settings -> Companies & SaaS view for isolated multi-company tenants and live Stripe/Zendesk/Shopify HTTPS connectors |
-| `components/WebhooksSettingsPanel.tsx` | Settings -> Webhooks manager for RFC 2104 HMAC-SHA256 signed callbacks and live test ping |
+| `components/WebhooksSettingsPanel.tsx` | Settings -> Webhooks & Channels manager for RFC 2104 HMAC-SHA256 signed callbacks and live test ping |
+| `components/ReplyChannelsPanel.tsx` | Settings -> Webhooks & Channels in-UI credential manager for Zendesk, Intercom, Slack, and Email REST API (masked, zero env vars needed) |
+| `components/CloudStoragePanel.tsx` | Settings -> Webhooks & Channels connector for AWS S3 / R2 / MinIO (pure-Rust SigV4) and Google Drive API v3 uploads |
+| `components/SystemHealthPage.tsx` | Real-time SSE (`EventSource`, zero polling) dashboard with SVG readiness donut ring, guard counter bars, and 8-service status grid |
+| `components/WorkflowsPage.tsx` | Multi-domain custom workflows runner (Finance, DevOps, HR, Healthcare) with dynamic rules builder (`lte/gte/eq/neq/not_in`) and `workflows.db` history |
+| `components/ToolsExplorerPage.tsx` | Searchable, filterable live viewer of all 22 typed Rust tools with identity/guard badges and copyable JSON schemas |
+| `components/OpenUiChatPanel.tsx` | Right-drawer Case Copilot Chat powered by `@openuidev/react-lang` with quick case picker, tracked `conv_*` session IDs, and smooth visual rendering |
 | `components/ProviderSetupPanel.tsx` | Connected LLM provider inventory, live model discovery, local CLI detection, and ChatGPT login |
 | `components/ComposerModelPicker.tsx` | Top-header model picker with search, favorites, and animated `None / Thinking` toggle |
 | `components/AnimatedSelect.tsx` | Theme-matched frosted-glass spring dropdown (`Chaos:` selector) |
