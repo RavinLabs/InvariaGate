@@ -232,11 +232,11 @@ export function ScenarioSidebarList({
       </div>
 
       {/* Category Filter Pills */}
-      <div className="flex gap-1 overflow-x-auto px-2.5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex flex-wrap items-center gap-1 px-2.5 pb-2">
         <button
           type="button"
           onClick={() => setActiveCat("all")}
-          className={`shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-medium transition ${
+          className={`shrink-0 rounded-lg border px-1.5 py-0.5 text-[10px] font-medium transition ${
             activeCat === "all"
               ? "border-accent/50 bg-accent/15 text-accent"
               : "border-subtle/70 bg-panel/40 text-muted hover:text-primary"
@@ -249,7 +249,7 @@ export function ScenarioSidebarList({
             key={id}
             type="button"
             onClick={() => setActiveCat(id)}
-            className={`shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-medium transition ${
+            className={`shrink-0 rounded-lg border px-1.5 py-0.5 text-[10px] font-medium transition ${
               activeCat === id
                 ? "border-accent/50 bg-accent/15 text-accent"
                 : "border-subtle/70 bg-panel/40 text-muted hover:text-primary"
