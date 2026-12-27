@@ -4,7 +4,10 @@ import { Renderer } from "@openuidev/react-lang";
 import {
   AlertCircle,
   ArrowUp,
+  Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Hash,
   Plus,
   ShieldAlert,
@@ -12,7 +15,7 @@ import {
   Sparkles,
   Wrench
 } from "lucide-react";
-import { api } from "../api";
+import { api, type CopilotStep } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import type { TraceSummary } from "../types";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -30,6 +33,9 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text?: string;
+  thinking?: string;
+  thinkingMs?: number;
+  steps?: CopilotStep[];
   openuiLang?: string;
   error?: string;
   traceId?: string | null;
@@ -88,7 +94,11 @@ export function OpenUiChatPanel({
   const [toolBusy, setToolBusy] = useState<string | null>(null);
   const [toolCount, setToolCount] = useState<number>(22);
   const [streamPreview, setStreamPreview] = useState<Record<string, string>>({});
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleExpand = (key: string) =>
+    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const activeSession = sessions.find((s) => s.id === activeId) || sessions[0];
 
@@ -240,6 +250,10 @@ export function OpenUiChatPanel({
       const assistantMsg: ChatMessage = {
         id: assistantId,
         role: "assistant",
+        text: res.answer_text || undefined,
+        thinking: res.thinking || undefined,
+        thinkingMs: res.thinking_ms ?? 0,
+        steps: res.steps || [],
         openuiLang: res.openui_lang || undefined,
         error: res.error || undefined,
         traceId: activeSession.traceId,
@@ -386,22 +400,125 @@ export function OpenUiChatPanel({
                   </div>
                 )}
               </div>
-            ) : msg.openuiLang ? (
-              <div className="rounded-xl border border-subtle bg-panel/70 p-2.5">
-                <Renderer
-                  library={invariaGateLibrary}
-                  response={streamPreview[msg.id] ?? msg.openuiLang}
-                />
-              </div>
-            ) : msg.text ? (
-              <div className="flex items-start gap-2 rounded-xl border border-subtle bg-panel/80 p-2.5 font-mono text-[10px] text-primary">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-verified" />
-                <span className="leading-relaxed">{msg.text}</span>
-              </div>
             ) : (
-              <div className="flex items-start gap-2 rounded-xl border border-blocked/40 bg-blocked/10 p-2.5 text-[10px] text-primary">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blocked" />
-                <span>{msg.error || "No response received."}</span>
+              <div className="space-y-2">
+                {/* Vertical Agentic Thinking + Tool Activity Timeline */}
+                {(msg.thinking || (msg.steps && msg.steps.length > 0)) && (
+                  <div className="ml-1 space-y-1.5 border-l-2 border-subtle pl-3">
+                    {msg.thinking && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(`${msg.id}-thought`)}
+                          className="flex items-center gap-1.5 font-mono text-[10px] font-medium text-muted transition hover:text-primary"
+                        >
+                          <Brain className="h-3 w-3 text-accent" />
+                          <span>
+                            Thought {((msg.thinkingMs ?? 0) / 1000).toFixed(1)}s
+                          </span>
+                          {expandedKeys[`${msg.id}-thought`] ? (
+                            <ChevronDown className="h-3 w-3" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3" />
+                          )}
+                        </button>
+                        <AnimatePresence initial={false}>
+                          {expandedKeys[`${msg.id}-thought`] && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.18 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="mt-1 rounded-lg border border-subtle/60 bg-canvas/70 p-2 text-[10px] leading-relaxed text-muted">
+                                {msg.thinking}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    )}
+
+                    {msg.steps?.map((st, idx) => {
+                      const k = `${msg.id}-step-${idx}`;
+                      const isOpen = Boolean(expandedKeys[k]);
+                      return (
+                        <div key={k}>
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(k)}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-subtle/70 bg-panel/70 px-2.5 py-1 text-left font-mono text-[10px] transition hover:border-accent/40"
+                          >
+                            <span className="flex items-center gap-1.5 truncate text-primary">
+                              {st.status === "ok" ? (
+                                <CheckCircle2 className="h-3 w-3 shrink-0 text-verified" />
+                              ) : (
+                                <AlertCircle className="h-3 w-3 shrink-0 text-blocked" />
+                              )}
+                              <span className="text-muted">Tool</span>
+                              <span className="font-semibold">{st.title}</span>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1 text-[9px] text-muted">
+                              {st.latency_ms}ms
+                              {isOpen ? (
+                                <ChevronDown className="h-2.5 w-2.5" />
+                              ) : (
+                                <ChevronRight className="h-2.5 w-2.5" />
+                              )}
+                            </span>
+                          </button>
+                          <AnimatePresence initial={false}>
+                            {isOpen && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: "auto", opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.18 }}
+                                className="overflow-hidden"
+                              >
+                                <pre className="mt-1 max-h-40 overflow-auto rounded-lg border border-slate-700 bg-slate-900 p-2 font-mono text-[9px] text-slate-100">
+                                  {st.detail}
+                                </pre>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* OpenUI Visual Card (when emitted) */}
+                {msg.openuiLang && (
+                  <div className="rounded-xl border border-subtle bg-panel/70 p-2.5">
+                    <Renderer
+                      library={invariaGateLibrary}
+                      response={streamPreview[msg.id] ?? msg.openuiLang}
+                    />
+                  </div>
+                )}
+
+                {/* Natural Answer Text (always clear, never empty box) */}
+                {msg.text && (
+                  <div className="rounded-xl border border-subtle bg-panel/80 px-3 py-2 text-[11px] leading-relaxed text-primary whitespace-pre-wrap">
+                    {msg.text}
+                  </div>
+                )}
+
+                {/* Honest Error Card */}
+                {msg.error && (
+                  <div className="flex items-start gap-2 rounded-xl border border-blocked/40 bg-blocked/10 p-2.5 text-[10px] text-primary">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blocked" />
+                    <span>{msg.error}</span>
+                  </div>
+                )}
+
+                {!msg.openuiLang && !msg.text && !msg.error && (
+                  <div className="rounded-xl border border-subtle bg-panel/60 px-3 py-2 text-[10px] text-muted">
+                    Completed with no text output. Try selecting a different model in the header picker.
+                  </div>
+                )}
               </div>
             )}
           </div>

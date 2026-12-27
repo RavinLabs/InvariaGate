@@ -617,11 +617,23 @@ export interface CustomWorkflowRecord {
   created_at: string;
 }
 
+export interface CopilotStep {
+  kind: "thought" | "tool" | "error" | string;
+  title: string;
+  status: "ok" | "error" | string;
+  latency_ms: number;
+  detail: string;
+}
+
 export interface OpenUiChatResponse {
   conversation_id: string;
   trace_id?: string | null;
   provider: string;
   model?: string | null;
+  thinking?: string | null;
+  thinking_ms?: number;
+  steps?: CopilotStep[];
+  answer_text?: string | null;
   openui_lang?: string | null;
   error?: string | null;
 }
