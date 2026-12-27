@@ -549,6 +549,63 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
               </div>
             </div>
 
+            {/* Grounded Context Snapshot & Policy Citation + API Calls */}
+            {(detail.context_snapshot || detail.api_calls.length > 0) && (
+              <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+                {detail.context_snapshot && (
+                  <div className="rounded-2xl border border-subtle bg-canvas/75 p-3.5">
+                    <div className="mb-2 flex items-center justify-between text-[10px]">
+                      <span className="font-semibold uppercase tracking-wider text-muted">
+                        Policy &amp; Grounded Context Proof
+                      </span>
+                      <span className="font-mono text-verified">
+                        v{detail.context_snapshot.policy_version}
+                      </span>
+                    </div>
+                    <div className="space-y-1 font-mono text-[10px] text-muted">
+                      <div className="truncate">
+                        policy_hash: <span className="text-primary">{detail.context_snapshot.policy_hash.slice(0, 20)}...</span>
+                      </div>
+                      <div>
+                        context_chars: <span className="text-primary">{detail.context_snapshot.context_chars}</span>
+                      </div>
+                    </div>
+                    <pre className="mt-2 max-h-36 overflow-auto rounded-xl border border-subtle bg-panel p-2 font-mono text-[9px] text-primary/90">
+                      {detail.context_snapshot.entity_state_json}
+                    </pre>
+                  </div>
+                )}
+
+                {detail.api_calls.length > 0 && (
+                  <div className="rounded-2xl border border-subtle bg-canvas/75 p-3.5">
+                    <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                      Recorded API / Tool Calls ({detail.api_calls.length})
+                    </div>
+                    <div className="max-h-44 space-y-1.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      {detail.api_calls.map((c, idx) => (
+                        <div
+                          key={c.id ?? idx}
+                          className="rounded-xl border border-subtle/80 bg-panel px-2.5 py-1.5 font-mono text-[10px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-semibold text-primary">
+                              {c.provider}
+                            </span>
+                            <span className="shrink-0 text-[9px] text-muted">
+                              {c.latency_ms}ms
+                            </span>
+                          </div>
+                          <div className="truncate text-[9px] text-muted">
+                            {c.endpoint_or_cmd}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Customer Evidence File Preview (PDF, Images, CSV, JSON, TXT, MD) */}
             <div className="rounded-2xl border border-subtle bg-canvas/75 p-4">
               <div className="mb-2 flex items-center justify-between">
