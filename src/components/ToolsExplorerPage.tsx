@@ -68,8 +68,8 @@ export function ToolsExplorerPage({ onToast }: Props) {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle/80 bg-panel/70 px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 dark:border-cyan-500/30 dark:bg-cyan-500/15">
-            <Wrench className="h-4 w-4 text-slate-700 dark:text-cyan-400" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-subtle bg-elevated">
+            <Wrench className="h-4 w-4 text-primary" />
           </div>
           <div>
             <h2 className="text-sm font-semibold text-primary">
@@ -81,13 +81,13 @@ export function ToolsExplorerPage({ onToast }: Props) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 font-mono text-[10px] font-semibold">
-          <span className="rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1 text-slate-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+          <span className="rounded-lg border border-subtle bg-canvas px-2.5 py-1 text-primary">
             {readCount} read
           </span>
-          <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          <span className="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1 text-accent">
             {actionCount} action
           </span>
-          <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <span className="rounded-lg border border-verified/40 bg-verified/10 px-2.5 py-1 text-verified">
             {guardCount} guarded
           </span>
         </div>
@@ -157,8 +157,8 @@ export function ToolsExplorerPage({ onToast }: Props) {
                     <span
                       className={`rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
                         tool.category === "read"
-                          ? "border-slate-300 bg-slate-100 text-slate-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300"
-                          : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                          ? "border-subtle bg-canvas text-muted"
+                          : "border-accent/40 bg-accent/10 text-accent"
                       }`}
                     >
                       {tool.category}
@@ -172,7 +172,7 @@ export function ToolsExplorerPage({ onToast }: Props) {
                   {tool.requires_identity && (
                     <span
                       title="Requires verified SHA-256 identity checksum"
-                      className="rounded-md border border-slate-300 bg-slate-100 p-1 text-slate-700 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300"
+                      className="rounded-md border border-subtle bg-canvas p-1 text-primary"
                     >
                       <Fingerprint className="h-3 w-3" />
                     </span>
@@ -180,7 +180,7 @@ export function ToolsExplorerPage({ onToast }: Props) {
                   {tool.requires_policy_guard && (
                     <span
                       title="Enforced by policy guard"
-                      className="rounded-md border border-emerald-300 bg-emerald-50 p-1 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      className="rounded-md border border-verified/40 bg-verified/10 p-1 text-verified"
                     >
                       <ShieldCheck className="h-3 w-3" />
                     </span>

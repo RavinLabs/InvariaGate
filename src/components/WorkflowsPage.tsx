@@ -178,8 +178,8 @@ export function WorkflowsPage({ onToast }: Props) {
       {/* Header + Presets */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle/80 bg-panel/70 px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 dark:border-violet-500/30 dark:bg-violet-500/15">
-            <Workflow className="h-4 w-4 text-slate-700 dark:text-violet-300" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-subtle bg-elevated">
+            <Workflow className="h-4 w-4 text-primary" />
           </div>
           <div>
             <h2 className="text-sm font-semibold text-primary">
@@ -360,7 +360,7 @@ export function WorkflowsPage({ onToast }: Props) {
                         ) : (
                           <ShieldAlert className="h-3.5 w-3.5 text-blocked" />
                         )}
-                        <span className="font-mono text-[10px] font-bold uppercase text-slate-700 dark:text-violet-300">
+                        <span className="font-mono text-[10px] font-bold uppercase text-accent">
                           {rec.domain}
                         </span>
                         <span className="font-mono text-[11px] font-semibold text-primary">
