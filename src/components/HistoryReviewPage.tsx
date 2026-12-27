@@ -18,6 +18,7 @@ import {
   XCircle
 } from "lucide-react";
 import { api } from "../api";
+import { CaseAnalyticsStrip } from "./CaseAnalyticsStrip";
 import type { TraceDetail, TraceSummary } from "../types";
 import type { ToastKind } from "./Toast";
 
@@ -474,6 +475,9 @@ export function HistoryReviewPage({ traces, onToast }: HistoryReviewPageProps) {
                 <Mail className="h-3 w-3 text-rose-400" /> Email
               </button>
             </div>
+
+            {/* Visual Analytics, Risk Heatmap & Grounded Pipeline */}
+            <CaseAnalyticsStrip traces={traces} detail={detail} />
 
             {/* Closing Output & Outbound Customer Reply */}
             <div className="rounded-2xl border border-subtle bg-canvas/75 p-4">
