@@ -34,7 +34,8 @@ flowchart LR
 - [PROVIDER-AND-CLI-DISCOVERY.md](backend/PROVIDER-AND-CLI-DISCOVERY.md) - `rig-core` typed tools, live `models.dev` enrichment, `detect_local_clis`, `codex login`, and command sanitization.
 - [LIVE-REST-TARGET-ADAPTER.md](backend/LIVE-REST-TARGET-ADAPTER.md) - Live staging HTTP/REST action + independent `GET` read-back verification adapter.
 - [DATABASE-CONNECTORS.md](backend/DATABASE-CONNECTORS.md) - Universal Database Connections (`sqlite-bundled`, `sqlite-file`, `rest`, `postgres`, `mysql`, `mongodb`, `redis`), credential masking, IPC commands, and honest driver scope.
-- [AGENT-RUNTIME-AND-TOOLS.md](backend/AGENT-RUNTIME-AND-TOOLS.md) - Native Rust agent runtime, SHA-256 customer identity verification, 11 typed read/write SQL tools, allowlist protection, and `GET /api/v1/tools`.
+- [AGENT-RUNTIME-AND-TOOLS.md](backend/AGENT-RUNTIME-AND-TOOLS.md) - Native Rust agent runtime, SHA-256 customer identity verification, 16 typed read/write SQL tools, allowlist protection, and `GET /api/v1/tools`.
+- [TOOLS-CATALOG.md](backend/TOOLS-CATALOG.md) - Complete 16-tool catalog grouped by business workflow (Schema/Read, Policy-Gated Actions, Multi-Tenant, Terminal Guard, Callbacks).
 - [WEBHOOKS-AND-TERMINAL-GUARD.md](backend/WEBHOOKS-AND-TERMINAL-GUARD.md) - RFC 2104 HMAC-SHA256 outbound webhooks, `terminal_guard.rs` command risk classifier, live PTY approval gate, and honest connector scope.
 - [MULTI-TENANT-AND-INTEGRATIONS.md](backend/MULTI-TENANT-AND-INTEGRATIONS.md) - Multi-company isolated SQLite schema (`finpay`, `cloudgrid`, `cartflow`), per-company credit caps, duplicate-charge detection, and live Stripe/Zendesk/Shopify HTTPS connectors.
 
