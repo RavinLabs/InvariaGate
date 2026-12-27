@@ -132,6 +132,12 @@ async fn handle_ws(mut socket: WebSocket, mut rx: broadcast::Receiver<String>) {
     }
 }
 
+async fn tools_handler() -> Json<Value> {
+    Json(json!({
+        "tools": crate::agent_runtime::tool_specs()
+    }))
+}
+
 async fn policy_handler() -> Json<Value> {
     let cfg = PolicyConfig::default_config();
     Json(json!({
@@ -179,6 +185,7 @@ pub fn build_router(state: StreamState) -> Router {
         .route("/health", get(health_handler))
         .route("/api/ledger/verify", get(ledger_verify_handler))
         .route("/api/v1/policy", get(policy_handler))
+        .route("/api/v1/tools", get(tools_handler))
         .route("/api/v1/verify-action", post(verify_action_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))

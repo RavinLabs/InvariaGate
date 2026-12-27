@@ -1,3 +1,4 @@
+pub mod agent_runtime;
 pub mod chaos;
 pub mod db;
 pub mod db_connectors;
@@ -690,6 +691,34 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn list_agent_tools() -> Vec<agent_runtime::AgentToolSpec> {
+    agent_runtime::tool_specs()
+}
+
+#[tauri::command]
+fn verify_customer_identity(
+    state: State<'_, AppState>,
+    claim: agent_runtime::CustomerIdentityClaim,
+) -> agent_runtime::VerifiedIdentity {
+    let db = state.db.lock().unwrap();
+    agent_runtime::verify_customer_identity(&db, &claim)
+}
+
+#[tauri::command]
+fn execute_agent_read_tool(
+    state: State<'_, AppState>,
+    tool_name: String,
+    args: serde_json::Value,
+    claim: Option<agent_runtime::CustomerIdentityClaim>,
+) -> agent_runtime::ToolCallRecord {
+    let db = state.db.lock().unwrap();
+    let verified = claim
+        .as_ref()
+        .map(|c| agent_runtime::verify_customer_identity(&db, c));
+    agent_runtime::execute_read_tool(&db, &tool_name, &args, verified.as_ref())
+}
+
+#[tauri::command]
 fn list_db_connections() -> Vec<db_connectors::DbConnectionProfile> {
     let dir = data_dir();
     let bundled = dir.join("invariagate.db");
@@ -803,6 +832,9 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            list_agent_tools,
+            verify_customer_identity,
+            execute_agent_read_tool,
             list_db_connections,
             save_db_connection,
             delete_db_connection,
