@@ -35,6 +35,7 @@ import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
+import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
@@ -1072,6 +1073,7 @@ export default function App() {
                     <>
                       <WebhooksSettingsPanel onToast={pushToast} />
                       <ReplyChannelsPanel onToast={pushToast} />
+                      <CloudStoragePanel onToast={pushToast} />
                     </>
                   )}
 

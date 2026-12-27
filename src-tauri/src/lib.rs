@@ -1,5 +1,6 @@
 pub mod agent_runtime;
 pub mod chaos;
+pub mod cloud_storage;
 pub mod db;
 pub mod db_connectors;
 pub mod guard_gateway;
@@ -997,6 +998,25 @@ async fn compose_and_send_reply(
 }
 
 #[tauri::command]
+fn get_cloud_storage_config() -> cloud_storage::CloudStorageConfigMasked {
+    cloud_storage::get_config_masked(&data_dir())
+}
+
+#[tauri::command]
+fn save_cloud_storage_config(
+    input: cloud_storage::CloudStorageConfigInput,
+) -> Result<cloud_storage::CloudStorageConfigMasked, String> {
+    cloud_storage::save_config(&data_dir(), input)
+}
+
+#[tauri::command]
+async fn upload_cloud_artifact(
+    req: cloud_storage::CloudUploadRequest,
+) -> cloud_storage::CloudUploadResult {
+    cloud_storage::upload_artifact(&data_dir(), &req).await
+}
+
+#[tauri::command]
 fn execute_agent_read_tool(
     state: State<'_, AppState>,
     tool_name: String,
@@ -1152,6 +1172,9 @@ pub fn run() {
             get_reply_channels_config,
             save_reply_channels_config,
             compose_and_send_reply,
+            get_cloud_storage_config,
+            save_cloud_storage_config,
+            upload_cloud_artifact,
             list_db_connections,
             save_db_connection,
             delete_db_connection,

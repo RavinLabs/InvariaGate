@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Pure RFC 2104 HMAC-SHA256 implementation using existing `sha2` crate (zero extra dependencies).
-pub fn hmac_sha256_hex(secret: &[u8], message: &[u8]) -> String {
+/// Pure RFC 2104 HMAC-SHA256 returning raw 32-byte digest (zero extra dependencies).
+pub fn hmac_sha256_bytes(secret: &[u8], message: &[u8]) -> [u8; 32] {
     const BLOCK_SIZE: usize = 64;
     let mut key_block = [0u8; BLOCK_SIZE];
     if secret.len() > BLOCK_SIZE {
@@ -31,7 +31,14 @@ pub fn hmac_sha256_hex(secret: &[u8], message: &[u8]) -> String {
     let mut outer = Sha256::new();
     outer.update(o_key_pad);
     outer.update(inner_hash);
-    hex::encode(outer.finalize())
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&outer.finalize());
+    out
+}
+
+/// Pure RFC 2104 HMAC-SHA256 implementation using existing `sha2` crate (zero extra dependencies).
+pub fn hmac_sha256_hex(secret: &[u8], message: &[u8]) -> String {
+    hex::encode(hmac_sha256_bytes(secret, message))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

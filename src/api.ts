@@ -170,7 +170,13 @@ export const api = {
   saveReplyChannelsConfig: (input: ReplyChannelsConfigInput) =>
     invoke<ReplyChannelsConfigMasked>("save_reply_channels_config", { input }),
   composeAndSendReply: (req: ReplyDispatchRequest) =>
-    invoke<ReplyDispatchResult>("compose_and_send_reply", { req })
+    invoke<ReplyDispatchResult>("compose_and_send_reply", { req }),
+  getCloudStorageConfig: () =>
+    invoke<CloudStorageConfigMasked>("get_cloud_storage_config"),
+  saveCloudStorageConfig: (input: CloudStorageConfigInput) =>
+    invoke<CloudStorageConfigMasked>("save_cloud_storage_config", { input }),
+  uploadCloudArtifact: (req: CloudUploadRequest) =>
+    invoke<CloudUploadResult>("upload_cloud_artifact", { req })
 };
 
 export interface ClosingReport {
@@ -517,4 +523,45 @@ export interface ReplyDispatchResult {
   status_code?: number | null;
   detail: string;
   dispatched_at_utc: string;
+}
+
+export interface CloudStorageConfigMasked {
+  s3_endpoint: string;
+  s3_region: string;
+  s3_bucket: string;
+  s3_has_access_key: boolean;
+  s3_access_key_hint: string;
+  s3_has_secret_key: boolean;
+  gdrive_client_id: string;
+  gdrive_folder_id: string;
+  gdrive_has_token: boolean;
+  gdrive_token_hint: string;
+  updated_at: string;
+}
+
+export interface CloudStorageConfigInput {
+  s3_endpoint?: string | null;
+  s3_region?: string | null;
+  s3_bucket?: string | null;
+  s3_access_key_id?: string | null;
+  s3_secret_access_key?: string | null;
+  gdrive_client_id?: string | null;
+  gdrive_folder_id?: string | null;
+  gdrive_access_token?: string | null;
+}
+
+export interface CloudUploadRequest {
+  provider: "s3" | "gdrive";
+  filename: string;
+  content: string;
+  content_type?: string;
+}
+
+export interface CloudUploadResult {
+  ok: boolean;
+  provider: string;
+  target: string;
+  status_code?: number | null;
+  sha256: string;
+  message: string;
 }
