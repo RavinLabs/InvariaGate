@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Renderer } from "@openuidev/react-lang";
 import {
   Activity,
+  Building2,
   CheckCircle2,
   Compass,
   Cpu,
@@ -32,6 +33,7 @@ import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
+import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
@@ -125,9 +127,9 @@ export default function App() {
   const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
-  const [settingsTab, setSettingsTab] = useState<"providers" | "databases" | "webhooks" | "policy" | "data">(
-    "providers"
-  );
+  const [settingsTab, setSettingsTab] = useState<
+    "providers" | "databases" | "integrations" | "webhooks" | "policy" | "data"
+  >("providers");
   const [terminalOpen, setTerminalOpen] = useState(false);
 
   const [mode, setMode] = useState<"baseline" | "invariagate">("invariagate");
@@ -911,6 +913,7 @@ export default function App() {
                     [
                       { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
                       { id: "databases", label: "Databases", icon: DbIcon, color: "text-verified" },
+                      { id: "integrations", label: "Companies & SaaS", icon: Building2, color: "text-indigo-400" },
                       { id: "webhooks", label: "Webhooks", icon: Webhook, color: "text-violet-400" },
                       { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
                       { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
@@ -946,11 +949,13 @@ export default function App() {
                       ? "Connected Providers"
                       : settingsTab === "databases"
                         ? "Database Connections"
-                        : settingsTab === "webhooks"
-                          ? "Signed Webhooks (HMAC-SHA256)"
-                          : settingsTab === "policy"
-                            ? "Policy-as-Code (invariants.json)"
-                            : "Data & Local Storage"}
+                        : settingsTab === "integrations"
+                          ? "Multi-Company Tenants & SaaS Connectors"
+                          : settingsTab === "webhooks"
+                            ? "Signed Webhooks (HMAC-SHA256)"
+                            : settingsTab === "policy"
+                              ? "Policy-as-Code (invariants.json)"
+                              : "Data & Local Storage"}
                   </h2>
                   <button
                     onClick={() => setSettingsOpen(false)}
@@ -989,6 +994,10 @@ export default function App() {
 
                   {settingsTab === "databases" && (
                     <DatabaseConnectionsPanel onToast={pushToast} />
+                  )}
+
+                  {settingsTab === "integrations" && (
+                    <IntegrationsPanel onToast={pushToast} />
                   )}
 
                   {settingsTab === "webhooks" && (

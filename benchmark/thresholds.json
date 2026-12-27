@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "description": "Formal InvariaGate end-to-end reliability, safety, security, and performance benchmark thresholds.",
   "gates": {
-    "rust_unit_tests_min_pass": 22,
+    "rust_unit_tests_min_pass": 26,
     "vitest_min_pass": 21,
     "invariagate_silent_success_rate_max_pct": 0.0,
     "invariagate_s0_unauthorized_rate_max_pct": 0.0,

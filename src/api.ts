@@ -131,8 +131,102 @@ export const api = {
       sessionId,
       command,
       approved
-    })
+    }),
+  listTenants: () => invoke<TenantRecord[]>("list_tenants"),
+  getTenantSnapshot: (tenantId: string) =>
+    invoke<TenantSnapshot>("get_tenant_snapshot", { tenantId }),
+  evaluateTenantCreditPolicy: (tenantId: string, invoiceId: string, amountCents: number) =>
+    invoke<TenantPolicyVerdict>("evaluate_tenant_credit_policy", {
+      tenantId,
+      invoiceId,
+      amountCents
+    }),
+  listIntegrations: () => invoke<IntegrationProfile[]>("list_integrations"),
+  saveIntegration: (input: IntegrationInput) =>
+    invoke<IntegrationProfile>("save_integration", { input }),
+  deleteIntegration: (id: string) => invoke<void>("delete_integration", { id }),
+  testIntegration: (id: string) => invoke<IntegrationTestResult>("test_integration", { id })
 };
+
+export interface TenantRecord {
+  id: string;
+  name: string;
+  industry: string;
+  plan: string;
+  auto_credit_cap_cents: number;
+  require_mfa_for_unlock: boolean;
+  max_unlocks_24h: number;
+  webhook_url?: string | null;
+}
+
+export interface TenantCustomer {
+  id: string;
+  tenant_id: string;
+  email: string;
+  full_name: string;
+  tier: string;
+  mfa_enabled: boolean;
+  identity_checksum: string;
+  risk_flag: string;
+}
+
+export interface TenantInvoice {
+  id: string;
+  tenant_id: string;
+  customer_id: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  payment_intent_id: string;
+  duplicate_of_invoice_id?: string | null;
+  refunded_cents: number;
+}
+
+export interface TenantSnapshot {
+  tenant: TenantRecord;
+  customers: TenantCustomer[];
+  invoices: TenantInvoice[];
+}
+
+export interface TenantPolicyVerdict {
+  allowed: boolean;
+  tenant_id: string;
+  invoice_id: string;
+  rule_id: string;
+  reason: string;
+  is_duplicate_charge: boolean;
+  receipt_sha256: string;
+}
+
+export interface IntegrationProfile {
+  id: string;
+  kind: "stripe" | "zendesk" | "shopify" | string;
+  label: string;
+  endpoint: string;
+  email?: string | null;
+  has_secret: boolean;
+  last_status?: string | null;
+  last_latency_ms?: number | null;
+  updated_at: string;
+}
+
+export interface IntegrationInput {
+  id?: string | null;
+  kind: string;
+  label: string;
+  endpoint: string;
+  email?: string | null;
+  secret?: string | null;
+}
+
+export interface IntegrationTestResult {
+  ok: boolean;
+  kind: string;
+  status_code?: number | null;
+  latency_ms: number;
+  message: string;
+  detail?: Record<string, unknown> | null;
+}
 
 export interface WebhookConfig {
   enabled: boolean;

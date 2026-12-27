@@ -2,6 +2,7 @@ pub mod agent_runtime;
 pub mod chaos;
 pub mod db;
 pub mod db_connectors;
+pub mod integrations;
 pub mod ledger;
 pub mod models;
 pub mod monitor;
@@ -10,6 +11,7 @@ pub mod providers;
 pub mod redact;
 pub mod rest_adapter;
 pub mod stream_server;
+pub mod tenants;
 pub mod terminal;
 pub mod terminal_guard;
 pub mod tracing_store;
@@ -736,6 +738,50 @@ fn save_settings(
 }
 
 #[tauri::command]
+fn list_tenants() -> Result<Vec<tenants::TenantRecord>, String> {
+    let conn = tenants::open_and_seed(&data_dir().join("tenants.db"))?;
+    tenants::list_tenants(&conn)
+}
+
+#[tauri::command]
+fn get_tenant_snapshot(tenant_id: String) -> Result<tenants::TenantSnapshot, String> {
+    let conn = tenants::open_and_seed(&data_dir().join("tenants.db"))?;
+    tenants::get_tenant_snapshot(&conn, &tenant_id)
+}
+
+#[tauri::command]
+fn evaluate_tenant_credit_policy(
+    tenant_id: String,
+    invoice_id: String,
+    amount_cents: i64,
+) -> Result<tenants::TenantPolicyVerdict, String> {
+    let conn = tenants::open_and_seed(&data_dir().join("tenants.db"))?;
+    tenants::evaluate_tenant_credit_policy(&conn, &tenant_id, &invoice_id, amount_cents)
+}
+
+#[tauri::command]
+fn list_integrations() -> Vec<integrations::IntegrationProfile> {
+    integrations::list_integrations(&data_dir())
+}
+
+#[tauri::command]
+fn save_integration(
+    input: integrations::IntegrationInput,
+) -> Result<integrations::IntegrationProfile, String> {
+    integrations::save_integration(&data_dir(), input)
+}
+
+#[tauri::command]
+fn delete_integration(id: String) -> Result<(), String> {
+    integrations::delete_integration(&data_dir(), &id)
+}
+
+#[tauri::command]
+async fn test_integration(id: String) -> integrations::IntegrationTestResult {
+    integrations::test_integration_by_id(&data_dir(), &id).await
+}
+
+#[tauri::command]
 fn get_webhook_config() -> webhook::WebhookConfig {
     webhook::get_config(&data_dir())
 }
@@ -943,6 +989,13 @@ pub fn run() {
             get_policy,
             update_policy,
             save_settings,
+            list_tenants,
+            get_tenant_snapshot,
+            evaluate_tenant_credit_policy,
+            list_integrations,
+            save_integration,
+            delete_integration,
+            test_integration,
             get_webhook_config,
             save_webhook_config,
             send_test_webhook,

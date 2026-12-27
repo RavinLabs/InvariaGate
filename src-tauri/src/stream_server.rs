@@ -132,6 +132,18 @@ async fn handle_ws(mut socket: WebSocket, mut rx: broadcast::Receiver<String>) {
     }
 }
 
+async fn tenants_handler(State(state): State<StreamState>) -> Json<Value> {
+    let db_path = state
+        .ledger_path
+        .parent()
+        .map(|p| p.join("tenants.db"))
+        .unwrap_or_else(|| PathBuf::from("tenants.db"));
+    match crate::tenants::open_and_seed(&db_path).and_then(|c| crate::tenants::list_tenants(&c)) {
+        Ok(list) => Json(json!({ "tenants": list })),
+        Err(e) => Json(json!({ "tenants": [], "error": e })),
+    }
+}
+
 async fn tools_handler() -> Json<Value> {
     Json(json!({
         "tools": crate::agent_runtime::tool_specs()
@@ -186,6 +198,7 @@ pub fn build_router(state: StreamState) -> Router {
         .route("/api/ledger/verify", get(ledger_verify_handler))
         .route("/api/v1/policy", get(policy_handler))
         .route("/api/v1/tools", get(tools_handler))
+        .route("/api/v1/tenants", get(tenants_handler))
         .route("/api/v1/verify-action", post(verify_action_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
