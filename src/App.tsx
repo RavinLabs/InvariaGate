@@ -11,6 +11,7 @@ import {
   FileLock2,
   Globe,
   HardDrive,
+  History,
   ListChecks,
   Moon,
   PanelLeftClose,
@@ -33,6 +34,7 @@ import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
+import { HistoryReviewPage } from "./components/HistoryReviewPage";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
@@ -126,6 +128,7 @@ export default function App() {
   const sidebarElRef = useRef<HTMLElement | null>(null);
   const sidebarDraftRef = useRef<number>(sidebarWidth);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
     "providers" | "databases" | "integrations" | "webhooks" | "policy" | "data"
@@ -661,6 +664,7 @@ export default function App() {
               <button
                 onClick={() => {
                   setSettingsOpen(false);
+                  setHistoryOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -681,10 +685,11 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setSettingsOpen(false);
+                    setHistoryOpen(false);
                     setScenariosPaneOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen
+                    !settingsOpen && !historyOpen
                       ? "border border-accent/35 bg-accent/10 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -698,6 +703,26 @@ export default function App() {
                       {activeWorkers.length + waitingJobs.length}
                     </span>
                   )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && historyOpen
+                      ? "border border-sky-500/40 bg-sky-500/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <History className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Case History</span>
+                  </span>
+                  <span className="rounded-md border border-subtle bg-canvas/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                    {traces.length}
+                  </span>
                 </button>
               </div>
 
@@ -788,7 +813,7 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            {!settingsOpen && (
+            {!settingsOpen && !historyOpen && (
               <button
                 type="button"
                 onClick={() => setScenariosPaneOpen((v) => !v)}
@@ -806,9 +831,11 @@ export default function App() {
             <h1 className="truncate text-sm font-semibold">
               {settingsOpen
                 ? "Settings"
-                : selected
-                  ? selected.title
-                  : "Queue Control Center"}
+                : historyOpen
+                  ? "Case History & Closing Desk"
+                  : selected
+                    ? selected.title
+                    : "Queue Control Center"}
             </h1>
           </div>
 
@@ -893,9 +920,11 @@ export default function App() {
           </div>
         </header>
 
-        {/* Middle Panel Body: Inline Settings View OR Scenarios Rail + Live Queue Control Center */}
+        {/* Middle Panel Body: Inline Settings OR Case History OR Scenarios Rail + Live Queue Control Center */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {settingsOpen ? (
+          {!settingsOpen && historyOpen ? (
+            <HistoryReviewPage traces={traces} onToast={pushToast} />
+          ) : settingsOpen ? (
             <motion.div
               key="inline-settings"
               initial={{ opacity: 0, y: 6 }}
