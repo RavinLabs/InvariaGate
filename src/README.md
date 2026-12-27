@@ -1,19 +1,34 @@
 # src/ - Mission Control Frontend
 
-React 19 + TypeScript + Tailwind CSS frontend embedded into the **Tauri v2** desktop binary. Uses **`@openuidev/react-lang` (`v1.4.2`)** for live proof rendering and **`@xterm/xterm`** for the built-in PTY terminal drawer.
+React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the **Tauri v2** desktop binary. Uses **`@openuidev/react-lang` (`v1.4.2`)** for live proof rendering and **`@xterm/xterm`** for the built-in multi-pane PTY terminal dock.
 
 ## File Index
 
 | Path | Responsibility |
-|---|---|
-| `App.tsx` | Top-level shell with Mission Control, OpenUI Live, Traces, Benchmark (20), Audit Ledger, and Settings views |
-| `api.ts` | Typed wrappers around Tauri IPC `invoke()` commands |
+| --- | --- |
+| `App.tsx` | Floating rounded-square 3-panel shell (Left Nav, Middle Console / Inline Settings / Case History, Right Workbench Drawer, Header Kill Switch pill) |
+| `api.ts` | Typed wrappers around all Tauri IPC `invoke()` commands |
 | `types.ts` | TypeScript interfaces mirroring `src-tauri/src/models.rs` |
-| `index.css` | Dark SRE theme base styles and scrollbar tokens |
+| `index.css` | Dual-theme Liquid Glass tokens, animations, and scrollbar styles |
+| `components/TitleBar.tsx` | Custom frameless Tauri v2 window titlebar with live SSE indicator |
+| `components/QueueControlCenter.tsx` | Real-time parallel worker queue, `Queue N` batch dispatch, elapsed timers, SVG sparkline, 5-stage Verification Loop, and Approval Desk |
+| `components/HistoryReviewPage.tsx` | 2-pane Case History & Closing Desk with Gantt span waterfall, reviewer sign-off, file preview, delivery channels, and JSON/MD/CSV/PDF exports |
+| `components/CaseAnalyticsStrip.tsx` | Latency trend SVG area chart, Chaos x Verdict risk heatmap, and cited agent pipeline diagram |
+| `components/ScenarioSidebarList.tsx` | Inset rounded Scenarios card with search, wrapped category filters, CSV/JSON dataset import, and click-to-enqueue |
+| `components/SecurityGuardPanel.tsx` | Settings -> Security & Guard: fail-closed Kill Switch, live Gateway Tester, 15-probe Regression Suite runner, and Compliance JSON/MD export |
+| `components/DatabaseConnectionsPanel.tsx` | Settings -> Databases manager for SQLite, REST/PostgREST, and TCP probes with masked credentials |
+| `components/IntegrationsPanel.tsx` | Settings -> Companies & SaaS view for isolated multi-company tenants and live Stripe/Zendesk/Shopify HTTPS connectors |
+| `components/WebhooksSettingsPanel.tsx` | Settings -> Webhooks manager for RFC 2104 HMAC-SHA256 signed callbacks and live test ping |
+| `components/ProviderSetupPanel.tsx` | Connected LLM provider inventory, live model discovery, local CLI detection, and ChatGPT login |
+| `components/ComposerModelPicker.tsx` | Top-header model picker with search, favorites, and animated `None / Thinking` toggle |
+| `components/AnimatedSelect.tsx` | Theme-matched frosted-glass spring dropdown (`Chaos:` selector) |
+| `components/LiveRestPanel.tsx` | Live HTTP/REST staging action + independent `GET` read-back adapter |
 | `components/PipelineStrip.tsx` | 5-stage execution pipeline (`Context -> Propose -> Policy Guard -> Execute -> DB Read-Back`) |
 | `components/StateDiff.tsx` | Side-by-side `LLM Claimed Post-State` vs `Actual SQLite Read-Back` diff viewer |
-| `components/TerminalDrawer.tsx` | Collapsible bottom drawer with interactive PTY shell, Trajectory & Spans, and Context & API tabs |
-| `lib/openui-invariagate.tsx` | Custom OpenUI Lang component library (`ProofStack`, `VerdictBanner`, `PolicyRuleCard`, `StateComparisonCard`, `ReceiptCard`) and `buildOpenUiProof()` |
+| `components/TerminalDrawer.tsx` | Collapsible bottom dock with up to 3 split `portable-pty` panes and Guarded AI Command Bar |
+| `components/Toast.tsx` | Animated notification toast stack |
+| `components/Tooltip.tsx` | Accessible hover tooltips |
+| `lib/openui-invariagate.tsx` | Custom OpenUI Lang component library (`ProofStack`, `VerdictBanner`, `PolicyRuleCard`, `StateComparisonCard`, `ReceiptCard`) |
 
 ## Commands
 
@@ -22,3 +37,5 @@ npm install
 npm run build
 npm run dev
 ```
+
+See [docs/frontend/UI-ARCHITECTURE.md](../docs/frontend/UI-ARCHITECTURE.md) and [docs/frontend/COMPONENTS-GUIDE.md](../docs/frontend/COMPONENTS-GUIDE.md).

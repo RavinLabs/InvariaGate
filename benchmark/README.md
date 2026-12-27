@@ -28,9 +28,12 @@ Centralized, reproducible benchmarking and evidence harness for **InvariaGate**.
 - **Wilson Score 95% Confidence Interval:** computed for binomial pass proportions (`z = 1.95996`) so small sample sizes (`n = 20`) report honest statistical bounds instead of overstated certainty.
 
 ### 3. System, Rust & Security Gates
-- **Rust Unit & Guard Tests (`cargo test --lib`):** verifies `db_connectors`, `agent_runtime`, `webhook` (RFC 4231 HMAC-SHA256), `terminal_guard`, `rest_adapter`, `policy`, `ledger`, `monitor`, and redaction.
-- **Frontend & SDK Unit Tests (`npx vitest run`):** verifies API wrappers, scenario CSV/JSON import, provider setup logic, OpenUI library, and TypeScript SDK.
-- **Crypto Latency Micro-Benchmark:** `1,000` real HMAC-SHA256 sign iterations measuring `p50`, `p95`, `p99` in microseconds (`us`).
+- **Step 1 - Rust Unit & Guard Tests (`cargo test --lib`):** verifies `guard_gateway`, `security_suite`, `db_connectors`, `agent_runtime`, `tenants`, `integrations`, `workflows`, `webhook` (RFC 4231 HMAC-SHA256), `terminal_guard`, `rest_adapter`, `policy`, `ledger`, `monitor`, and redaction.
+- **Step 2 - Frontend & SDK Unit Tests (`npx vitest run`):** verifies API wrappers, scenario CSV/JSON import, provider setup logic, OpenUI library, and TypeScript SDK.
+- **Step 3 - 20-Scenario Benchmark & Evals:** computes Silent Success Rate, S0 Unauthorized Rate, avg verify latency, faithfulness, and hallucination rate with Wilson 95% confidence intervals.
+- **Step 4 - Crypto Latency Micro-Benchmark:** `1,000` real HMAC-SHA256 sign iterations measuring `p50`, `p95`, `p99` in microseconds (`us`).
+- **Step 5 - Future AGI TraceAI Bridge:** verifies `@traceai/fi-core` offline OpenTelemetry span export readiness (`100` spans, `requires_openai_key: false`).
+- **Step 6 - Offline Security Regression Suite:** runs all `15` deterministic probes in `security_suite.rs` (kill switch, prompt injection, SSRF, secret leaks, evidence gate, terminal guard) against live Rust guards.
 
 ---
 
