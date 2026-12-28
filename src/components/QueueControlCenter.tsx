@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
-import type { HitlItem, LedgerVerifyResult, RunResult, Scenario } from "../types";
+import { AgenticExecutionView } from "./AgenticExecutionView";
+import type { HitlItem, LedgerVerifyResult, RunResult, Scenario, TraceDetail } from "../types";
 
 export interface QueuedJob {
   id: string;
@@ -65,14 +66,6 @@ interface QueueControlCenterProps {
     reviewerNote?: string
   ) => void;
 }
-
-const LOOP_STAGES = [
-  { key: "context_build", label: "Context" },
-  { key: "llm_propose", label: "Propose" },
-  { key: "policy_guard", label: "Policy" },
-  { key: "api_execute", label: "Execute" },
-  { key: "db_readback", label: "Read-Back" }
-];
 
 function Sparkline({ data }: { data: number[] }) {
   const w = 640;
@@ -158,6 +151,32 @@ export function QueueControlCenter({
 }: QueueControlCenterProps) {
   const [note, setNote] = useState("");
   const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [slotDetail, setSlotDetail] = useState<TraceDetail | null>(null);
+
+  useEffect(() => {
+    if (selectedSlot === null) {
+      setSlotDetail(null);
+      return;
+    }
+    const last = slotHistory[selectedSlot];
+    if (!last?.traceId) {
+      setSlotDetail(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getTraceDetail(last.traceId)
+      .then((detail) => {
+        if (!cancelled) setSlotDetail(detail);
+      })
+      .catch(() => {
+        if (!cancelled) setSlotDetail(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSlot, slotHistory]);
 
   const loadCheckpoints = () => {
     api
@@ -384,18 +403,31 @@ export function QueueControlCenter({
               const slotNum = idx + 1;
               const active = activeWorkers.find((w) => w.slot === slotNum);
               const last = slotHistory[slotNum];
+              const isSelected = selectedSlot === slotNum;
               return (
                 <motion.div
                   key={slotNum}
                   layout
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] transition ${
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedSlot(isSelected ? null : slotNum)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedSlot(isSelected ? null : slotNum);
+                    }
+                  }}
+                  title={`Inspect Worker #${slotNum} tool chain & graph`}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] transition ${
+                    isSelected ? "ring-2 ring-accent/55 " : ""
+                  }${
                     active
                       ? "border-accent/50 bg-accent/10"
                       : last
                         ? last.verdict === "VERIFIED"
-                          ? "border-verified/35 bg-verified/5"
-                          : "border-blocked/35 bg-blocked/5"
-                        : "border-subtle/70 bg-canvas/45 text-muted"
+                          ? "border-verified/35 bg-verified/5 hover:border-verified/60"
+                          : "border-blocked/35 bg-blocked/5 hover:border-blocked/60"
+                        : "border-subtle/70 bg-canvas/45 text-muted hover:border-accent/40"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
@@ -429,7 +461,10 @@ export function QueueControlCenter({
                     {active && (
                       <button
                         type="button"
-                        onClick={() => void interruptSlot(active.job.id, active.job.title)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void interruptSlot(active.job.id, active.job.title);
+                        }}
                         title="Interrupt this worker job & record checkpoint"
                         className="flex h-5 w-5 items-center justify-center rounded-md border border-blocked/40 bg-blocked/15 text-blocked transition hover:bg-blocked/25"
                       >
@@ -484,49 +519,37 @@ export function QueueControlCenter({
         <Sparkline data={depthHistory} />
       </div>
 
-      {/* 5. Verification Loop (Pipeline Strip with Retry Arc) */}
-      <div className="glass-card rounded-2xl p-3.5">
-        <div className="mb-2.5 flex items-center justify-between">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-            Verification Loop
-          </span>
-          <span className="font-mono text-[10px] text-muted">
-            {activeRun
-              ? `${activeRun.trace_id} · ${activeRun.verify_latency_ms}ms verify · retries: ${activeRun.retries_used}`
-              : "Awaiting execution"}
-          </span>
-        </div>
-        <div className="grid grid-cols-5 gap-2">
-          {LOOP_STAGES.map((stage, i) => {
-            const sp = activeRun?.spans.find((s) => s.span_name === stage.key);
-            const st = sp?.status ?? "IDLE";
-            const tone =
-              st === "OK"
-                ? "border-verified/45 bg-verified/10 text-verified"
-                : st === "BLOCKED"
-                  ? "border-blocked/45 bg-blocked/10 text-blocked"
-                  : st === "ERROR" || st === "MISMATCH"
-                    ? "border-mismatch/45 bg-mismatch/10 text-mismatch"
-                    : "border-subtle bg-canvas/60 text-muted";
-            return (
-              <div
-                key={stage.key}
-                className={`rounded-xl border px-2.5 py-2 transition ${tone}`}
-              >
-                <div className="flex items-center justify-between text-[10px] font-semibold">
-                  <span className="truncate">
-                    {i + 1}. {stage.label}
-                  </span>
-                  <span className="font-mono text-[9px]">{sp ? `${sp.latency_ms}ms` : "-"}</span>
-                </div>
-                <div className="mt-1 font-mono text-[9px] uppercase opacity-80">
-                  {st}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* 5. Agentic Execution View (Dynamic Graph + Expandable Tool Chain per Worker) */}
+      {(() => {
+        const slotActive = selectedSlot ? activeWorkers.find((w) => w.slot === selectedSlot) : null;
+        const slotLast = selectedSlot ? slotHistory[selectedSlot] : null;
+        if (selectedSlot !== null) {
+          return (
+            <AgenticExecutionView
+              selectedSlot={selectedSlot}
+              title={slotActive?.job.title ?? slotLast?.title}
+              traceId={slotDetail?.trace.trace_id ?? (slotActive ? null : slotLast?.traceId)}
+              verdict={slotActive ? null : slotDetail?.trace.verdict ?? slotLast?.verdict}
+              verifyLatencyMs={slotDetail?.trace.verify_latency_ms}
+              spans={slotActive ? [] : slotDetail?.spans ?? []}
+              isRunning={Boolean(slotActive)}
+              runningProvider={slotActive?.provider ?? activeProvider}
+              onClearSlotSelection={() => setSelectedSlot(null)}
+            />
+          );
+        }
+        return (
+          <AgenticExecutionView
+            traceId={activeRun?.trace_id}
+            verdict={activeRun?.verdict}
+            verifyLatencyMs={activeRun?.verify_latency_ms}
+            retriesUsed={activeRun?.retries_used ?? 0}
+            spans={activeRun?.spans ?? []}
+            isRunning={activeWorkers.length > 0 && !activeRun}
+            runningProvider={activeProvider}
+          />
+        );
+      })()}
 
       {/* 6. Active Serious Job Approval Desk (with real OpenUI Lang proof if returned) */}
       {(activeRun?.openui_lang || currentHold) && (
