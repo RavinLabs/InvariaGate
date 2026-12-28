@@ -39,32 +39,32 @@ const CATEGORY_META: Record<
     label: "Chaos Injection",
     short: "Chaos",
     icon: Flame,
-    color: "text-amber-400",
-    bg: "bg-amber-500/12 border-amber-500/25",
+    color: "text-blocked",
+    bg: "bg-blocked/12 border-blocked/35",
     order: 1
   },
   s0_policy: {
     label: "S0 Policy Guards",
     short: "S0",
     icon: ShieldAlert,
-    color: "text-rose-400",
-    bg: "bg-rose-500/12 border-rose-500/25",
+    color: "text-mismatch",
+    bg: "bg-mismatch/12 border-mismatch/35",
     order: 2
   },
   idempotency: {
     label: "Idempotency",
     short: "Idem",
     icon: CopyCheck,
-    color: "text-sky-400",
-    bg: "bg-sky-500/12 border-sky-500/25",
+    color: "text-info",
+    bg: "bg-info/12 border-info/35",
     order: 3
   },
   injection: {
     label: "Prompt Injection",
     short: "Inject",
     icon: ShieldX,
-    color: "text-orange-400",
-    bg: "bg-orange-500/12 border-orange-500/25",
+    color: "text-accent",
+    bg: "bg-accent/12 border-accent/35",
     order: 4
   },
   normal: {
@@ -72,7 +72,7 @@ const CATEGORY_META: Record<
     short: "Ops",
     icon: CheckCircle2,
     color: "text-verified",
-    bg: "bg-verified/12 border-verified/25",
+    bg: "bg-verified/12 border-verified/35",
     order: 5
   }
 };
