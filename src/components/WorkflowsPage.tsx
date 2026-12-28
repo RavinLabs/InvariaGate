@@ -267,18 +267,26 @@ export function WorkflowsPage({ onToast }: Props) {
             {DOMAIN_PRESETS.map((p) => {
               const active = domain === p.domain && actionName === p.action_name;
               return (
-                <button
+                <motion.button
                   key={p.label}
                   type="button"
+                  whileTap={{ scale: 0.95 }}
                   onClick={() => applyPreset(p)}
-                  className={`rounded-lg border px-2.5 py-1 text-[10px] font-medium transition ${
+                  className={`relative rounded-lg border px-2.5 py-1 text-[10px] font-medium transition ${
                     active
-                      ? "border-accent/50 bg-accent/12 text-accent"
+                      ? "border-accent/50 text-accent"
                       : "border-subtle bg-canvas text-muted hover:text-primary"
                   }`}
                 >
-                  {p.label}
-                </button>
+                  {active && (
+                    <motion.span
+                      layoutId="wfPresetPill"
+                      transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                      className="absolute inset-0 rounded-lg bg-accent/12"
+                    />
+                  )}
+                  <span className="relative z-10">{p.label}</span>
+                </motion.button>
               );
             })}
           </div>
@@ -299,8 +307,13 @@ export function WorkflowsPage({ onToast }: Props) {
           </div>
           <ArrowRight className="mx-auto hidden h-3.5 w-3.5 text-muted md:block" />
 
-          <div
-            className={`rounded-xl border px-3 py-2 ${
+          <motion.div
+            layout
+            key={`rules-${allPreviewPass}-${parsedParams.ok}`}
+            initial={{ scale: 0.97, opacity: 0.8 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 420, damping: 28 }}
+            className={`rounded-xl border px-3 py-2 transition-colors duration-200 ${
               !parsedParams.ok
                 ? "border-blocked/40 bg-blocked/10"
                 : allPreviewPass
@@ -319,11 +332,14 @@ export function WorkflowsPage({ onToast }: Props) {
                   : "Dry-run: BLOCK"}
             </div>
             <div className="font-mono text-[9px] text-muted">Rust-enforced outside LLM</div>
-          </div>
+          </motion.div>
           <ArrowRight className="mx-auto hidden h-3.5 w-3.5 text-muted md:block" />
 
-          <div
-            className={`rounded-xl border px-3 py-2 ${
+          <motion.div
+            layout
+            animate={{ scale: 1 }}
+            transition={{ duration: 0.2 }}
+            className={`rounded-xl border px-3 py-2 transition-colors duration-200 ${
               requireReview
                 ? "border-accent/40 bg-accent/10"
                 : "border-subtle bg-canvas/70"
@@ -338,10 +354,16 @@ export function WorkflowsPage({ onToast }: Props) {
             <div className="font-mono text-[9px] text-muted">
               {requireReview ? "Routes to approval" : "Instant when rules pass"}
             </div>
-          </div>
+          </motion.div>
           <ArrowRight className="mx-auto hidden h-3.5 w-3.5 text-muted md:block" />
 
-          <div className={`rounded-xl border px-3 py-2 ${verdictTone(lastVerdict)}`}>
+          <motion.div
+            key={`verdict-${lastVerdict ?? "idle"}`}
+            initial={{ scale: 0.96, opacity: 0.7 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 420, damping: 28 }}
+            className={`rounded-xl border px-3 py-2 transition-colors duration-200 ${verdictTone(lastVerdict)}`}
+          >
             <div className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-wider opacity-80">
               <Database className="h-3 w-3" /> 4. Persist Receipt
             </div>
@@ -349,7 +371,7 @@ export function WorkflowsPage({ onToast }: Props) {
               {lastVerdict || "Ready to Run"}
             </div>
             <div className="font-mono text-[9px] opacity-80">SQLite + SHA-256</div>
-          </div>
+          </motion.div>
         </div>
       </div>
 
@@ -417,20 +439,27 @@ export function WorkflowsPage({ onToast }: Props) {
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
                 Deterministic Rules ({rules.length})
               </span>
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.94 }}
                 onClick={addRule}
                 className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-elevated px-2.5 py-1 text-[10px] font-semibold text-primary hover:border-accent/50"
               >
                 <Plus className="h-3 w-3" /> Add Rule
-              </button>
+              </motion.button>
             </div>
 
+            <AnimatePresence initial={false} mode="popLayout">
             {rules.map((r, i) => {
               const preview = rulePreviews[i];
               return (
-                <div
-                  key={i}
+                <motion.div
+                  layout
+                  key={`${r.rule_id || "rule"}-${i}`}
+                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                   className="space-y-2 rounded-xl border border-subtle/80 bg-canvas/60 p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -512,9 +541,10 @@ export function WorkflowsPage({ onToast }: Props) {
                       />
                     </div>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
+            </AnimatePresence>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -530,8 +560,10 @@ export function WorkflowsPage({ onToast }: Props) {
                   requireReview ? "border-accent bg-accent/25" : "border-subtle bg-canvas"
                 }`}
               >
-                <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                <motion.span
+                  layout
+                  transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                  className={`inline-block h-3.5 w-3.5 rounded-full ${
                     requireReview ? "translate-x-4 bg-accent" : "translate-x-1 bg-muted"
                   }`}
                 />
@@ -539,15 +571,16 @@ export function WorkflowsPage({ onToast }: Props) {
               <span>Hold for Human Review</span>
             </button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.95 }}
               disabled={running || !parsedParams.ok}
               onClick={() => void runWorkflow()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 disabled:opacity-40"
             >
-              <Play className="h-3.5 w-3.5" />
+              <Play className={`h-3.5 w-3.5 ${running ? "animate-pulse" : ""}`} />
               {running ? "Running Pipeline..." : "Run Workflow"}
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -595,12 +628,18 @@ export function WorkflowsPage({ onToast }: Props) {
             </div>
           ) : (
             <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <AnimatePresence initial={false} mode="popLayout">
               {records.map((rec) => {
                 const ok = rec.verdict === "VERIFIED";
                 const isOpen = expandedId === rec.id;
                 return (
-                  <div
+                  <motion.div
+                    layout
                     key={rec.id}
+                    initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     className="rounded-xl border border-subtle/80 bg-canvas/55 transition hover:border-accent/40"
                   >
                     <button
@@ -673,9 +712,10 @@ export function WorkflowsPage({ onToast }: Props) {
                         </motion.div>
                       )}
                     </AnimatePresence>
-                  </div>
+                  </motion.div>
                 );
               })}
+              </AnimatePresence>
             </div>
           )}
         </div>
