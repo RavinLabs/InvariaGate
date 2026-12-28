@@ -1,3 +1,4 @@
+pub mod agent_orchestrator;
 pub mod agent_runtime;
 pub mod chaos;
 pub mod cloud_storage;
@@ -1020,6 +1021,7 @@ async fn upload_cloud_artifact(
 
 #[tauri::command]
 async fn openui_case_chat(
+    app: AppHandle,
     state: State<'_, AppState>,
     conversation_id: String,
     trace_id: Option<String>,
@@ -1030,15 +1032,49 @@ async fn openui_case_chat(
     let dir = data_dir();
     let db_path = dir.join("invariagate.db");
     let ledger_path = state.ledger.path.clone();
+    let policy = state.policy.lock().unwrap().clone();
     Ok(copilot_agent::run_copilot_turn(
+        Some(&app),
         &db_path,
         &ledger_path,
         &dir,
+        policy,
         conversation_id,
         trace_id,
         provider,
         model,
         message,
+    )
+    .await)
+}
+
+#[tauri::command]
+async fn run_autonomous_worker(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    job_id: String,
+    slot: u32,
+    user_request: String,
+    chaos_mode: Option<String>,
+    model: Option<String>,
+) -> Result<agent_orchestrator::AgentRunResult, String> {
+    let dir = data_dir();
+    let db_path = dir.join("invariagate.db");
+    let ledger_path = dir.join("ledger.jsonl");
+    let policy = state.policy.lock().unwrap().clone();
+    let tx = state.event_tx.clone();
+    Ok(agent_orchestrator::run_autonomous_worker(
+        Some(&app),
+        Some(&tx),
+        &db_path,
+        &ledger_path,
+        &dir,
+        policy,
+        job_id,
+        slot,
+        user_request,
+        chaos_mode.unwrap_or_else(|| "NONE".to_string()),
+        model,
     )
     .await)
 }
@@ -1246,6 +1282,7 @@ pub fn run() {
             save_cloud_storage_config,
             upload_cloud_artifact,
             openui_case_chat,
+            run_autonomous_worker,
             interrupt_worker_job,
             save_worker_checkpoint,
             list_worker_checkpoints,

@@ -1,0 +1,1145 @@
+use crate::db::Database;
+use crate::guard_gateway::{self, GuardEvaluateInput};
+use crate::ledger::AuditLedger;
+use crate::models::ActionProposal;
+use crate::policy::PolicyConfig;
+use crate::stream_server;
+use crate::tenants;
+use crate::tracing_store;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+use tokio::sync::broadcast;
+use uuid::Uuid;
+
+pub const AGENT_STREAM_EVENT: &str = "agent:stream";
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    Primary,
+    Subagent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentStreamEvent {
+    pub event: String,
+    pub job_id: String,
+    pub slot: u32,
+    pub agent_id: String,
+    pub agent_mode: AgentMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_call_id: Option<String>,
+    pub timestamp: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verb_active: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verb_done: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub args_preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latency_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentRunResult {
+    pub job_id: String,
+    pub slot: u32,
+    pub provider: String,
+    pub model: Option<String>,
+    pub final_answer: String,
+    pub thinking_ms: u64,
+    pub total_latency_ms: u64,
+    pub rounds_used: u32,
+    pub tools_called: usize,
+    pub subagents_spawned: usize,
+    pub verdict: Option<String>,
+    pub trace_id: Option<String>,
+    pub paused_for_hitl: bool,
+    pub error: Option<String>,
+    pub events: Vec<AgentStreamEvent>,
+}
+
+#[derive(Default)]
+struct StreamedToolCall {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
+fn now_iso() -> String {
+    Utc::now().to_rfc3339()
+}
+
+fn verb_pair(tool: &str) -> (&'static str, &'static str) {
+    match tool {
+        "delegate_subagents" => ("Delegating", "Delegated"),
+        "db_list_tables" => ("Listing", "Listed"),
+        "db_query_readonly" => ("Querying", "Queried"),
+        "ledger_verify_chain" => ("Verifying", "Verified"),
+        "kill_switch_status" => ("Checking", "Checked"),
+        "policy_get_summary" => ("Reading", "Read"),
+        "tenant_list" => ("Listing", "Listed"),
+        "traces_list_recent" => ("Scanning", "Scanned"),
+        "guard_evaluate_action" => ("Guarding", "Guarded"),
+        "submit_verified_action" => ("Executing", "Executed"),
+        _ => ("Running", "Ran"),
+    }
+}
+
+fn base_event(
+    event: &str,
+    job_id: &str,
+    slot: u32,
+    agent_id: &str,
+    agent_mode: AgentMode,
+    parent_call_id: Option<String>,
+) -> AgentStreamEvent {
+    AgentStreamEvent {
+        event: event.to_string(),
+        job_id: job_id.to_string(),
+        slot,
+        agent_id: agent_id.to_string(),
+        agent_mode,
+        parent_call_id,
+        timestamp: now_iso(),
+        delta: None,
+        call_id: None,
+        tool_name: None,
+        verb_active: None,
+        verb_done: None,
+        args_preview: None,
+        status: None,
+        detail: None,
+        latency_ms: None,
+        trace_id: None,
+        verdict: None,
+        error: None,
+    }
+}
+
+fn emit(
+    app: Option<&AppHandle>,
+    tx: Option<&broadcast::Sender<String>>,
+    log: &mut Vec<AgentStreamEvent>,
+    ev: AgentStreamEvent,
+) {
+    if let Some(h) = app {
+        let _ = h.emit(AGENT_STREAM_EVENT, &ev);
+    }
+    if let Some(bus) = tx {
+        stream_server::publish_event(
+            bus,
+            "agent_stream",
+            &serde_json::to_value(&ev).unwrap_or(json!({})),
+        );
+    }
+    if ev.event != "thinking.delta" && ev.event != "narration" {
+        log.push(ev);
+    }
+}
+
+fn truncate_str(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        format!("{}...", s.chars().take(max).collect::<String>())
+    }
+}
+
+fn tool_definitions() -> Value {
+    json!([
+        {
+            "type": "function",
+            "function": {
+                "name": "delegate_subagents",
+                "description": "Spawn parallel specialized read-only subagents concurrently (data_scout, security_auditor, policy_checker) to gather real database, security, ledger, and policy evidence in one shot.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "agents": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": ["data_scout", "security_auditor", "policy_checker"]
+                            },
+                            "description": "Subagents to run concurrently."
+                        },
+                        "focus": {
+                            "type": "string",
+                            "description": "Brief objective passed to the subagents."
+                        }
+                    },
+                    "required": ["agents"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "db_list_tables",
+                "description": "List real SQLite tables and row counts in the live database.",
+                "parameters": { "type": "object", "properties": {}, "required": [] }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "db_query_readonly",
+                "description": "Run a read-only SELECT query against the live SQLite database (max 15 rows).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "sql": { "type": "string", "description": "Read-only SELECT SQL query." }
+                    },
+                    "required": ["sql"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "ledger_verify_chain",
+                "description": "Verify the SHA-256 hash-chained audit ledger integrity and count total receipts.",
+                "parameters": { "type": "object", "properties": {}, "required": [] }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "kill_switch_status",
+                "description": "Read live Security Gateway status and blocked attack counters.",
+                "parameters": { "type": "object", "properties": {}, "required": [] }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "policy_get_summary",
+                "description": "Read the active deterministic policy configuration and SHA-256 hash.",
+                "parameters": { "type": "object", "properties": {}, "required": [] }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "tenant_list",
+                "description": "List configured multi-company tenants from tenants.db.",
+                "parameters": { "type": "object", "properties": {}, "required": [] }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "traces_list_recent",
+                "description": "List the most recent verification traces and verdicts.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "limit": { "type": "integer", "description": "Max traces (1..15)." }
+                    }
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "guard_evaluate_action",
+                "description": "Pre-check an action against the zero-LLM Security Gateway (kill switch, injection, SSRF, secrets, rate limit).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "tool_name": { "type": "string" },
+                        "payload_text": { "type": "string" },
+                        "mutates_state": { "type": "boolean" }
+                    },
+                    "required": ["tool_name", "payload_text"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "submit_verified_action",
+                "description": "Submit a mutating action through the full zero-trust policy guard, chaos/execute layer, and DB read-back verifier. Risky or mismatched actions pause into Human Approval automatically.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "action_type": { "type": "string" },
+                        "target_id": { "type": "string" },
+                        "ticket_id": { "type": "string" },
+                        "params": { "type": "object" },
+                        "claimed_summary": { "type": "string" }
+                    },
+                    "required": ["action_type", "target_id", "claimed_summary"]
+                }
+            }
+        }
+    ])
+}
+
+const SYSTEM_PROMPT: &str = r#"You are an autonomous InvariaGate operations agent running inside a Worker slot.
+You decide dynamically which tools to call and when to call them. There is NO fixed script.
+When a task involves checking state, policy, security, or ledger integrity, prefer calling `delegate_subagents` to run `data_scout`, `security_auditor`, and `policy_checker` in parallel.
+You may also inspect real SQLite data directly with `db_list_tables` and `db_query_readonly`, check `traces_list_recent`, or pre-check with `guard_evaluate_action`.
+Only call `submit_verified_action` when the user actually asks to execute a concrete change. Never invent hashes, balances, IDs, or verdicts — cite only real tool outputs.
+After gathering evidence, write a concise, clear final summary grounded in what the tools returned."#;
+
+fn run_single_subagent(
+    agent_id: &str,
+    db_path: &Path,
+    ledger_path: &Path,
+    data_dir: &Path,
+    policy: &PolicyConfig,
+) -> (String, Value, u64) {
+    let t0 = Instant::now();
+    let payload = match agent_id {
+        "data_scout" => {
+            let tables = Database::open(db_path).and_then(|db| {
+                let names = [
+                    "accounts",
+                    "subscriptions",
+                    "orders",
+                    "tickets",
+                    "hitl_queue",
+                    "traces",
+                ];
+                let mut counts = serde_json::Map::new();
+                for name in names {
+                    let c: i64 = db
+                        .conn
+                        .query_row(&format!("SELECT COUNT(*) FROM {}", name), [], |r| r.get(0))
+                        .unwrap_or(0);
+                    counts.insert(name.to_string(), json!(c));
+                }
+                Ok(Value::Object(counts))
+            });
+            match tables {
+                Ok(v) => json!({ "agent": "data_scout", "status": "ok", "table_counts": v }),
+                Err(e) => json!({ "agent": "data_scout", "status": "error", "error": e.message }),
+            }
+        }
+        "security_auditor" => {
+            let guard = guard_gateway::get_status(data_dir);
+            let chain = AuditLedger::new(ledger_path.to_path_buf())
+                .map(|l| l.verify())
+                .ok();
+            json!({
+                "agent": "security_auditor",
+                "status": "ok",
+                "kill_switch_enabled": guard.kill_switch.global_enabled,
+                "total_evaluations": guard.counters.total_evaluations,
+                "denied_count": guard.counters.denied_count,
+                "ledger_valid": chain.as_ref().map(|c| c.valid).unwrap_or(false),
+                "ledger_receipts": chain.as_ref().map(|c| c.total_records).unwrap_or(0)
+            })
+        }
+        "policy_checker" => {
+            let t_path = data_dir.join("tenants.db");
+            let tenant_count = tenants::open_and_seed(&t_path)
+                .and_then(|c| tenants::list_tenants(&c))
+                .map(|v| v.len())
+                .unwrap_or(0);
+            json!({
+                "agent": "policy_checker",
+                "status": "ok",
+                "policy_version": policy.policy_version,
+                "policy_hash_prefix": &policy.sha256_hash()[..12],
+                "rules": policy.rules,
+                "retry_policy": policy.retry_policy,
+                "tenants_count": tenant_count
+            })
+        }
+        other => json!({ "agent": other, "status": "error", "error": "unknown subagent" }),
+    };
+    (agent_id.to_string(), payload, t0.elapsed().as_millis() as u64)
+}
+
+fn execute_readonly_tool(
+    name: &str,
+    args: &Value,
+    db_path: &Path,
+    ledger_path: &Path,
+    data_dir: &Path,
+    policy: &PolicyConfig,
+) -> (String, Value) {
+    match name {
+        "db_list_tables" => match Database::open(db_path) {
+            Ok(db) => {
+                let mut counts = serde_json::Map::new();
+                for t in [
+                    "accounts",
+                    "subscriptions",
+                    "orders",
+                    "tickets",
+                    "hitl_queue",
+                    "traces",
+                    "spans",
+                ] {
+                    let c: i64 = db
+                        .conn
+                        .query_row(&format!("SELECT COUNT(*) FROM {}", t), [], |r| r.get(0))
+                        .unwrap_or(0);
+                    counts.insert(t.to_string(), json!(c));
+                }
+                ("ok".to_string(), json!({ "tables": counts }))
+            }
+            Err(e) => ("error".to_string(), json!({ "error": e.message })),
+        },
+        "db_query_readonly" => {
+            let sql = args
+                .get("sql")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            let upper = sql.to_uppercase();
+            if !upper.starts_with("SELECT ") || upper.contains(';') {
+                return (
+                    "blocked".to_string(),
+                    json!({ "error": "Only single read-only SELECT statements are allowed." }),
+                );
+            }
+            match Database::open(db_path) {
+                Ok(db) => match db.conn.prepare(sql) {
+                    Ok(mut stmt) => {
+                        let cols: Vec<String> =
+                            stmt.column_names().iter().map(|s| s.to_string()).collect();
+                        let rows_res = stmt.query_map([], |row| {
+                            let mut obj = serde_json::Map::new();
+                            for (i, c) in cols.iter().enumerate() {
+                                let v = match row.get_ref(i)? {
+                                    rusqlite::types::ValueRef::Null => Value::Null,
+                                    rusqlite::types::ValueRef::Integer(n) => json!(n),
+                                    rusqlite::types::ValueRef::Real(f) => json!(f),
+                                    rusqlite::types::ValueRef::Text(b) => {
+                                        json!(String::from_utf8_lossy(b).to_string())
+                                    }
+                                    rusqlite::types::ValueRef::Blob(b) => {
+                                        json!(format!("<blob {} bytes>", b.len()))
+                                    }
+                                };
+                                obj.insert(c.clone(), v);
+                            }
+                            Ok(Value::Object(obj))
+                        });
+                        match rows_res {
+                            Ok(iter) => {
+                                let mut out = Vec::new();
+                                for r in iter.take(15).flatten() {
+                                    out.push(r);
+                                }
+                                ("ok".to_string(), json!({ "rows": out, "count": out.len() }))
+                            }
+                            Err(e) => ("error".to_string(), json!({ "error": e.to_string() })),
+                        }
+                    }
+                    Err(e) => ("error".to_string(), json!({ "error": e.to_string() })),
+                },
+                Err(e) => ("error".to_string(), json!({ "error": e.message })),
+            }
+        }
+        "ledger_verify_chain" => match AuditLedger::new(ledger_path.to_path_buf()) {
+            Ok(ledger) => {
+                let res = ledger.verify();
+                (
+                    if res.valid { "ok" } else { "error" }.to_string(),
+                    serde_json::to_value(res).unwrap_or(json!({})),
+                )
+            }
+            Err(e) => ("error".to_string(), json!({ "error": e.message })),
+        },
+        "kill_switch_status" => {
+            let snap = guard_gateway::get_status(data_dir);
+            (
+                "ok".to_string(),
+                serde_json::to_value(snap).unwrap_or(json!({})),
+            )
+        }
+        "policy_get_summary" => (
+            "ok".to_string(),
+            json!({
+                "policy_version": policy.policy_version,
+                "hash": policy.sha256_hash(),
+                "rules": policy.rules,
+                "retry_policy": policy.retry_policy
+            }),
+        ),
+        "tenant_list" => {
+            let t_path = data_dir.join("tenants.db");
+            match tenants::open_and_seed(&t_path).and_then(|c| tenants::list_tenants(&c)) {
+                Ok(list) => ("ok".to_string(), json!({ "tenants": list })),
+                Err(e) => ("error".to_string(), json!({ "error": e })),
+            }
+        }
+        "traces_list_recent" => {
+            let limit = args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(6)
+                .clamp(1, 15) as i64;
+            match Database::open(db_path).and_then(|db| tracing_store::list_traces(&db, limit)) {
+                Ok(list) => ("ok".to_string(), json!({ "traces": list })),
+                Err(e) => ("error".to_string(), json!({ "error": e.message })),
+            }
+        }
+        "guard_evaluate_action" => {
+            let tool_name = args
+                .get("tool_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown");
+            let payload_text = args
+                .get("payload_text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let mutates = args
+                .get("mutates_state")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let res = guard_gateway::evaluate_guard(
+                data_dir,
+                &GuardEvaluateInput {
+                    tool_name: tool_name.to_string(),
+                    tenant_id: "default".to_string(),
+                    payload_text: payload_text.to_string(),
+                    target_url: None,
+                    mutates_state: mutates,
+                    require_evidence: false,
+                    evidence: None,
+                    max_calls_per_minute: Some(120),
+                    bypass_rate_limit: false,
+                },
+            );
+            let st = match res.decision {
+                guard_gateway::GuardDecision::Allow => "ok",
+                guard_gateway::GuardDecision::Escalate => "warn",
+                guard_gateway::GuardDecision::Deny => "blocked",
+            };
+            (
+                st.to_string(),
+                serde_json::to_value(res).unwrap_or(json!({})),
+            )
+        }
+        _ => (
+            "error".to_string(),
+            json!({ "error": format!("Unknown tool: {}", name) }),
+        ),
+    }
+}
+
+pub async fn run_autonomous_worker(
+    app: Option<&AppHandle>,
+    tx: Option<&broadcast::Sender<String>>,
+    db_path: &Path,
+    ledger_path: &Path,
+    data_dir: &Path,
+    policy: PolicyConfig,
+    job_id: String,
+    slot: u32,
+    user_request: String,
+    chaos_mode: String,
+    model_override: Option<String>,
+) -> AgentRunResult {
+    let t0 = Instant::now();
+    let mut events_log: Vec<AgentStreamEvent> = Vec::new();
+    let mut thinking_ms: u64 = 0;
+    let mut tools_called: usize = 0;
+    let mut subagents_spawned: usize = 0;
+    let mut last_verdict: Option<String> = None;
+    let mut last_trace_id: Option<String> = None;
+    let mut paused_for_hitl = false;
+
+    let api_key = std::env::var("NVIDIA_API_KEY").unwrap_or_default();
+    let model = model_override
+        .filter(|m| !m.trim().is_empty())
+        .or_else(|| std::env::var("NVIDIA_MODEL").ok().filter(|m| !m.trim().is_empty()))
+        .unwrap_or_else(|| "meta/llama-3.1-70b-instruct".to_string());
+
+    let mut start_ev = base_event(
+        "turn.start",
+        &job_id,
+        slot,
+        "primary_orchestrator",
+        AgentMode::Primary,
+        None,
+    );
+    start_ev.detail = Some(truncate_str(&user_request, 180));
+    emit(app, tx, &mut events_log, start_ev);
+
+    if api_key.trim().is_empty() {
+        let msg = "NVIDIA_API_KEY is not configured. Add it in Settings -> Providers to run the live autonomous streaming agent.".to_string();
+        let mut err_ev = base_event(
+            "turn.error",
+            &job_id,
+            slot,
+            "primary_orchestrator",
+            AgentMode::Primary,
+            None,
+        );
+        err_ev.error = Some(msg.clone());
+        err_ev.status = Some("error".to_string());
+        emit(app, tx, &mut events_log, err_ev);
+        return AgentRunResult {
+            job_id,
+            slot,
+            provider: "nvidia-nim".to_string(),
+            model: Some(model),
+            final_answer: String::new(),
+            thinking_ms: 0,
+            total_latency_ms: t0.elapsed().as_millis() as u64,
+            rounds_used: 0,
+            tools_called: 0,
+            subagents_spawned: 0,
+            verdict: None,
+            trace_id: None,
+            paused_for_hitl: false,
+            error: Some(msg),
+            events: events_log,
+        };
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(90))
+        .build()
+        .unwrap_or_default();
+
+    let tools = tool_definitions();
+    let mut messages: Vec<Value> = vec![
+        json!({ "role": "system", "content": SYSTEM_PROMPT }),
+        json!({ "role": "user", "content": user_request }),
+    ];
+
+    let mut final_answer = String::new();
+    let mut rounds_used: u32 = 0;
+
+    for _round in 0..4 {
+        rounds_used += 1;
+        let round_t0 = Instant::now();
+        let body = json!({
+            "model": model,
+            "messages": messages,
+            "tools": tools,
+            "tool_choice": "auto",
+            "temperature": 0.2,
+            "stream": true
+        });
+
+        let resp = match client
+            .post("https://integrate.api.nvidia.com/v1/chat/completions")
+            .bearer_auth(&api_key)
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                let err = format!("Streaming request failed: {}", e);
+                let mut err_ev = base_event(
+                    "turn.error",
+                    &job_id,
+                    slot,
+                    "primary_orchestrator",
+                    AgentMode::Primary,
+                    None,
+                );
+                err_ev.error = Some(err.clone());
+                emit(app, tx, &mut events_log, err_ev);
+                return AgentRunResult {
+                    job_id,
+                    slot,
+                    provider: "nvidia-nim".to_string(),
+                    model: Some(model),
+                    final_answer,
+                    thinking_ms,
+                    total_latency_ms: t0.elapsed().as_millis() as u64,
+                    rounds_used,
+                    tools_called,
+                    subagents_spawned,
+                    verdict: last_verdict,
+                    trace_id: last_trace_id,
+                    paused_for_hitl,
+                    error: Some(err),
+                    events: events_log,
+                };
+            }
+        };
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            let err = format!("HTTP {}: {}", status.as_u16(), truncate_str(&text, 240));
+            let mut err_ev = base_event(
+                "turn.error",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            err_ev.error = Some(err.clone());
+            emit(app, tx, &mut events_log, err_ev);
+            return AgentRunResult {
+                job_id,
+                slot,
+                provider: "nvidia-nim".to_string(),
+                model: Some(model),
+                final_answer,
+                thinking_ms,
+                total_latency_ms: t0.elapsed().as_millis() as u64,
+                rounds_used,
+                tools_called,
+                subagents_spawned,
+                verdict: last_verdict,
+                trace_id: last_trace_id,
+                paused_for_hitl,
+                error: Some(err),
+                events: events_log,
+            };
+        }
+
+        let mut content_acc = String::new();
+        let mut reasoning_acc = String::new();
+        let mut tool_calls_map: BTreeMap<usize, StreamedToolCall> = BTreeMap::new();
+        let mut sse_buf = String::new();
+        let mut resp = resp;
+
+        while let Ok(Some(bytes)) = resp.chunk().await {
+            sse_buf.push_str(&String::from_utf8_lossy(&bytes));
+            while let Some(nl) = sse_buf.find('\n') {
+                let line = sse_buf[..nl].trim().to_string();
+                sse_buf.drain(..=nl);
+                if !line.starts_with("data:") {
+                    continue;
+                }
+                let data = line[5..].trim();
+                if data == "[DONE]" {
+                    continue;
+                }
+                let Ok(parsed) = serde_json::from_str::<Value>(data) else {
+                    continue;
+                };
+                let delta = &parsed["choices"][0]["delta"];
+                if let Some(rc) = delta["reasoning_content"].as_str() {
+                    if !rc.is_empty() {
+                        reasoning_acc.push_str(rc);
+                        let mut th = base_event(
+                            "thinking.delta",
+                            &job_id,
+                            slot,
+                            "primary_orchestrator",
+                            AgentMode::Primary,
+                            None,
+                        );
+                        th.delta = Some(rc.to_string());
+                        emit(app, tx, &mut events_log, th);
+                    }
+                }
+                if let Some(txt) = delta["content"].as_str() {
+                    if !txt.is_empty() {
+                        content_acc.push_str(txt);
+                        let mut nr = base_event(
+                            "narration",
+                            &job_id,
+                            slot,
+                            "primary_orchestrator",
+                            AgentMode::Primary,
+                            None,
+                        );
+                        nr.delta = Some(txt.to_string());
+                        emit(app, tx, &mut events_log, nr);
+                    }
+                }
+                if let Some(tcs) = delta["tool_calls"].as_array() {
+                    for tc in tcs {
+                        let idx = tc["index"].as_u64().unwrap_or(0) as usize;
+                        let entry = tool_calls_map.entry(idx).or_default();
+                        if let Some(id) = tc["id"].as_str() {
+                            entry.id = id.to_string();
+                        }
+                        if let Some(n) = tc["function"]["name"].as_str() {
+                            entry.name.push_str(n);
+                        }
+                        if let Some(a) = tc["function"]["arguments"].as_str() {
+                            entry.arguments.push_str(a);
+                        }
+                    }
+                }
+            }
+        }
+
+        if !reasoning_acc.is_empty() {
+            thinking_ms += round_t0.elapsed().as_millis() as u64;
+        }
+
+        if tool_calls_map.is_empty() {
+            final_answer = content_acc.trim().to_string();
+            break;
+        }
+
+        // Push assistant tool_calls message
+        let tc_json: Vec<Value> = tool_calls_map
+            .values()
+            .map(|tc| {
+                let id = if tc.id.is_empty() {
+                    format!("call_{}", Uuid::new_v4().simple())
+                } else {
+                    tc.id.clone()
+                };
+                json!({
+                    "id": id,
+                    "type": "function",
+                    "function": { "name": tc.name, "arguments": tc.arguments }
+                })
+            })
+            .collect();
+        messages.push(json!({
+            "role": "assistant",
+            "content": if content_acc.is_empty() { Value::Null } else { json!(content_acc) },
+            "tool_calls": tc_json
+        }));
+
+        // Execute each requested tool call (and parallel subagents when delegated!)
+        for (i, tc) in tool_calls_map.values().enumerate() {
+            let call_id = tc_json[i]["id"].as_str().unwrap_or("call").to_string();
+            let args: Value = serde_json::from_str(&tc.arguments).unwrap_or(json!({}));
+            let (v_act, v_done) = verb_pair(&tc.name);
+            tools_called += 1;
+
+            let mut call_ev = base_event(
+                "tool.call",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            call_ev.call_id = Some(call_id.clone());
+            call_ev.tool_name = Some(tc.name.clone());
+            call_ev.verb_active = Some(v_act.to_string());
+            call_ev.args_preview = Some(truncate_str(&tc.arguments, 220));
+            call_ev.status = Some("calling".to_string());
+            emit(app, tx, &mut events_log, call_ev);
+
+            let tool_t0 = Instant::now();
+            let (status, result_val) = if tc.name == "delegate_subagents" {
+                let requested: Vec<String> = args
+                    .get("agents")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_else(|| {
+                        vec![
+                            "data_scout".to_string(),
+                            "security_auditor".to_string(),
+                            "policy_checker".to_string(),
+                        ]
+                    });
+                for aid in &requested {
+                    subagents_spawned += 1;
+                    let mut se = base_event(
+                        "subagent.start",
+                        &job_id,
+                        slot,
+                        aid,
+                        AgentMode::Subagent,
+                        Some(call_id.clone()),
+                    );
+                    se.status = Some("running".to_string());
+                    se.detail = args
+                        .get("focus")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
+                    emit(app, tx, &mut events_log, se);
+                }
+
+                // True concurrent subagent execution in Rust
+                let db_p = db_path.to_path_buf();
+                let led_p = ledger_path.to_path_buf();
+                let dir_p = data_dir.to_path_buf();
+                let pol = policy.clone();
+                let req_a = requested.first().cloned().unwrap_or_default();
+                let req_b = requested.get(1).cloned().unwrap_or_default();
+                let req_c = requested.get(2).cloned().unwrap_or_default();
+
+                let (ra, rb, rc) = tokio::join!(
+                    tokio::task::spawn_blocking({
+                        let db_p = db_p.clone();
+                        let led_p = led_p.clone();
+                        let dir_p = dir_p.clone();
+                        let pol = pol.clone();
+                        move || {
+                            if req_a.is_empty() {
+                                None
+                            } else {
+                                Some(run_single_subagent(&req_a, &db_p, &led_p, &dir_p, &pol))
+                            }
+                        }
+                    }),
+                    tokio::task::spawn_blocking({
+                        let db_p = db_p.clone();
+                        let led_p = led_p.clone();
+                        let dir_p = dir_p.clone();
+                        let pol = pol.clone();
+                        move || {
+                            if req_b.is_empty() {
+                                None
+                            } else {
+                                Some(run_single_subagent(&req_b, &db_p, &led_p, &dir_p, &pol))
+                            }
+                        }
+                    }),
+                    tokio::task::spawn_blocking({
+                        let db_p = db_p.clone();
+                        let led_p = led_p.clone();
+                        let dir_p = dir_p.clone();
+                        let pol = pol.clone();
+                        move || {
+                            if req_c.is_empty() {
+                                None
+                            } else {
+                                Some(run_single_subagent(&req_c, &db_p, &led_p, &dir_p, &pol))
+                            }
+                        }
+                    })
+                );
+
+                let mut results = Vec::new();
+                for item in [ra, rb, rc].into_iter().flatten().flatten() {
+                    let (aid, val, ms) = item;
+                    let mut sd = base_event(
+                        "subagent.done",
+                        &job_id,
+                        slot,
+                        &aid,
+                        AgentMode::Subagent,
+                        Some(call_id.clone()),
+                    );
+                    sd.status = Some("ok".to_string());
+                    sd.latency_ms = Some(ms);
+                    sd.detail = Some(truncate_str(&val.to_string(), 320));
+                    emit(app, tx, &mut events_log, sd);
+                    results.push(val);
+                }
+                ("ok".to_string(), json!({ "subagent_results": results }))
+            } else if tc.name == "submit_verified_action" {
+                let proposal = ActionProposal {
+                    action_type: args["action_type"]
+                        .as_str()
+                        .unwrap_or("credit.issue")
+                        .to_string(),
+                    target_id: args["target_id"].as_str().unwrap_or("unknown").to_string(),
+                    ticket_id: args["ticket_id"].as_str().map(|s| s.to_string()),
+                    params: args.get("params").cloned().unwrap_or(json!({})),
+                    idempotency_key: format!("agent_{}_{}", job_id, i),
+                    claimed_summary: args["claimed_summary"]
+                        .as_str()
+                        .unwrap_or("Agent submitted action")
+                        .to_string(),
+                };
+                match Database::open(db_path).and_then(|db| {
+                    let ledger = AuditLedger::new(ledger_path.to_path_buf())?;
+                    crate::monitor::execute_run_with_provider(
+                        &db,
+                        &ledger,
+                        &policy,
+                        crate::models::ExecuteRunInput {
+                            scenario_id: None,
+                            user_request: user_request.clone(),
+                            mode: "invariagate".to_string(),
+                            provider: "nvidia-nim".to_string(),
+                            model: Some(model.clone()),
+                            chaos_mode: chaos_mode.clone(),
+                            scenario_override: None,
+                        },
+                        crate::providers::ProviderResult {
+                            provider_name: "nvidia-nim".to_string(),
+                            model_name: model.clone(),
+                            endpoint_or_cmd: "agent_orchestrator".to_string(),
+                            raw_output: args.to_string(),
+                            http_or_exit_code: Some(200),
+                            prompt_tokens: Some(0),
+                            completion_tokens: Some(0),
+                            latency_ms: tool_t0.elapsed().as_millis() as i64,
+                            proposal,
+                        },
+                    )
+                }) {
+                    Ok(run) => {
+                        last_verdict = Some(run.verdict.clone());
+                        last_trace_id = Some(run.trace_id.clone());
+                        if run.hitl_item.is_some() {
+                            paused_for_hitl = true;
+                            let mut hp = base_event(
+                                "hitl.pause",
+                                &job_id,
+                                slot,
+                                "primary_orchestrator",
+                                AgentMode::Primary,
+                                Some(call_id.clone()),
+                            );
+                            hp.status = Some("paused".to_string());
+                            hp.verdict = Some(run.verdict.clone());
+                            hp.trace_id = Some(run.trace_id.clone());
+                            hp.detail = run.policy_reason.clone().or_else(|| {
+                                Some("Paused for human inspection and approval.".to_string())
+                            });
+                            emit(app, tx, &mut events_log, hp);
+                        }
+                        (
+                            if run.verdict == "VERIFIED" {
+                                "ok"
+                            } else {
+                                "blocked"
+                            }
+                            .to_string(),
+                            json!({
+                                "verdict": run.verdict,
+                                "trace_id": run.trace_id,
+                                "policy_rule_id": run.policy_rule_id,
+                                "policy_reason": run.policy_reason,
+                                "paused_for_hitl": run.hitl_item.is_some()
+                            }),
+                        )
+                    }
+                    Err(e) => ("error".to_string(), json!({ "error": e.message })),
+                }
+            } else {
+                execute_readonly_tool(&tc.name, &args, db_path, ledger_path, data_dir, &policy)
+            };
+
+            let ms = tool_t0.elapsed().as_millis() as u64;
+            let mut res_ev = base_event(
+                "tool.result",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            res_ev.call_id = Some(call_id.clone());
+            res_ev.tool_name = Some(tc.name.clone());
+            res_ev.verb_done = Some(v_done.to_string());
+            res_ev.status = Some(status);
+            res_ev.latency_ms = Some(ms);
+            res_ev.detail = Some(truncate_str(&result_val.to_string(), 600));
+            emit(app, tx, &mut events_log, res_ev);
+
+            messages.push(json!({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": result_val.to_string()
+            }));
+        }
+
+        if paused_for_hitl {
+            break;
+        }
+    }
+
+    let mut done_ev = base_event(
+        "turn.done",
+        &job_id,
+        slot,
+        "primary_orchestrator",
+        AgentMode::Primary,
+        None,
+    );
+    done_ev.status = Some(if paused_for_hitl { "paused" } else { "ok" }.to_string());
+    done_ev.verdict = last_verdict.clone();
+    done_ev.trace_id = last_trace_id.clone();
+    done_ev.latency_ms = Some(t0.elapsed().as_millis() as u64);
+    done_ev.detail = Some(truncate_str(&final_answer, 240));
+    emit(app, tx, &mut events_log, done_ev);
+
+    AgentRunResult {
+        job_id,
+        slot,
+        provider: "nvidia-nim".to_string(),
+        model: Some(model),
+        final_answer,
+        thinking_ms,
+        total_latency_ms: t0.elapsed().as_millis() as u64,
+        rounds_used,
+        tools_called,
+        subagents_spawned,
+        verdict: last_verdict,
+        trace_id: last_trace_id,
+        paused_for_hitl,
+        error: None,
+        events: events_log,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn subagents_return_real_grounded_state() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("ops.db");
+        let ledger_path = dir.path().join("ledger.jsonl");
+        let _db = Database::open(&db_path).unwrap();
+        let _ledger = AuditLedger::new(ledger_path.clone()).unwrap();
+        let policy = PolicyConfig::default_config();
+
+        let (id1, v1, _) =
+            run_single_subagent("data_scout", &db_path, &ledger_path, dir.path(), &policy);
+        assert_eq!(id1, "data_scout");
+        assert_eq!(v1["status"], "ok");
+        assert!(v1["table_counts"]["orders"].as_i64().unwrap() > 0);
+
+        let (id2, v2, _) =
+            run_single_subagent("security_auditor", &db_path, &ledger_path, dir.path(), &policy);
+        assert_eq!(id2, "security_auditor");
+        assert_eq!(v2["ledger_valid"], true);
+
+        let (id3, v3, _) =
+            run_single_subagent("policy_checker", &db_path, &ledger_path, dir.path(), &policy);
+        assert_eq!(id3, "policy_checker");
+        assert_eq!(v3["status"], "ok");
+    }
+
+    #[tokio::test]
+    async fn readonly_query_blocks_non_select_statements() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("ops.db");
+        let ledger_path = dir.path().join("ledger.jsonl");
+        let _db = Database::open(&db_path).unwrap();
+        let policy = PolicyConfig::default_config();
+
+        let (status, val) = execute_readonly_tool(
+            "db_query_readonly",
+            &json!({ "sql": "DELETE FROM orders" }),
+            &db_path,
+            &ledger_path,
+            dir.path(),
+            &policy,
+        );
+        assert_eq!(status, "blocked");
+        assert!(val["error"].as_str().unwrap().contains("SELECT"));
+    }
+}

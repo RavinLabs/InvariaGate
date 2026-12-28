@@ -18,6 +18,7 @@ import {
 import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import { AgenticExecutionView } from "./AgenticExecutionView";
+import { LiveAgentRunner } from "./LiveAgentRunner";
 import type { HitlItem, LedgerVerifyResult, RunResult, Scenario, TraceDetail } from "../types";
 
 export interface QueuedJob {
@@ -518,6 +519,9 @@ export function QueueControlCenter({
         </div>
         <Sparkline data={depthHistory} />
       </div>
+
+      {/* 4.5. Live Autonomous Streaming Agent (LLM chooses tools + parallel subagents) */}
+      <LiveAgentRunner />
 
       {/* 5. Agentic Execution View (Dynamic Graph + Expandable Tool Chain per Worker) */}
       {(() => {

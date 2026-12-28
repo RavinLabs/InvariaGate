@@ -182,6 +182,13 @@ export const api = {
     invoke<CustomWorkflowRecord>("run_custom_workflow", { input }),
   listCustomWorkflows: (limit = 50) =>
     invoke<CustomWorkflowRecord[]>("list_custom_workflows", { limit }),
+  runAutonomousWorker: (params: {
+    job_id: string;
+    slot: number;
+    user_request: string;
+    chaos_mode?: string;
+    model?: string | null;
+  }) => invoke<AgentRunResult>("run_autonomous_worker", params),
   openuiCaseChat: (params: {
     conversationId: string;
     traceId?: string | null;
@@ -624,23 +631,64 @@ export interface CustomWorkflowRecord {
 }
 
 export interface CopilotStep {
-  kind: "thought" | "tool" | "error" | string;
+  kind: "thought" | "tool" | "narration" | "error" | string;
+  call_id?: string | null;
   title: string;
-  status: "ok" | "error" | string;
+  verb_active?: string | null;
+  verb_done?: string | null;
+  status: "running" | "ok" | "error" | string;
+  started_at?: string;
+  ended_at?: string | null;
   latency_ms: number;
+  args_preview?: string | null;
   detail: string;
 }
 
+export interface CopilotStreamEvent {
+  event:
+    | "turn_started"
+    | "thinking_delta"
+    | "thinking_done"
+    | "narration"
+    | "tool_start"
+    | "tool_done"
+    | "openui_delta"
+    | "turn_error"
+    | "turn_done"
+    | string;
+  conversation_id: string;
+  turn_id: string;
+  timestamp: string;
+  provider?: string;
+  model?: string;
+  delta?: string;
+  text?: string;
+  call_id?: string;
+  tool_name?: string;
+  verb_active?: string;
+  verb_done?: string;
+  args_preview?: string;
+  status?: string;
+  detail?: string;
+  elapsed_ms?: number;
+  latency_ms?: number;
+  openui_lang?: string;
+  error?: string;
+}
+
 export interface OpenUiChatResponse {
+  turn_id?: string;
   conversation_id: string;
   trace_id?: string | null;
   provider: string;
   model?: string | null;
   thinking?: string | null;
   thinking_ms?: number;
+  narrations?: string[];
   steps?: CopilotStep[];
   answer_text?: string | null;
   openui_lang?: string | null;
+  duration_ms?: number;
   error?: string | null;
 }
 
@@ -661,4 +709,44 @@ export interface WorkerCheckpointInput {
   status: string;
   state_json?: string;
   note?: string;
+}
+
+export interface AgentStreamEvent {
+  event: string;
+  job_id: string;
+  slot: number;
+  agent_id: string;
+  agent_mode: "primary" | "subagent";
+  parent_call_id?: string | null;
+  timestamp: string;
+  delta?: string | null;
+  call_id?: string | null;
+  tool_name?: string | null;
+  verb_active?: string | null;
+  verb_done?: string | null;
+  args_preview?: string | null;
+  status?: string | null;
+  detail?: string | null;
+  latency_ms?: number | null;
+  trace_id?: string | null;
+  verdict?: string | null;
+  error?: string | null;
+}
+
+export interface AgentRunResult {
+  job_id: string;
+  slot: number;
+  provider: string;
+  model?: string | null;
+  final_answer: string;
+  thinking_ms: number;
+  total_latency_ms: number;
+  rounds_used: number;
+  tools_called: number;
+  subagents_spawned: number;
+  verdict?: string | null;
+  trace_id?: string | null;
+  paused_for_hitl: boolean;
+  error?: string | null;
+  events: AgentStreamEvent[];
 }
