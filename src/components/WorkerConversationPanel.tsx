@@ -12,23 +12,29 @@ import {
 } from "lucide-react";
 import type { AgentRunResult, AgentStreamEvent } from "../api";
 import { StreamingMarkdown } from "./StreamingMarkdown";
-import { ToolTimeline, type TimelineStep } from "./ToolTimeline";
 
-interface LiveToolItem {
-  callId: string;
-  toolName: string;
-  verbActive: string;
-  verbDone?: string;
-  status: "calling" | "ok" | "blocked" | "warn" | "error";
+interface SubagentItem {
+  agentId: string;
+  status: "running" | "ok" | "error";
   latencyMs?: number;
-  argsPreview?: string;
-  detail?: string;
-  subagents: Array<{
-    agentId: string;
-    status: "running" | "ok" | "error";
-    latencyMs?: number;
-  }>;
 }
+
+type FeedItem =
+  | { id: string; kind: "thought"; text: string; latencyMs?: number; done: boolean }
+  | { id: string; kind: "narration"; text: string; done: boolean }
+  | {
+      id: string;
+      kind: "tool";
+      callId: string;
+      toolName: string;
+      verbActive: string;
+      verbDone?: string;
+      status: "calling" | "ok" | "blocked" | "warn" | "error";
+      latencyMs?: number;
+      argsPreview?: string;
+      detail?: string;
+      subagents: SubagentItem[];
+    };
 
 interface WorkerConversationPanelProps {
   slot: number;
@@ -39,6 +45,72 @@ interface WorkerConversationPanelProps {
   result?: AgentRunResult | null;
 }
 
+function buildFeedFromEvents(events: AgentStreamEvent[]): FeedItem[] {
+  const out: FeedItem[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (ev.event === "thinking.done" && ev.detail) {
+      out.push({
+        id: `th-hist-${i}`,
+        kind: "thought",
+        text: ev.detail,
+        latencyMs: ev.latency_ms ?? undefined,
+        done: true
+      });
+    } else if (ev.event === "narration.done" && ev.detail) {
+      out.push({
+        id: `nr-hist-${i}`,
+        kind: "narration",
+        text: ev.detail,
+        done: true
+      });
+    } else if (ev.event === "tool.call" && ev.call_id) {
+      if (!out.some((x) => x.kind === "tool" && x.callId === ev.call_id)) {
+        out.push({
+          id: `tool-${ev.call_id}`,
+          kind: "tool",
+          callId: ev.call_id,
+          toolName: ev.tool_name ?? "tool",
+          verbActive: ev.verb_active ?? "Running",
+          status: "calling",
+          argsPreview: ev.args_preview ?? undefined,
+          subagents: []
+        });
+      }
+    } else if (ev.event === "subagent.start" && ev.parent_call_id) {
+      const parent = out.find(
+        (x): x is Extract<FeedItem, { kind: "tool" }> =>
+          x.kind === "tool" && x.callId === ev.parent_call_id
+      );
+      if (parent && !parent.subagents.some((s) => s.agentId === ev.agent_id)) {
+        parent.subagents.push({ agentId: ev.agent_id, status: "running" });
+      }
+    } else if (ev.event === "subagent.done" && ev.parent_call_id) {
+      const parent = out.find(
+        (x): x is Extract<FeedItem, { kind: "tool" }> =>
+          x.kind === "tool" && x.callId === ev.parent_call_id
+      );
+      const sa = parent?.subagents.find((s) => s.agentId === ev.agent_id);
+      if (sa) {
+        sa.status = ev.status === "ok" ? "ok" : "error";
+        sa.latencyMs = ev.latency_ms ?? undefined;
+      }
+    } else if (ev.event === "tool.result" && ev.call_id) {
+      const item = out.find(
+        (x): x is Extract<FeedItem, { kind: "tool" }> =>
+          x.kind === "tool" && x.callId === ev.call_id
+      );
+      if (item) {
+        item.verbDone = ev.verb_done ?? "Ran";
+        item.status = (ev.status as Extract<FeedItem, { kind: "tool" }>["status"]) ?? "ok";
+        item.latencyMs = ev.latency_ms ?? undefined;
+        item.detail = ev.detail ?? undefined;
+      }
+    }
+  }
+  return out;
+}
+
 export function WorkerConversationPanel({
   slot,
   jobId,
@@ -47,11 +119,9 @@ export function WorkerConversationPanel({
   isRunning,
   result
 }: WorkerConversationPanelProps) {
-  const [thinking, setThinking] = useState("");
-  const [thinkingOpen, setThinkingOpen] = useState(true);
-  const [narration, setNarration] = useState("");
-  const [tools, setTools] = useState<LiveToolItem[]>([]);
-  const [timelineOpen, setTimelineOpen] = useState(true);
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [openThoughts, setOpenThoughts] = useState<Record<string, boolean>>({});
+  const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const trackedJobRef = useRef<string | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
@@ -61,8 +131,7 @@ export function WorkerConversationPanel({
   const handleScrollBody = () => {
     const el = scrollBodyRef.current;
     if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const nearBottom = distanceFromBottom < 72;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
     stickToBottomRef.current = nearBottom;
     setShowJumpBottom(!nearBottom && isRunning);
   };
@@ -72,86 +141,115 @@ export function WorkerConversationPanel({
     if (el && isRunning && stickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [thinking, narration, tools.length, isRunning]);
+  }, [items, isRunning]);
 
-  // Reset / hydrate when switching selected worker or when a new job starts
+  // Reset or hydrate full chronological history when switching workers or finishing
   useEffect(() => {
     trackedJobRef.current = jobId ?? result?.job_id ?? null;
     if (isRunning) {
-      setThinking("");
-      setNarration("");
-      setTools([]);
+      setItems([]);
+      setOpenThoughts({});
+      setOpenTools({});
       setErrorMsg(null);
-      setThinkingOpen(true);
-      setTimelineOpen(true);
+      stickToBottomRef.current = true;
       return;
     }
     if (result) {
-      setNarration(result.final_answer || "");
       setErrorMsg(result.error || null);
-      const rebuilt: LiveToolItem[] = [];
-      for (const ev of result.events || []) {
-        if (ev.event === "tool.call" && ev.call_id) {
-          rebuilt.push({
-            callId: ev.call_id,
-            toolName: ev.tool_name ?? "tool",
-            verbActive: ev.verb_active ?? "Running",
-            status: "calling",
-            argsPreview: ev.args_preview ?? undefined,
-            subagents: []
-          });
-        } else if (ev.event === "subagent.start" && ev.parent_call_id) {
-          const parent = rebuilt.find((t) => t.callId === ev.parent_call_id);
-          if (parent) {
-            parent.subagents.push({ agentId: ev.agent_id, status: "running" });
-          }
-        } else if (ev.event === "subagent.done" && ev.parent_call_id) {
-          const parent = rebuilt.find((t) => t.callId === ev.parent_call_id);
-          const sa = parent?.subagents.find((s) => s.agentId === ev.agent_id);
-          if (sa) {
-            sa.status = ev.status === "ok" ? "ok" : "error";
-            sa.latencyMs = ev.latency_ms ?? undefined;
-          }
-        } else if (ev.event === "tool.result" && ev.call_id) {
-          const item = rebuilt.find((t) => t.callId === ev.call_id);
-          if (item) {
-            item.verbDone = ev.verb_done ?? "Ran";
-            item.status = (ev.status as LiveToolItem["status"]) ?? "ok";
-            item.latencyMs = ev.latency_ms ?? undefined;
-            item.detail = ev.detail ?? undefined;
-          }
-        }
+      const rebuilt = buildFeedFromEvents(result.events || []);
+      if (rebuilt.length === 0 && result.final_answer) {
+        rebuilt.push({
+          id: "final-fallback",
+          kind: "narration",
+          text: result.final_answer,
+          done: true
+        });
       }
-      setTools(rebuilt);
+      setItems(rebuilt);
     }
   }, [slot, jobId, isRunning, result]);
 
-  // Real-time token & tool-call streaming subscription (StrictMode-safe, zero duplicates)
+  // StrictMode-safe chronological live event stream (zero duplicates!)
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
+
     listen<AgentStreamEvent>("agent:stream", (ev) => {
       if (disposed) return;
       const p = ev.payload;
       if (p.slot !== slot && (!trackedJobRef.current || p.job_id !== trackedJobRef.current)) {
         return;
       }
+
       if (p.event === "turn.start") {
         trackedJobRef.current = p.job_id;
-        setThinking("");
-        setNarration("");
-        setTools([]);
+        setItems([]);
+        setOpenThoughts({});
+        setOpenTools({});
         setErrorMsg(null);
-      } else if (p.event === "thinking.delta" && p.delta) {
-        setThinking((prev) => prev + p.delta);
-      } else if (p.event === "narration" && p.delta) {
-        setNarration((prev) => prev + p.delta);
-      } else if (p.event === "tool.call" && p.call_id) {
-        setTools((prev) => {
-          if (prev.some((t) => t.callId === p.call_id)) return prev;
+        return;
+      }
+
+      if (p.event === "thinking.delta" && p.delta) {
+        setItems((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.kind === "thought" && !last.done) {
+            return [...prev.slice(0, -1), { ...last, text: last.text + p.delta }];
+          }
+          const id = `th-${Date.now()}-${prev.length}`;
+          return [...prev, { id, kind: "thought", text: p.delta!, done: false }];
+        });
+        return;
+      }
+
+      if (p.event === "thinking.done") {
+        setItems((prev) => {
+          const idx = [...prev].map((x) => x.kind === "thought" && !x.done).lastIndexOf(true);
+          if (idx >= 0) {
+            const copy = [...prev];
+            const t = copy[idx] as Extract<FeedItem, { kind: "thought" }>;
+            copy[idx] = { ...t, done: true, latencyMs: p.latency_ms ?? undefined };
+            return copy;
+          }
+          return prev;
+        });
+        return;
+      }
+
+      if (p.event === "narration" && p.delta) {
+        setItems((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.kind === "narration" && !last.done) {
+            return [...prev.slice(0, -1), { ...last, text: last.text + p.delta }];
+          }
+          const id = `nr-${Date.now()}-${prev.length}`;
+          return [...prev, { id, kind: "narration", text: p.delta!, done: false }];
+        });
+        return;
+      }
+
+      if (p.event === "narration.done") {
+        setItems((prev) => {
+          const idx = [...prev].map((x) => x.kind === "narration" && !x.done).lastIndexOf(true);
+          if (idx >= 0) {
+            const copy = [...prev];
+            const n = copy[idx] as Extract<FeedItem, { kind: "narration" }>;
+            copy[idx] = { ...n, done: true };
+            return copy;
+          }
+          return prev;
+        });
+        return;
+      }
+
+      if (p.event === "tool.call" && p.call_id) {
+        setItems((prev) => {
+          if (prev.some((x) => x.kind === "tool" && x.callId === p.call_id)) return prev;
           return [
             ...prev,
             {
+              id: `tool-${p.call_id}`,
+              kind: "tool",
               callId: p.call_id!,
               toolName: p.tool_name ?? "tool",
               verbActive: p.verb_active ?? "Calling",
@@ -161,26 +259,32 @@ export function WorkerConversationPanel({
             }
           ];
         });
-      } else if (p.event === "subagent.start" && p.parent_call_id) {
-        setTools((prev) =>
-          prev.map((t) =>
-            t.callId === p.parent_call_id
+        return;
+      }
+
+      if (p.event === "subagent.start" && p.parent_call_id) {
+        setItems((prev) =>
+          prev.map((x) =>
+            x.kind === "tool" && x.callId === p.parent_call_id
               ? {
-                  ...t,
-                  subagents: t.subagents.some((s) => s.agentId === p.agent_id)
-                    ? t.subagents
-                    : [...t.subagents, { agentId: p.agent_id, status: "running" }]
+                  ...x,
+                  subagents: x.subagents.some((s) => s.agentId === p.agent_id)
+                    ? x.subagents
+                    : [...x.subagents, { agentId: p.agent_id, status: "running" }]
                 }
-              : t
+              : x
           )
         );
-      } else if (p.event === "subagent.done" && p.parent_call_id) {
-        setTools((prev) =>
-          prev.map((t) =>
-            t.callId === p.parent_call_id
+        return;
+      }
+
+      if (p.event === "subagent.done" && p.parent_call_id) {
+        setItems((prev) =>
+          prev.map((x) =>
+            x.kind === "tool" && x.callId === p.parent_call_id
               ? {
-                  ...t,
-                  subagents: t.subagents.map((sa) =>
+                  ...x,
+                  subagents: x.subagents.map((sa) =>
                     sa.agentId === p.agent_id
                       ? {
                           ...sa,
@@ -190,33 +294,36 @@ export function WorkerConversationPanel({
                       : sa
                   )
                 }
-              : t
+              : x
           )
         );
-      } else if (p.event === "tool.result" && p.call_id) {
-        setTools((prev) =>
-          prev.map((t) =>
-            t.callId === p.call_id
+        return;
+      }
+
+      if (p.event === "tool.result" && p.call_id) {
+        setItems((prev) =>
+          prev.map((x) =>
+            x.kind === "tool" && x.callId === p.call_id
               ? {
-                  ...t,
+                  ...x,
                   verbDone: p.verb_done ?? "Called",
-                  status: (p.status as LiveToolItem["status"]) ?? "ok",
+                  status: (p.status as Extract<FeedItem, { kind: "tool" }>["status"]) ?? "ok",
                   latencyMs: p.latency_ms ?? undefined,
                   detail: p.detail ?? undefined
                 }
-              : t
+              : x
           )
         );
-      } else if (p.event === "turn.error" && p.error) {
+        return;
+      }
+
+      if (p.event === "turn.error" && p.error) {
         setErrorMsg(p.error);
       }
     })
       .then((fn) => {
-        if (disposed) {
-          fn();
-        } else {
-          unlisten = fn;
-        }
+        if (disposed) fn();
+        else unlisten = fn;
       })
       .catch(() => {});
 
@@ -226,7 +333,7 @@ export function WorkerConversationPanel({
     };
   }, [slot]);
 
-  if (!isRunning && !prompt && !result && !thinking && tools.length === 0 && !narration) {
+  if (!isRunning && !prompt && !result && items.length === 0) {
     return (
       <div className="glass-card flex min-h-[320px] flex-1 items-center justify-center rounded-2xl px-4 py-6 text-xs text-muted">
         Click any Scenario on the left to enqueue a customer prompt — Worker #{slot} will stream its thinking, tool calls, and answer right here.
@@ -234,11 +341,9 @@ export function WorkerConversationPanel({
     );
   }
 
-  const allSubagents = tools.flatMap((t) => t.subagents);
-
   return (
     <div className="glass-card flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-2xl p-3.5">
-      {/* Header (pinned) */}
+      {/* Pinned Header */}
       <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
@@ -263,130 +368,202 @@ export function WorkerConversationPanel({
         )}
       </div>
 
-      {/* Internally Scrollable Chat Stream (overscroll-contain prevents jitter) */}
+      {/* Smooth Internally Scrollable Chronological Conversation */}
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollBodyRef}
           onScroll={handleScrollBody}
-          className="h-full space-y-2.5 overflow-y-auto overscroll-contain pr-1.5"
+          className="h-full space-y-2 overflow-y-auto overscroll-contain pr-1.5"
         >
+          {/* Customer Prompt */}
+          {prompt && (
+            <div className="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/8 px-3 py-2">
+              <User className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+              <div className="min-w-0 text-xs leading-relaxed text-primary">{prompt}</div>
+            </div>
+          )}
 
-      {/* Customer Prompt Bubble */}
-      {prompt && (
-        <div className="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/8 px-3 py-2">
-          <User className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-          <div className="min-w-0 text-xs leading-relaxed text-primary">{prompt}</div>
-        </div>
-      )}
-
-      {/* Live Streamed Thinking Accordion */}
-      {thinking && (
-        <div className="overflow-hidden rounded-xl border border-subtle/80 bg-canvas/55">
-          <button
-            type="button"
-            onClick={() => setThinkingOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-3 py-1.5 text-[10px] font-semibold text-muted hover:text-primary"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Brain className={`h-3 w-3 text-accent ${isRunning ? "animate-pulse" : ""}`} />
-              <span className={isRunning ? "ig-shimmer-text" : ""}>
-                {isRunning ? "Thinking..." : `Thought (${result?.thinking_ms ?? 0}ms)`}
-              </span>
-            </span>
-            {thinkingOpen ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <AnimatePresence initial={false}>
-            {thinkingOpen && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden border-t border-subtle/60 px-3 py-2"
-              >
-                <div className="max-h-48 overflow-y-auto overscroll-contain text-muted">
-                  <StreamingMarkdown text={thinking} compact />
+          {/* Interleaved chronological stream: Thought -> Narration -> Tool -> Thought -> Tool -> Answer */}
+          {items.map((item) => {
+            if (item.kind === "thought") {
+              const active = isRunning && !item.done;
+              const isOpen = openThoughts[item.id] ?? active;
+              return (
+                <div
+                  key={item.id}
+                  className="overflow-hidden rounded-xl border border-subtle/75 bg-canvas/50"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenThoughts((prev) => ({ ...prev, [item.id]: !isOpen }))
+                    }
+                    className="flex w-full items-center justify-between px-3 py-1.5 text-[10px] font-medium text-muted transition hover:text-primary"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Brain className={`h-3 w-3 ${active ? "animate-pulse text-accent" : "text-muted"}`} />
+                      <span className={active ? "ig-shimmer-text font-semibold" : ""}>
+                        {active
+                          ? "Thinking..."
+                          : item.latencyMs !== undefined
+                            ? `Thought ${(item.latencyMs / 1000).toFixed(1)}s`
+                            : "Thought"}
+                      </span>
+                    </span>
+                    {isOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.14 }}
+                        className="overflow-hidden border-t border-subtle/60 px-3 py-2 text-muted"
+                      >
+                        <StreamingMarkdown text={item.text} compact />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
+              );
+            }
 
-      {/* Shimmering Dynamic ToolTimeline */}
-      {(isRunning || tools.length > 0) && (
-        <ToolTimeline
-          steps={tools.map<TimelineStep>((t) => ({
-            id: t.callId,
-            verb: t.status === "calling" ? t.verbActive : t.verbDone ?? "Ran",
-            chip: t.toolName,
-            icon: t.toolName === "delegate_subagents" ? GitFork : Wrench,
-            latencyMs: t.latencyMs,
-            status: t.status
-          }))}
-          visibleSteps={tools.length}
-          streaming={isRunning}
-          open={timelineOpen}
-          onOpenChange={setTimelineOpen}
-          activeLabel="Working"
-          restingLabel={`${tools.length} ${tools.length === 1 ? "tool call" : "tool calls"}${allSubagents.length > 0 ? ` · ${allSubagents.length} subagents` : ""}`}
-        />
-      )}
+            if (item.kind === "narration") {
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-subtle/75 bg-panel/80 px-3 py-2 text-primary"
+                >
+                  <StreamingMarkdown text={item.text} />
+                </div>
+              );
+            }
 
-      {/* Parallel Subagent Pills */}
-      {allSubagents.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {allSubagents.map((sa, idx) => (
-            <span
-              key={`${sa.agentId}-${idx}`}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[9px] font-semibold ${
-                sa.status === "running"
-                  ? "border-accent/40 bg-accent/10 text-accent"
-                  : sa.status === "ok"
-                    ? "border-verified/40 bg-verified/10 text-verified"
-                    : "border-mismatch/40 bg-mismatch/10 text-mismatch"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  sa.status === "running"
-                    ? "animate-ping bg-accent"
-                    : sa.status === "ok"
-                      ? "bg-verified"
-                      : "bg-mismatch"
-                }`}
-              />
-              {sa.agentId}
-              {sa.latencyMs !== undefined && ` · ${sa.latencyMs}ms`}
-            </span>
-          ))}
-        </div>
-      )}
+            // Tool row with optional nested parallel subagents + expandable args/result
+            const isCalling = item.status === "calling";
+            const isOpen = openTools[item.id] ?? false;
+            return (
+              <div
+                key={item.id}
+                className="overflow-hidden rounded-xl border border-subtle/80 bg-canvas/60"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenTools((prev) => ({ ...prev, [item.id]: !isOpen }))}
+                  className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] transition hover:bg-elevated/45"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {item.toolName === "delegate_subagents" ? (
+                      <GitFork className={`h-3.5 w-3.5 shrink-0 ${isCalling ? "text-accent" : "text-muted"}`} />
+                    ) : (
+                      <Wrench
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          isCalling
+                            ? "text-accent"
+                            : item.status === "error" || item.status === "blocked"
+                              ? "text-mismatch"
+                              : "text-muted"
+                        }`}
+                      />
+                    )}
+                    <span className={`font-semibold ${isCalling ? "ig-shimmer-text" : "text-primary/90"}`}>
+                      {isCalling ? item.verbActive : item.verbDone ?? "Ran"}
+                    </span>
+                    <span className="truncate rounded-md border border-subtle/80 bg-panel/70 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                      {item.toolName}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 font-mono text-[9px] text-muted">
+                    {item.latencyMs !== undefined && <span>{item.latencyMs}ms</span>}
+                    {isOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                  </div>
+                </button>
 
-      {/* Streamed Assistant Response (Real-time Markdown) */}
-      {narration && (
-        <div className="rounded-xl border border-subtle/80 bg-panel/80 px-3 py-2.5 text-primary">
-          <StreamingMarkdown text={narration} />
-        </div>
-      )}
+                {/* Nested Parallel Subagents */}
+                {item.subagents.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 border-t border-subtle/50 bg-panel/45 px-3 py-1.5">
+                    {item.subagents.map((sa, idx) => (
+                      <span
+                        key={`${sa.agentId}-${idx}`}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[9px] font-semibold ${
+                          sa.status === "running"
+                            ? "border-accent/40 bg-accent/10 text-accent"
+                            : sa.status === "ok"
+                              ? "border-verified/40 bg-verified/10 text-verified"
+                              : "border-mismatch/40 bg-mismatch/10 text-mismatch"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            sa.status === "running"
+                              ? "animate-ping bg-accent"
+                              : sa.status === "ok"
+                                ? "bg-verified"
+                                : "bg-mismatch"
+                          }`}
+                        />
+                        {sa.agentId}
+                        {sa.latencyMs !== undefined && ` · ${sa.latencyMs}ms`}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-      {/* Waiting indicator before first token */}
-      {isRunning && !thinking && tools.length === 0 && !narration && (
-        <div className="ig-shimmer-text px-1 font-mono text-[10px]">
-          Waiting for first token from model...
-        </div>
-      )}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.14 }}
+                      className="overflow-hidden border-t border-subtle/60 bg-panel/70 p-2.5"
+                    >
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="min-w-0">
+                          <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
+                            Args
+                          </div>
+                          <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-subtle/70 bg-canvas/80 p-2 font-mono text-[10px] text-primary/90">
+                            {item.argsPreview || "{}"}
+                          </pre>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
+                            Result
+                          </div>
+                          <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-subtle/70 bg-canvas/80 p-2 font-mono text-[10px] text-primary/90">
+                            {item.detail || (isCalling ? "running..." : "")}
+                          </pre>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
 
-      {/* Honest error display */}
-      {errorMsg && (
-        <div className="flex items-start gap-2 rounded-xl border border-mismatch/40 bg-mismatch/10 px-3 py-2 text-[11px] text-mismatch">
-          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span className="break-words">{errorMsg}</span>
-        </div>
-      )}
+          {isRunning && items.length === 0 && (
+            <div className="ig-shimmer-text px-1 font-mono text-[10px]">
+              Waiting for first token from model...
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-xl border border-mismatch/40 bg-mismatch/10 px-3 py-2 text-[11px] text-mismatch">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span className="break-words">{errorMsg}</span>
+            </div>
+          )}
         </div>
 
         {showJumpBottom && (

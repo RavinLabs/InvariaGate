@@ -786,8 +786,32 @@ pub async fn run_autonomous_worker(
             }
         }
 
+        let round_ms = round_t0.elapsed().as_millis() as u64;
         if !reasoning_acc.is_empty() {
-            thinking_ms += round_t0.elapsed().as_millis() as u64;
+            thinking_ms += round_ms;
+            let mut td = base_event(
+                "thinking.done",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            td.latency_ms = Some(round_ms);
+            td.detail = Some(reasoning_acc.clone());
+            emit(app, tx, &mut events_log, td);
+        }
+        if !content_acc.is_empty() {
+            let mut nd = base_event(
+                "narration.done",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            nd.detail = Some(content_acc.clone());
+            emit(app, tx, &mut events_log, nd);
         }
 
         if tool_calls_map.is_empty() {
