@@ -193,7 +193,14 @@ export const api = {
     user_request: string;
     chaos_mode?: string;
     model?: string | null;
-  }) => invoke<AgentRunResult>("run_autonomous_worker", params),
+  }) =>
+    invoke<AgentRunResult>("run_autonomous_worker", {
+      jobId: params.job_id,
+      slot: params.slot,
+      userRequest: params.user_request,
+      chaosMode: params.chaos_mode ?? null,
+      model: params.model ?? null
+    }),
   openuiCaseChat: (params: {
     conversationId: string;
     traceId?: string | null;
