@@ -196,11 +196,9 @@ export function TerminalDrawer({
   onToggle,
   openSpansSignal = 0,
   latestDetail,
-  traceCount = 0,
-  hitlItems = [],
-  onResolveHitl
+  traceCount = 0
 }: TerminalDrawerProps) {
-  const [tab, setTab] = useState<"pty" | "spans" | "context" | "queue">("pty");
+  const [tab, setTab] = useState<"pty" | "spans" | "context">("pty");
   const [hasOpened, setHasOpened] = useState(open);
   const [shells, setShells] = useState<ShellInfo[]>([]);
   const [panes, setPanes] = useState<PaneState[]>([{ id: "pane-1", label: "System Shell" }]);
@@ -319,8 +317,7 @@ export function TerminalDrawer({
               [
                 { id: "pty", label: "Terminal", icon: true, count: null, highlight: false },
                 { id: "spans", label: "Spans", icon: false, count: latestDetail?.spans.length ?? 0, highlight: false },
-                { id: "context", label: "Traces", icon: false, count: traceCount, highlight: false },
-                { id: "queue", label: "Queue", icon: false, count: hitlItems.length, highlight: hitlItems.length > 0 }
+                { id: "context", label: "Traces", icon: false, count: traceCount, highlight: false }
               ] as const
             ).map((item) => {
               const active = open && tab === item.id;
@@ -688,53 +685,6 @@ export function TerminalDrawer({
                     verifyLatencyMs={latestDetail.trace.verify_latency_ms}
                     spans={latestDetail.spans}
                   />
-                )}
-              </div>
-            )}
-
-            {tab === "queue" && (
-              <div className="h-full space-y-1.5 overflow-auto rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 text-xs">
-                {hitlItems.length === 0 ? (
-                  <div className="text-muted">No pending escalations in the HITL queue.</div>
-                ) : (
-                  hitlItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-panel px-3 py-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-md bg-blocked/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-blocked">
-                            {item.severity}
-                          </span>
-                          <span className="truncate font-mono text-[10px] text-muted">
-                            {item.id} · {item.policy_rule_id ?? item.reason_code}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 truncate text-[11px] text-primary">
-                          {item.reason_code} {item.ticket_id ? `· ${item.ticket_id}` : ""}
-                        </div>
-                      </div>
-                      {onResolveHitl && (
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onResolveHitl(item.id, "approve")}
-                            className="rounded-lg bg-verified/15 px-2 py-1 text-[10px] font-semibold text-verified transition hover:bg-verified/25"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onResolveHitl(item.id, "reject")}
-                            className="rounded-lg bg-mismatch/15 px-2 py-1 text-[10px] font-semibold text-mismatch transition hover:bg-mismatch/25"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))
                 )}
               </div>
             )}
