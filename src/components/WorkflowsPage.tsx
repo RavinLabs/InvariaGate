@@ -1,15 +1,24 @@
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  FileJson,
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
+  UserCheck,
   Workflow
 } from "lucide-react";
 import { api, type CustomRule, type CustomWorkflowRecord } from "../api";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 interface Props {
   onToast: (kind: "info" | "success" | "error", title: string, detail?: string) => void;
@@ -65,6 +74,42 @@ const DOMAIN_PRESETS: Array<{
   }
 ];
 
+function parseRuleValue(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const trimmed = raw.trim();
+  if (trimmed === "true") return true;
+  if (trimmed === "false") return false;
+  if (trimmed !== "" && !Number.isNaN(Number(trimmed))) return Number(trimmed);
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+function previewRule(params: Record<string, unknown> | null, rule: CustomRule): boolean | null {
+  if (!params || !rule.field.trim()) return null;
+  const actual = params[rule.field.trim()];
+  const expected = parseRuleValue(rule.value);
+  switch (rule.op) {
+    case "lte":
+      return typeof actual === "number" && typeof expected === "number" ? actual <= expected : false;
+    case "gte":
+      return typeof actual === "number" && typeof expected === "number" ? actual >= expected : false;
+    case "eq":
+      return JSON.stringify(actual) === JSON.stringify(expected);
+    case "neq":
+      return JSON.stringify(actual) !== JSON.stringify(expected);
+    case "not_in":
+      return Array.isArray(expected) ? !expected.some((v) => JSON.stringify(v) === JSON.stringify(actual)) : true;
+    default:
+      return null;
+  }
+}
+
 export function WorkflowsPage({ onToast }: Props) {
   const [domain, setDomain] = useState("finance");
   const [actionName, setActionName] = useState("expense.approve");
@@ -77,7 +122,9 @@ export function WorkflowsPage({ onToast }: Props) {
   ]);
   const [requireReview, setRequireReview] = useState(false);
   const [running, setRunning] = useState(false);
+  const [lastVerdict, setLastVerdict] = useState<string | null>(null);
   const [records, setRecords] = useState<CustomWorkflowRecord[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadHistory = async () => {
@@ -95,6 +142,25 @@ export function WorkflowsPage({ onToast }: Props) {
     void loadHistory();
   }, []);
 
+  const parsedParams = useMemo(() => {
+    try {
+      return { ok: true as const, value: JSON.parse(paramsText || "{}") as Record<string, unknown> };
+    } catch {
+      return { ok: false as const, value: null };
+    }
+  }, [paramsText]);
+
+  const rulePreviews = useMemo(
+    () => rules.map((r) => previewRule(parsedParams.value, r)),
+    [parsedParams.value, rules]
+  );
+
+  const allPreviewPass = rulePreviews.every((p) => p !== false);
+
+  const verifiedCount = records.filter((r) => r.verdict === "VERIFIED").length;
+  const blockedCount = records.filter((r) => r.verdict === "POLICY_BLOCKED").length;
+  const heldCount = records.filter((r) => r.verdict === "NEEDS_APPROVAL").length;
+
   const applyPreset = (p: (typeof DOMAIN_PRESETS)[number]) => {
     setDomain(p.domain);
     setActionName(p.action_name);
@@ -102,12 +168,26 @@ export function WorkflowsPage({ onToast }: Props) {
     setParamsText(p.params);
     setRules(p.rules);
     setRequireReview(p.requires_human_review);
+    setLastVerdict(null);
+  };
+
+  const reloadRecord = (rec: CustomWorkflowRecord) => {
+    setDomain(rec.domain);
+    setActionName(rec.action_name);
+    setTargetEntity(rec.target_entity);
+    try {
+      setParamsText(JSON.stringify(JSON.parse(rec.params_json), null, 2));
+    } catch {
+      setParamsText(rec.params_json);
+    }
+    setLastVerdict(rec.verdict);
+    onToast("info", `Loaded ${rec.action_name} into builder`);
   };
 
   const addRule = () => {
     setRules((prev) => [
       ...prev,
-      { field: "amount", op: "lte", value: 100, rule_id: `RULE-${prev.length + 1}` }
+      { field: "amount_usd", op: "lte", value: 100, rule_id: `RULE-${prev.length + 1}` }
     ]);
   };
 
@@ -120,40 +200,23 @@ export function WorkflowsPage({ onToast }: Props) {
   };
 
   const runWorkflow = async () => {
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(paramsText || "{}");
-    } catch (err) {
-      onToast("error", "Invalid Params JSON", String(err));
+    if (!parsedParams.ok || !parsedParams.value) {
+      onToast("error", "Invalid Params JSON", "Fix JSON syntax before running.");
       return;
     }
     setRunning(true);
     try {
-      const normalizedRules = rules.map((r) => {
-        let val = r.value;
-        if (typeof val === "string") {
-          const trimmed = val.trim();
-          if (trimmed === "true") val = true;
-          else if (trimmed === "false") val = false;
-          else if (trimmed !== "" && !Number.isNaN(Number(trimmed))) val = Number(trimmed);
-          else if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-            try {
-              val = JSON.parse(trimmed);
-            } catch {
-              // keep string
-            }
-          }
-        }
-        return { ...r, value: val };
-      });
+      const normalizedRules = rules.map((r) => ({ ...r, value: parseRuleValue(r.value) }));
       const rec = await api.runCustomWorkflow({
         domain: domain.trim() || "custom",
         action_name: actionName.trim() || "action.run",
         target_entity: targetEntity.trim() || "entity_1",
-        params: parsed,
+        params: parsedParams.value,
         rules: normalizedRules,
         requires_human_review: requireReview
       });
+      setLastVerdict(rec.verdict);
+      setExpandedId(rec.id);
       onToast(
         rec.verdict === "VERIFIED" ? "success" : "error",
         `${rec.verdict} (${rec.domain})`,
@@ -167,6 +230,15 @@ export function WorkflowsPage({ onToast }: Props) {
     }
   };
 
+  const verdictTone = (v: string | null) =>
+    v === "VERIFIED"
+      ? "border-verified/40 bg-verified/10 text-verified"
+      : v === "POLICY_BLOCKED"
+        ? "border-blocked/40 bg-blocked/10 text-blocked"
+        : v === "NEEDS_APPROVAL"
+          ? "border-accent/40 bg-accent/10 text-accent"
+          : "border-subtle bg-canvas text-muted";
+
   return (
     <motion.div
       key="workflows-page"
@@ -176,210 +248,431 @@ export function WorkflowsPage({ onToast }: Props) {
       className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {/* Header + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle/80 bg-panel/70 px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-subtle bg-elevated">
-            <Workflow className="h-4 w-4 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-primary">
-              Multi-Domain Custom Workflows
-            </h2>
-            <div className="text-[10px] text-muted">
-              Run non-ticket operations (Finance, DevOps, HR, Healthcare, E-Commerce) with deterministic rules stored in <code className="font-mono">workflows.db</code>.
+      <div className="rounded-2xl border border-subtle/80 bg-panel/75 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-subtle bg-elevated">
+              <Workflow className="h-4 w-4 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-primary">
+                Multi-Domain Workflow Engine
+              </h2>
+              <div className="text-[10px] text-muted">
+                Build, dry-run, and execute deterministic rule pipelines for any business domain (persisted in <code className="font-mono">workflows.db</code>).
+              </div>
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DOMAIN_PRESETS.map((p) => {
+              const active = domain === p.domain && actionName === p.action_name;
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className={`rounded-lg border px-2.5 py-1 text-[10px] font-medium transition ${
+                    active
+                      ? "border-accent/50 bg-accent/12 text-accent"
+                      : "border-subtle bg-canvas text-muted hover:text-primary"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {DOMAIN_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => applyPreset(p)}
-              className="rounded-lg border border-subtle bg-elevated/70 px-2.5 py-1 text-[10px] font-medium text-primary hover:border-violet-400/50 hover:text-violet-300"
-            >
-              {p.label}
-            </button>
-          ))}
+
+        {/* Live Visual 4-Stage Pipeline Graph */}
+        <div className="mt-4 grid grid-cols-1 items-center gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
+          <div className="rounded-xl border border-subtle bg-canvas/70 px-3 py-2">
+            <div className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-wider text-muted">
+              <FileJson className="h-3 w-3 text-primary" /> 1. Trigger & Payload
+            </div>
+            <div className="mt-0.5 truncate font-mono text-[11px] font-semibold text-primary">
+              {domain || "domain"} · {actionName || "action"}
+            </div>
+            <div className="truncate font-mono text-[9px] text-muted">
+              target: {targetEntity || "entity"}
+            </div>
+          </div>
+          <ArrowRight className="mx-auto hidden h-3.5 w-3.5 text-muted md:block" />
+
+          <div
+            className={`rounded-xl border px-3 py-2 ${
+              !parsedParams.ok
+                ? "border-blocked/40 bg-blocked/10"
+                : allPreviewPass
+                  ? "border-verified/40 bg-verified/10"
+                  : "border-blocked/40 bg-blocked/10"
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-wider text-muted">
+              <ShieldCheck className="h-3 w-3" /> 2. Rules Gate ({rules.length})
+            </div>
+            <div className="mt-0.5 font-mono text-[11px] font-semibold text-primary">
+              {!parsedParams.ok
+                ? "Invalid JSON"
+                : allPreviewPass
+                  ? "Dry-run: PASS"
+                  : "Dry-run: BLOCK"}
+            </div>
+            <div className="font-mono text-[9px] text-muted">Rust-enforced outside LLM</div>
+          </div>
+          <ArrowRight className="mx-auto hidden h-3.5 w-3.5 text-muted md:block" />
+
+          <div
+            className={`rounded-xl border px-3 py-2 ${
+              requireReview
+                ? "border-accent/40 bg-accent/10"
+                : "border-subtle bg-canvas/70"
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-wider text-muted">
+              <UserCheck className="h-3 w-3" /> 3. Review Gate
+            </div>
+            <div className="mt-0.5 font-mono text-[11px] font-semibold text-primary">
+              {requireReview ? "Human Hold" : "Auto-Proceed"}
+            </div>
+            <div className="font-mono text-[9px] text-muted">
+              {requireReview ? "Routes to approval" : "Instant when rules pass"}
+            </div>
+          </div>
+          <ArrowRight className="mx-auto hidden h-3.5 w-3.5 text-muted md:block" />
+
+          <div className={`rounded-xl border px-3 py-2 ${verdictTone(lastVerdict)}`}>
+            <div className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-wider opacity-80">
+              <Database className="h-3 w-3" /> 4. Persist Receipt
+            </div>
+            <div className="mt-0.5 font-mono text-[11px] font-bold">
+              {lastVerdict || "Ready to Run"}
+            </div>
+            <div className="font-mono text-[9px] opacity-80">SQLite + SHA-256</div>
+          </div>
         </div>
       </div>
 
-      <div className="grid min-h-0 gap-4 lg:grid-cols-12">
-        {/* Left: Workflow Runner Form */}
-        <div className="space-y-3 rounded-2xl border border-subtle/80 bg-panel/70 p-4 lg:col-span-6">
-          <div className="grid gap-2 sm:grid-cols-3">
+      {/* Main 2-Column Workspace */}
+      <div className="grid min-h-0 gap-4 xl:grid-cols-12">
+        {/* Left: Spacious Workflow Builder */}
+        <div className="space-y-4 rounded-2xl border border-subtle/80 bg-panel/75 p-4 xl:col-span-6">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-muted">Domain</label>
+              <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Domain
+              </label>
               <input
                 value={domain}
                 onChange={(e) => setDomain(e.target.value)}
-                className="w-full rounded-lg border border-subtle bg-canvas/70 px-2.5 py-1.5 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
+                className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-muted">Action Name</label>
+              <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Action Name
+              </label>
               <input
                 value={actionName}
                 onChange={(e) => setActionName(e.target.value)}
-                className="w-full rounded-lg border border-subtle bg-canvas/70 px-2.5 py-1.5 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
+                className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-muted">Target Entity</label>
+              <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Target Entity
+              </label>
               <input
                 value={targetEntity}
                 onChange={(e) => setTargetEntity(e.target.value)}
-                className="w-full rounded-lg border border-subtle bg-canvas/70 px-2.5 py-1.5 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
+                className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-muted">Params (JSON)</label>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Payload Params (JSON)
+              </label>
+              <span
+                className={`font-mono text-[9px] font-semibold ${
+                  parsedParams.ok ? "text-verified" : "text-blocked"
+                }`}
+              >
+                {parsedParams.ok ? "Valid JSON" : "Syntax error"}
+              </span>
+            </div>
             <textarea
               value={paramsText}
               onChange={(e) => setParamsText(e.target.value)}
-              rows={4}
-              className="w-full rounded-xl border border-subtle bg-canvas/70 p-2.5 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
+              rows={5}
+              className="w-full rounded-xl border border-subtle bg-canvas p-3 font-mono text-[11px] leading-relaxed text-primary focus:border-accent focus:outline-none"
             />
           </div>
 
-          {/* Rules Builder */}
-          <div className="space-y-2">
+          {/* Spacious Rule Cards (Zero Clipping!) */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
                 Deterministic Rules ({rules.length})
               </span>
               <button
                 type="button"
                 onClick={addRule}
-                className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-elevated px-2 py-0.5 text-[10px] text-primary hover:border-accent/50"
+                className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-elevated px-2.5 py-1 text-[10px] font-semibold text-primary hover:border-accent/50"
               >
                 <Plus className="h-3 w-3" /> Add Rule
               </button>
             </div>
-            {rules.map((r, i) => (
-              <div key={i} className="grid grid-cols-12 items-center gap-1.5">
-                <input
-                  value={r.field}
-                  onChange={(e) => updateRule(i, { field: e.target.value })}
-                  placeholder="field"
-                  className="col-span-3 rounded-lg border border-subtle bg-canvas/70 px-2 py-1 font-mono text-[10px] text-primary"
-                />
-                <select
-                  value={r.op}
-                  onChange={(e) => updateRule(i, { op: e.target.value })}
-                  className="col-span-2 rounded-lg border border-subtle bg-canvas/70 px-1.5 py-1 font-mono text-[10px] text-primary"
+
+            {rules.map((r, i) => {
+              const preview = rulePreviews[i];
+              return (
+                <div
+                  key={i}
+                  className="space-y-2 rounded-xl border border-subtle/80 bg-canvas/60 p-3"
                 >
-                  <option value="lte">lte</option>
-                  <option value="gte">gte</option>
-                  <option value="eq">eq</option>
-                  <option value="neq">neq</option>
-                  <option value="not_in">not_in</option>
-                </select>
-                <input
-                  value={typeof r.value === "string" ? r.value : JSON.stringify(r.value)}
-                  onChange={(e) => updateRule(i, { value: e.target.value })}
-                  placeholder="value"
-                  className="col-span-3 rounded-lg border border-subtle bg-canvas/70 px-2 py-1 font-mono text-[10px] text-primary"
-                />
-                <input
-                  value={r.rule_id || ""}
-                  onChange={(e) => updateRule(i, { rule_id: e.target.value })}
-                  placeholder="rule_id"
-                  className="col-span-3 rounded-lg border border-subtle bg-canvas/70 px-2 py-1 font-mono text-[10px] text-muted"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeRule(i)}
-                  className="col-span-1 flex justify-center text-muted hover:text-blocked"
-                  aria-label="Remove rule"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold text-primary">
+                      Rule #{i + 1}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {preview !== null && (
+                        <span
+                          className={`rounded-md border px-2 py-0.5 font-mono text-[9px] font-bold ${
+                            preview
+                              ? "border-verified/40 bg-verified/10 text-verified"
+                              : "border-blocked/40 bg-blocked/10 text-blocked"
+                          }`}
+                        >
+                          {preview ? "PASS" : "FAIL"}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeRule(i)}
+                        className="rounded-md p-1 text-muted hover:bg-elevated hover:text-blocked"
+                        aria-label="Remove rule"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-0.5 block font-mono text-[9px] text-muted">
+                        Field Name
+                      </label>
+                      <input
+                        value={r.field}
+                        onChange={(e) => updateRule(i, { field: e.target.value })}
+                        placeholder="amount_usd"
+                        className="w-full rounded-lg border border-subtle bg-panel px-2.5 py-1.5 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block font-mono text-[9px] text-muted">
+                        Operator
+                      </label>
+                      <AnimatedSelect
+                        value={r.op}
+                        direction="down"
+                        onChange={(val) => updateRule(i, { op: val })}
+                        className="w-full [&>button]:w-full [&>button]:justify-between [&>div]:w-full"
+                        options={[
+                          { value: "lte", label: "lte (<=)" },
+                          { value: "gte", label: "gte (>=)" },
+                          { value: "eq", label: "eq (==)" },
+                          { value: "neq", label: "neq (!=)" },
+                          { value: "not_in", label: "not_in (list)" }
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block font-mono text-[9px] text-muted">
+                        Expected / Cap Value
+                      </label>
+                      <input
+                        value={typeof r.value === "string" ? r.value : JSON.stringify(r.value)}
+                        onChange={(e) => updateRule(i, { value: e.target.value })}
+                        placeholder="500"
+                        className="w-full rounded-lg border border-subtle bg-panel px-2.5 py-1.5 font-mono text-[11px] text-primary focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block font-mono text-[9px] text-muted">
+                        Rule ID
+                      </label>
+                      <input
+                        value={r.rule_id || ""}
+                        onChange={(e) => updateRule(i, { rule_id: e.target.value })}
+                        placeholder="FIN-CAP-500"
+                        className="w-full rounded-lg border border-subtle bg-panel px-2.5 py-1.5 font-mono text-[11px] text-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted">
-              <input
-                type="checkbox"
-                checked={requireReview}
-                onChange={(e) => setRequireReview(e.target.checked)}
-                className="rounded border-subtle"
-              />
-              Force Human Review (hold even if rules pass)
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <button
               type="button"
-              disabled={running}
+              role="switch"
+              aria-checked={requireReview}
+              onClick={() => setRequireReview((v) => !v)}
+              className="flex items-center gap-2.5 text-[11px] text-primary"
+            >
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition ${
+                  requireReview ? "border-accent bg-accent/25" : "border-subtle bg-canvas"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                    requireReview ? "translate-x-4 bg-accent" : "translate-x-1 bg-muted"
+                  }`}
+                />
+              </span>
+              <span>Hold for Human Review</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={running || !parsedParams.ok}
               onClick={() => void runWorkflow()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 disabled:opacity-40"
             >
               <Play className="h-3.5 w-3.5" />
-              {running ? "Executing..." : "Run Workflow"}
+              {running ? "Running Pipeline..." : "Run Workflow"}
             </button>
           </div>
         </div>
 
-        {/* Right: Execution History (workflows.db) */}
-        <div className="flex min-h-0 flex-col rounded-2xl border border-subtle/80 bg-panel/70 p-4 lg:col-span-6">
-          <div className="mb-3 flex items-center justify-between">
+        {/* Right: Rich Execution Ledger */}
+        <div className="flex min-h-0 flex-col gap-3 rounded-2xl border border-subtle/80 bg-panel/75 p-4 xl:col-span-6">
+          <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-primary">
-              Execution History ({records.length})
+              Execution Ledger (workflows.db)
             </span>
             <button
               type="button"
               onClick={() => void loadHistory()}
-              className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-elevated px-2 py-1 text-[10px] text-muted hover:text-primary"
+              className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-elevated px-2.5 py-1 text-[10px] font-medium text-primary hover:border-accent/50"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
           </div>
 
+          <div className="grid grid-cols-4 gap-2 font-mono text-[10px]">
+            <div className="rounded-xl border border-subtle bg-canvas/60 px-2.5 py-2">
+              <div className="text-[9px] text-muted">TOTAL</div>
+              <div className="text-base font-bold text-primary">{records.length}</div>
+            </div>
+            <div className="rounded-xl border border-verified/30 bg-verified/10 px-2.5 py-2">
+              <div className="text-[9px] text-muted">VERIFIED</div>
+              <div className="text-base font-bold text-verified">{verifiedCount}</div>
+            </div>
+            <div className="rounded-xl border border-blocked/30 bg-blocked/10 px-2.5 py-2">
+              <div className="text-[9px] text-muted">BLOCKED</div>
+              <div className="text-base font-bold text-blocked">{blockedCount}</div>
+            </div>
+            <div className="rounded-xl border border-accent/30 bg-accent/10 px-2.5 py-2">
+              <div className="text-[9px] text-muted">HELD</div>
+              <div className="text-base font-bold text-accent">{heldCount}</div>
+            </div>
+          </div>
+
           {records.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-subtle py-10 text-center text-muted">
+            <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-subtle py-12 text-center text-muted">
               <Workflow className="mb-2 h-6 w-6 opacity-40" />
-              <div className="text-xs font-medium">No custom workflows run yet</div>
-              <div className="mt-1 text-[10px]">Pick a domain preset on the left and click Run Workflow.</div>
+              <div className="text-xs font-medium text-primary">No workflow runs persisted yet</div>
+              <div className="mt-1 max-w-xs text-[10px]">
+                Select a domain preset, verify the live Dry-Run badges on the left, and click Run Workflow.
+              </div>
             </div>
           ) : (
-            <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {records.map((rec) => {
                 const ok = rec.verdict === "VERIFIED";
+                const isOpen = expandedId === rec.id;
                 return (
                   <div
                     key={rec.id}
-                    className="rounded-xl border border-subtle/70 bg-canvas/50 p-3"
+                    className="rounded-xl border border-subtle/80 bg-canvas/55 transition hover:border-accent/40"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {ok ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-verified" />
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isOpen ? null : rec.id)}
+                      className="flex w-full items-center justify-between gap-2 p-3 text-left"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        {isOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-accent" />
                         ) : (
-                          <ShieldAlert className="h-3.5 w-3.5 text-blocked" />
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
                         )}
-                        <span className="font-mono text-[10px] font-bold uppercase text-accent">
-                          {rec.domain}
-                        </span>
-                        <span className="font-mono text-[11px] font-semibold text-primary">
-                          {rec.action_name}
-                        </span>
+                        {ok ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-verified" />
+                        ) : (
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-blocked" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold uppercase text-accent">
+                              {rec.domain}
+                            </span>
+                            <span className="truncate font-mono text-[11px] font-semibold text-primary">
+                              {rec.action_name}
+                            </span>
+                          </div>
+                          <div className="truncate font-mono text-[9px] text-muted">
+                            {rec.target_entity} · #{rec.receipt_sha256.slice(0, 12)}
+                          </div>
+                        </div>
                       </div>
                       <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-bold ${
-                          ok ? "bg-verified/15 text-verified" : "bg-blocked/15 text-blocked"
-                        }`}
+                        className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[9px] font-bold ${verdictTone(rec.verdict)}`}
                       >
                         {rec.verdict}
                       </span>
-                    </div>
-                    <div className="mt-1 text-[10px] text-muted">{rec.reason}</div>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] text-muted">
-                      <span>target: {rec.target_entity}</span>
-                      <span>#{rec.receipt_sha256.slice(0, 12)}</span>
-                    </div>
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.18 }}
+                          className="overflow-hidden border-t border-subtle/60"
+                        >
+                          <div className="space-y-2 p-3">
+                            <div className="text-[11px] text-primary">{rec.reason}</div>
+                            {rec.triggered_rule && (
+                              <div className="font-mono text-[10px] text-blocked">
+                                triggered_rule: {rec.triggered_rule}
+                              </div>
+                            )}
+                            <pre className="max-h-36 overflow-auto rounded-lg border border-slate-700 bg-slate-900 p-2 font-mono text-[10px] text-slate-100">
+                              {rec.params_json}
+                            </pre>
+                            <div className="flex items-center justify-between font-mono text-[9px] text-muted">
+                              <span>sha256: {rec.receipt_sha256.slice(0, 24)}...</span>
+                              <button
+                                type="button"
+                                onClick={() => reloadRecord(rec)}
+                                className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-2 py-0.5 text-[10px] font-medium text-primary hover:border-accent/50"
+                              >
+                                <RotateCcw className="h-2.5 w-2.5" /> Load into Builder
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
