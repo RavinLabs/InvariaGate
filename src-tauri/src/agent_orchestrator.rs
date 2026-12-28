@@ -304,7 +304,7 @@ fn tool_definitions() -> Value {
 const SYSTEM_PROMPT: &str = r#"You are an autonomous InvariaGate operations agent running inside a Worker slot.
 You decide dynamically which tools to call and when to call them. There is NO fixed script.
 When a task involves checking state, policy, security, or ledger integrity, prefer calling `delegate_subagents` to run `data_scout`, `security_auditor`, and `policy_checker` in parallel.
-You may also inspect real SQLite data directly with `db_list_tables` and `db_query_readonly`, check `traces_list_recent`, or pre-check with `guard_evaluate_action`.
+You may also inspect real SQLite data directly with `db_list_tables` (returns table names, row counts, and real column names) and `db_query_readonly` (strict single SELECT without trailing semicolon), check `traces_list_recent`, or pre-check with `guard_evaluate_action`.
 Only call `submit_verified_action` when the user actually asks to execute a concrete change. Never invent hashes, balances, IDs, or verdicts — cite only real tool outputs.
 After gathering evidence, write a concise, clear final summary grounded in what the tools returned."#;
 
@@ -389,7 +389,7 @@ fn execute_readonly_tool(
     match name {
         "db_list_tables" => match Database::open(db_path) {
             Ok(db) => {
-                let mut counts = serde_json::Map::new();
+                let mut tables_info = serde_json::Map::new();
                 for t in [
                     "accounts",
                     "subscriptions",
@@ -403,9 +403,19 @@ fn execute_readonly_tool(
                         .conn
                         .query_row(&format!("SELECT COUNT(*) FROM {}", t), [], |r| r.get(0))
                         .unwrap_or(0);
-                    counts.insert(t.to_string(), json!(c));
+                    let cols: Vec<String> = db
+                        .conn
+                        .prepare(&format!("PRAGMA table_info({})", t))
+                        .ok()
+                        .and_then(|mut s| {
+                            s.query_map([], |r| r.get::<_, String>(1))
+                                .ok()
+                                .map(|iter| iter.filter_map(|x| x.ok()).collect())
+                        })
+                        .unwrap_or_default();
+                    tables_info.insert(t.to_string(), json!({ "rows": c, "columns": cols }));
                 }
-                ("ok".to_string(), json!({ "tables": counts }))
+                ("ok".to_string(), json!({ "tables": tables_info }))
             }
             Err(e) => ("error".to_string(), json!({ "error": e.message })),
         },
@@ -414,6 +424,8 @@ fn execute_readonly_tool(
                 .get("sql")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
+                .trim()
+                .trim_end_matches(';')
                 .trim();
             let upper = sql.to_uppercase();
             if !upper.starts_with("SELECT ") || upper.contains(';') {
@@ -634,14 +646,15 @@ pub async fn run_autonomous_worker(
     let mut final_answer = String::new();
     let mut rounds_used: u32 = 0;
 
-    for _round in 0..4 {
+    for round in 0..8 {
         rounds_used += 1;
         let round_t0 = Instant::now();
+        let force_final_summary = round == 7;
         let body = json!({
             "model": model,
             "messages": messages,
             "tools": tools,
-            "tool_choice": "auto",
+            "tool_choice": if force_final_summary { "none" } else { "auto" },
             "temperature": 0.2,
             "stream": true
         });
