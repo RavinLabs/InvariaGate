@@ -772,15 +772,15 @@ export default function App() {
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
                     !settingsOpen && healthOpen
-                      ? "border border-emerald-500/40 bg-emerald-500/12 text-primary"
+                      ? "border border-verified/40 bg-verified/12 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Activity className="h-3.5 w-3.5 text-emerald-400" />
+                    <Activity className="h-3.5 w-3.5 text-verified" />
                     <span>System Health</span>
                   </span>
-                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                  <span className="rounded-md border border-verified/35 bg-verified/12 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-verified">
                     LIVE
                   </span>
                 </button>

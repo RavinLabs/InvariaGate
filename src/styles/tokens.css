@@ -55,11 +55,11 @@
   --accent-gradient: linear-gradient(135deg, #fb923c 0%, #f97316 52%, #ea580c 100%);
   --accent-glow: rgba(234, 88, 12, 0.18);
 
-  /* Semantic Status */
-  --status-verified: 5 150 105;
-  --status-blocked: 217 119 6;
-  --status-mismatch: 220 38 38;
-  --status-info: 37 99 235;
+  /* Semantic Status (tuned for high contrast on white glass) */
+  --status-verified: 4 120 87;
+  --status-blocked: 180 83 9;
+  --status-mismatch: 185 28 28;
+  --status-info: 29 78 216;
 
   /* Liquid Glass Surfaces (Light Frost) */
   --glass-bg: rgba(255, 255, 255, 0.72);

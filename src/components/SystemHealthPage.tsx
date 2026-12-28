@@ -202,7 +202,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       statusText: saasReady ? "CONFIGURED" : "NOT SET",
       detail: `${snap.integrations.length} Stripe/Zendesk/Shopify`,
       icon: Building2,
-      color: "text-indigo-400"
+      color: "text-info"
     },
     {
       id: "webhooks",
@@ -212,7 +212,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       statusText: webhookReady ? "ACTIVE" : "NOT SET",
       detail: webhookReady ? "HMAC-SHA256 enabled" : "Configure URL in Settings",
       icon: Webhook,
-      color: "text-violet-400"
+      color: "text-accent"
     },
     {
       id: "channels",
@@ -222,7 +222,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       statusText: externalChannelsReady > 0 ? "READY" : "IN-APP ONLY",
       detail: `${externalChannelsReady}/5 external + local in_app`,
       icon: Radio,
-      color: "text-cyan-400"
+      color: "text-info"
     },
     {
       id: "cloud",
@@ -232,7 +232,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       statusText: s3Ready || gdriveReady ? "CONNECTED" : "NOT SET",
       detail: `S3: ${s3Ready ? "ready" : "off"} · Drive: ${gdriveReady ? "ready" : "off"}`,
       icon: Cloud,
-      color: "text-sky-400"
+      color: "text-info"
     },
     {
       id: "guard",
@@ -245,7 +245,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
         ? "All mutating runs halted"
         : `${snap.guard?.counters.total_evaluations ?? 0} evaluations`,
       icon: ShieldAlert,
-      color: killSwitchOn ? "text-blocked" : "text-rose-400"
+      color: killSwitchOn ? "text-blocked" : "text-mismatch"
     },
     {
       id: "ledger",
@@ -255,7 +255,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       statusText: snap.ledger?.valid ? "VERIFIED" : "CHECK",
       detail: `${snap.ledger?.total_records ?? 0} receipts · ${snap.toolCount} tools`,
       icon: ShieldCheck,
-      color: "text-emerald-400"
+      color: "text-verified"
     }
   ];
 
@@ -293,8 +293,8 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       {/* Header Bar: Live SSE Status + Manual Sync */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle/80 bg-panel/70 px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15">
-            <Activity className="h-4 w-4 text-emerald-400" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-verified/35 bg-verified/12 shadow-sm">
+            <Activity className="h-4 w-4 text-verified" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -304,13 +304,13 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
                   sseConnected
-                    ? "border-verified/40 bg-verified/15 text-verified"
-                    : "border-amber-500/40 bg-amber-500/15 text-amber-400"
+                    ? "border-verified/45 bg-verified/12 text-verified"
+                    : "border-blocked/45 bg-blocked/12 text-blocked"
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    sseConnected ? "animate-pulse bg-verified" : "bg-amber-400"
+                    sseConnected ? "animate-pulse bg-verified" : "bg-blocked"
                   }`}
                 />
                 {sseConnected ? "LIVE SSE STREAM" : "STREAM RECONNECTING"}
@@ -327,9 +327,9 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
           <button
             onClick={() => void runSuite()}
             disabled={runningSuite}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-verified px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:brightness-95 active:scale-95 disabled:opacity-50"
           >
-            <Play className="h-3.5 w-3.5" />
+            <Play className="h-3.5 w-3.5 fill-current" />
             {runningSuite ? "Probing..." : "Run 15 Probes"}
           </button>
           <button
@@ -424,8 +424,8 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
             })}
           </div>
           {regression && (
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-[10px]">
-              <span className={regression.all_passed ? "text-verified" : "text-blocked"}>
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-verified/35 bg-verified/10 px-3 py-1.5 font-mono text-[10px]">
+              <span className={regression.all_passed ? "font-semibold text-verified" : "font-semibold text-blocked"}>
                 Security Regression: {regression.passed}/{regression.total_probes} PASS
               </span>
               <span className="text-muted">
