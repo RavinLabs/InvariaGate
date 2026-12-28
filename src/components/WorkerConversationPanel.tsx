@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -37,6 +37,12 @@ type FeedItem =
       subagents: SubagentItem[];
     };
 
+type StepItem = Exclude<FeedItem, { kind: "narration" }>;
+
+type GroupedBlock =
+  | { id: string; kind: "narration"; item: Extract<FeedItem, { kind: "narration" }> }
+  | { id: string; kind: "work_group"; steps: StepItem[]; isLatest: boolean };
+
 interface WorkerConversationPanelProps {
   slot: number;
   jobId?: string | null;
@@ -44,6 +50,26 @@ interface WorkerConversationPanelProps {
   provider?: string;
   isRunning: boolean;
   result?: AgentRunResult | null;
+}
+
+function formatDuration(ms?: number): string {
+  if (!ms || ms <= 0) return "0.1s";
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function summarizeWorkGroup(steps: StepItem[], active: boolean): string {
+  const tools = steps.filter((s): s is Extract<FeedItem, { kind: "tool" }> => s.kind === "tool");
+  const thoughts = steps.filter((s) => s.kind === "thought");
+  if (tools.length === 0 && thoughts.length > 0) {
+    return active ? "Thinking..." : `Thought (${thoughts.length})`;
+  }
+  const verbs = Array.from(
+    new Set(tools.map((t) => (t.status === "calling" ? t.verbActive : t.verbDone ?? "Ran")))
+  );
+  const label = verbs.slice(0, 3).join(", ");
+  const extra = tools.length > 1 ? ` · ${tools.length} tools` : "";
+  return `${label}${extra}`;
 }
 
 function buildFeedFromEvents(events: AgentStreamEvent[]): FeedItem[] {
@@ -121,6 +147,8 @@ export function WorkerConversationPanel({
   result
 }: WorkerConversationPanelProps) {
   const [items, setItems] = useState<FeedItem[]>([]);
+  const [workOpen, setWorkOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [openThoughts, setOpenThoughts] = useState<Record<string, boolean>>({});
   const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -144,11 +172,13 @@ export function WorkerConversationPanel({
     }
   }, [items, isRunning]);
 
-  // Reset or hydrate full chronological history when switching workers or finishing
+  // Expand live while running; auto-collapse under top "Worked for Xs" row when done!
   useEffect(() => {
     trackedJobRef.current = jobId ?? result?.job_id ?? null;
     if (isRunning) {
       setItems([]);
+      setWorkOpen(true);
+      setOpenGroups({});
       setOpenThoughts({});
       setOpenTools({});
       setErrorMsg(null);
@@ -167,10 +197,12 @@ export function WorkerConversationPanel({
         });
       }
       setItems(rebuilt);
+      // Auto-collapse work trace when finished so final answer stands clean
+      setWorkOpen(false);
     }
   }, [slot, jobId, isRunning, result]);
 
-  // StrictMode-safe chronological live event stream (zero duplicates!)
+  // StrictMode-safe chronological live event stream
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
@@ -185,6 +217,8 @@ export function WorkerConversationPanel({
       if (p.event === "turn.start") {
         trackedJobRef.current = p.job_id;
         setItems([]);
+        setWorkOpen(true);
+        setOpenGroups({});
         setOpenThoughts({});
         setOpenTools({});
         setErrorMsg(null);
@@ -197,8 +231,10 @@ export function WorkerConversationPanel({
           if (last && last.kind === "thought" && !last.done) {
             return [...prev.slice(0, -1), { ...last, text: last.text + p.delta }];
           }
-          const id = `th-${Date.now()}-${prev.length}`;
-          return [...prev, { id, kind: "thought", text: p.delta!, done: false }];
+          return [
+            ...prev,
+            { id: `th-${Date.now()}-${prev.length}`, kind: "thought", text: p.delta!, done: false }
+          ];
         });
         return;
       }
@@ -223,8 +259,10 @@ export function WorkerConversationPanel({
           if (last && last.kind === "narration" && !last.done) {
             return [...prev.slice(0, -1), { ...last, text: last.text + p.delta }];
           }
-          const id = `nr-${Date.now()}-${prev.length}`;
-          return [...prev, { id, kind: "narration", text: p.delta!, done: false }];
+          return [
+            ...prev,
+            { id: `nr-${Date.now()}-${prev.length}`, kind: "narration", text: p.delta!, done: false }
+          ];
         });
         return;
       }
@@ -334,6 +372,64 @@ export function WorkerConversationPanel({
     };
   }, [slot]);
 
+  // Separate final answer from intermediate trace steps & group steps between narrations
+  const { workBlocks, finalAnswerText, toolCount, subagentCount } = useMemo(() => {
+    let lastNarIdx = -1;
+    if (!isRunning) {
+      for (let i = items.length - 1; i >= 0; i--) {
+        if (items[i].kind === "narration") {
+          lastNarIdx = i;
+          break;
+        }
+      }
+    }
+
+    const workSlice = lastNarIdx >= 0 ? items.slice(0, lastNarIdx) : items;
+    const finalText =
+      !isRunning && lastNarIdx >= 0
+        ? (items[lastNarIdx] as Extract<FeedItem, { kind: "narration" }>).text
+        : !isRunning && result?.final_answer
+          ? result.final_answer
+          : "";
+
+    const blocks: GroupedBlock[] = [];
+    let pending: StepItem[] = [];
+    const flush = (isLatest: boolean) => {
+      if (pending.length === 0) return;
+      blocks.push({
+        id: `grp-${pending[0].id}`,
+        kind: "work_group",
+        steps: pending,
+        isLatest
+      });
+      pending = [];
+    };
+
+    for (let i = 0; i < workSlice.length; i++) {
+      const it = workSlice[i];
+      if (it.kind === "narration") {
+        flush(false);
+        blocks.push({ id: it.id, kind: "narration", item: it });
+      } else {
+        pending.push(it);
+      }
+    }
+    flush(true);
+
+    const tCount = workSlice.filter((x) => x.kind === "tool").length;
+    const sCount = workSlice.reduce(
+      (acc, x) => acc + (x.kind === "tool" ? x.subagents.length : 0),
+      0
+    );
+
+    return {
+      workBlocks: blocks,
+      finalAnswerText: finalText,
+      toolCount: tCount,
+      subagentCount: sCount
+    };
+  }, [items, isRunning, result?.final_answer]);
+
   if (!isRunning && !prompt && !result && items.length === 0) {
     return (
       <div className="glass-card flex min-h-[320px] flex-1 items-center justify-center rounded-2xl px-4 py-6 text-xs text-muted">
@@ -341,6 +437,10 @@ export function WorkerConversationPanel({
       </div>
     );
   }
+
+  const totalElapsedLabel = result?.total_latency_ms
+    ? `Worked for ${formatDuration(result.total_latency_ms)}`
+    : "Worked";
 
   return (
     <div className="glass-card flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-2xl p-3.5">
@@ -364,19 +464,19 @@ export function WorkerConversationPanel({
         {result && !isRunning && (
           <span className="font-mono text-[10px] text-muted">
             {result.rounds_used} rounds · {result.tools_called} tools ·{" "}
-            {result.subagents_spawned} subagents · {result.total_latency_ms}ms
+            {result.subagents_spawned} subagents · {formatDuration(result.total_latency_ms)}
           </span>
         )}
       </div>
 
-      {/* Smooth Internally Scrollable Chronological Conversation */}
+      {/* Internally Scrollable Conversation Body */}
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollBodyRef}
           onScroll={handleScrollBody}
-          className="h-full space-y-2 overflow-y-auto overscroll-contain pr-1.5"
+          className="h-full space-y-2.5 overflow-y-auto overscroll-contain pr-1.5"
         >
-          {/* Customer Prompt */}
+          {/* 1. Customer Prompt */}
           {prompt && (
             <div className="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/8 px-3 py-2">
               <User className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
@@ -384,177 +484,313 @@ export function WorkerConversationPanel({
             </div>
           )}
 
-          {/* Interleaved chronological stream: Thought -> Narration -> Tool -> Thought -> Tool -> Answer */}
-          {items.map((item) => {
-            if (item.kind === "thought") {
-              const active = isRunning && !item.done;
-              const isOpen = openThoughts[item.id] ?? active;
-              return (
-                <div
-                  key={item.id}
-                  className="overflow-hidden rounded-xl border border-subtle/75 bg-canvas/50"
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenThoughts((prev) => ({ ...prev, [item.id]: !isOpen }))
-                    }
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-[10px] font-medium text-muted transition hover:text-primary"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Brain className={`h-3 w-3 ${active ? "animate-pulse text-accent" : "text-muted"}`} />
-                      <span className={active ? "ig-shimmer-text font-semibold" : ""}>
-                        {active
-                          ? "Thinking..."
-                          : item.latencyMs !== undefined
-                            ? `Thought ${(item.latencyMs / 1000).toFixed(1)}s`
-                            : "Thought"}
-                      </span>
-                    </span>
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.14 }}
-                        className="overflow-hidden border-t border-subtle/60 px-3 py-2 text-muted"
-                      >
-                        <StreamingMarkdown text={item.text} compact />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            }
-
-            if (item.kind === "narration") {
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-subtle/75 bg-panel/80 px-3 py-2 text-primary"
-                >
-                  <StreamingMarkdown text={item.text} />
-                </div>
-              );
-            }
-
-            // Tool row with optional nested parallel subagents + expandable args/result
-            const isCalling = item.status === "calling";
-            const isOpen = openTools[item.id] ?? false;
-            return (
-              <div
-                key={item.id}
-                className="overflow-hidden rounded-xl border border-subtle/80 bg-canvas/60"
+          {/* 2. Single Top Lead Collapsible Row: "Working..." -> "Worked for 19.4s" */}
+          {(isRunning || workBlocks.length > 0) && (
+            <div className="overflow-hidden rounded-xl border border-subtle/80 bg-canvas/45">
+              <button
+                type="button"
+                onClick={() => setWorkOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-medium transition hover:bg-elevated/45"
               >
-                <button
-                  type="button"
-                  onClick={() => setOpenTools((prev) => ({ ...prev, [item.id]: !isOpen }))}
-                  className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] transition hover:bg-elevated/45"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {item.toolName === "delegate_subagents" ? (
-                      <GitFork className={`h-3.5 w-3.5 shrink-0 ${isCalling ? "text-accent" : "text-muted"}`} />
-                    ) : (
-                      <Wrench
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          isCalling
-                            ? "text-accent"
-                            : item.status === "error" || item.status === "blocked"
-                              ? "text-mismatch"
-                              : "text-muted"
-                        }`}
-                      />
-                    )}
-                    <span className={`font-semibold ${isCalling ? "ig-shimmer-text" : "text-primary/90"}`}>
-                      {isCalling ? item.verbActive : item.verbDone ?? "Ran"}
-                    </span>
-                    <span className="truncate rounded-md border border-subtle/80 bg-panel/70 px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                      {item.toolName}
-                    </span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2 font-mono text-[9px] text-muted">
-                    {item.latencyMs !== undefined && <span>{item.latencyMs}ms</span>}
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    )}
-                  </div>
-                </button>
-
-                {/* Nested Parallel Subagents */}
-                {item.subagents.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 border-t border-subtle/50 bg-panel/45 px-3 py-1.5">
-                    {item.subagents.map((sa, idx) => (
-                      <span
-                        key={`${sa.agentId}-${idx}`}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[9px] font-semibold ${
-                          sa.status === "running"
-                            ? "border-accent/40 bg-accent/10 text-accent"
-                            : sa.status === "ok"
-                              ? "border-verified/40 bg-verified/10 text-verified"
-                              : "border-mismatch/40 bg-mismatch/10 text-mismatch"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            sa.status === "running"
-                              ? "animate-ping bg-accent"
-                              : sa.status === "ok"
-                                ? "bg-verified"
-                                : "bg-mismatch"
-                          }`}
-                        />
-                        {sa.agentId}
-                        {sa.latencyMs !== undefined && ` · ${sa.latencyMs}ms`}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.14 }}
-                      className="overflow-hidden border-t border-subtle/60 bg-panel/70 p-2.5"
-                    >
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <div className="min-w-0">
-                          <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
-                            Parameters
-                          </div>
-                          <HumanJsonView raw={item.argsPreview} emptyLabel="No parameters required" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
-                            Result
-                          </div>
-                          <HumanJsonView
-                            raw={item.detail}
-                            emptyLabel={isCalling ? "Running tool..." : "No output returned"}
-                          />
-                        </div>
-                      </div>
-                    </motion.div>
+                <span className="inline-flex items-center gap-1.5">
+                  {workOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
                   )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
+                  <span className={isRunning ? "ig-shimmer-text font-semibold" : "font-semibold text-muted"}>
+                    {isRunning ? "Working" : totalElapsedLabel}
+                  </span>
+                </span>
+                <span className="font-mono text-[9px] text-muted">
+                  {toolCount} {toolCount === 1 ? "tool" : "tools"}
+                  {subagentCount > 0 ? ` · ${subagentCount} subagents` : ""}
+                </span>
+              </button>
 
-          {isRunning && items.length === 0 && (
-            <div className="ig-shimmer-text px-1 font-mono text-[10px]">
-              Waiting for first token from model...
+              <AnimatePresence initial={false}>
+                {workOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="overflow-hidden border-t border-subtle/60 bg-panel/35"
+                  >
+                    <div className="space-y-2 p-2.5">
+                      {workBlocks.length === 0 && isRunning && (
+                        <div className="ig-shimmer-text px-1 font-mono text-[10px]">
+                          Waiting for first token from model...
+                        </div>
+                      )}
+
+                      {workBlocks.map((block) => {
+                        if (block.kind === "narration") {
+                          return (
+                            <div
+                              key={block.id}
+                              className="rounded-xl border border-subtle/75 bg-panel/85 px-3 py-2 text-primary"
+                            >
+                              <StreamingMarkdown text={block.item.text} />
+                            </div>
+                          );
+                        }
+
+                        // Sub-group auto-collapses once narration follows it!
+                        const groupActive = isRunning && block.isLatest;
+                        const groupOpen = openGroups[block.id] ?? groupActive;
+                        const groupMs = block.steps.reduce(
+                          (acc, s) => acc + (s.latencyMs ?? 0),
+                          0
+                        );
+                        return (
+                          <div
+                            key={block.id}
+                            className="overflow-hidden rounded-xl border border-subtle/75 bg-canvas/60"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenGroups((prev) => ({ ...prev, [block.id]: !groupOpen }))
+                              }
+                              className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[10.5px] font-medium text-muted transition hover:bg-elevated/45 hover:text-primary"
+                            >
+                              <span className="inline-flex min-w-0 items-center gap-1.5">
+                                {groupOpen ? (
+                                  <ChevronDown className="h-3 w-3 shrink-0" />
+                                ) : (
+                                  <ChevronRight className="h-3 w-3 shrink-0" />
+                                )}
+                                <span
+                                  className={`truncate ${
+                                    groupActive ? "ig-shimmer-text font-semibold" : ""
+                                  }`}
+                                >
+                                  {summarizeWorkGroup(block.steps, groupActive)}
+                                </span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[9px] text-muted">
+                                {formatDuration(groupMs)}
+                              </span>
+                            </button>
+
+                            <AnimatePresence initial={false}>
+                              {groupOpen && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.14 }}
+                                  className="overflow-hidden border-t border-subtle/50 bg-panel/35"
+                                >
+                                  <div className="space-y-1.5 p-2">
+                                    {block.steps.map((step) => {
+                                      if (step.kind === "thought") {
+                                        const tActive = isRunning && !step.done;
+                                        const tOpen = openThoughts[step.id] ?? tActive;
+                                        return (
+                                          <div
+                                            key={step.id}
+                                            className="overflow-hidden rounded-lg border border-subtle/75 bg-canvas/65"
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setOpenThoughts((prev) => ({
+                                                  ...prev,
+                                                  [step.id]: !tOpen
+                                                }))
+                                              }
+                                              className="flex w-full items-center justify-between px-2.5 py-1 text-[10px] font-medium text-muted hover:text-primary"
+                                            >
+                                              <span className="inline-flex items-center gap-1.5">
+                                                <Brain
+                                                  className={`h-3 w-3 ${
+                                                    tActive
+                                                      ? "animate-pulse text-accent"
+                                                      : "text-muted"
+                                                  }`}
+                                                />
+                                                <span className={tActive ? "ig-shimmer-text" : ""}>
+                                                  {tActive
+                                                    ? "Thinking..."
+                                                    : `Thought ${formatDuration(step.latencyMs)}`}
+                                                </span>
+                                              </span>
+                                              {tOpen ? (
+                                                <ChevronDown className="h-3 w-3" />
+                                              ) : (
+                                                <ChevronRight className="h-3 w-3" />
+                                              )}
+                                            </button>
+                                            <AnimatePresence initial={false}>
+                                              {tOpen && (
+                                                <motion.div
+                                                  initial={{ height: 0, opacity: 0 }}
+                                                  animate={{ height: "auto", opacity: 1 }}
+                                                  exit={{ height: 0, opacity: 0 }}
+                                                  transition={{ duration: 0.14 }}
+                                                  className="overflow-hidden border-t border-subtle/50 px-2.5 py-1.5 text-muted"
+                                                >
+                                                  <StreamingMarkdown text={step.text} compact />
+                                                </motion.div>
+                                              )}
+                                            </AnimatePresence>
+                                          </div>
+                                        );
+                                      }
+
+                                      // Tool row with HumanJsonView + nested parallel subagents
+                                      const isCalling = step.status === "calling";
+                                      const tlOpen = openTools[step.id] ?? false;
+                                      return (
+                                        <div
+                                          key={step.id}
+                                          className="overflow-hidden rounded-lg border border-subtle/80 bg-canvas/75"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setOpenTools((prev) => ({
+                                                ...prev,
+                                                [step.id]: !tlOpen
+                                              }))
+                                            }
+                                            className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] hover:bg-elevated/45"
+                                          >
+                                            <div className="flex min-w-0 items-center gap-2">
+                                              {step.toolName === "delegate_subagents" ? (
+                                                <GitFork
+                                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                                    isCalling ? "text-accent" : "text-muted"
+                                                  }`}
+                                                />
+                                              ) : (
+                                                <Wrench
+                                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                                    isCalling
+                                                      ? "text-accent"
+                                                      : step.status === "error" ||
+                                                          step.status === "blocked"
+                                                        ? "text-mismatch"
+                                                        : "text-muted"
+                                                  }`}
+                                                />
+                                              )}
+                                              <span
+                                                className={`font-semibold ${
+                                                  isCalling
+                                                    ? "ig-shimmer-text"
+                                                    : "text-primary/90"
+                                                }`}
+                                              >
+                                                {isCalling
+                                                  ? step.verbActive
+                                                  : step.verbDone ?? "Ran"}
+                                              </span>
+                                              <span className="truncate rounded-md border border-subtle/80 bg-panel/70 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                                                {step.toolName}
+                                              </span>
+                                            </div>
+                                            <div className="flex shrink-0 items-center gap-2 font-mono text-[9px] text-muted">
+                                              {step.latencyMs !== undefined && (
+                                                <span>{step.latencyMs}ms</span>
+                                              )}
+                                              {tlOpen ? (
+                                                <ChevronDown className="h-3 w-3" />
+                                              ) : (
+                                                <ChevronRight className="h-3 w-3" />
+                                              )}
+                                            </div>
+                                          </button>
+
+                                          {step.subagents.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 border-t border-subtle/50 bg-panel/45 px-2.5 py-1.5">
+                                              {step.subagents.map((sa, idx) => (
+                                                <span
+                                                  key={`${sa.agentId}-${idx}`}
+                                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[9px] font-semibold ${
+                                                    sa.status === "running"
+                                                      ? "border-accent/40 bg-accent/10 text-accent"
+                                                      : sa.status === "ok"
+                                                        ? "border-verified/40 bg-verified/10 text-verified"
+                                                        : "border-mismatch/40 bg-mismatch/10 text-mismatch"
+                                                  }`}
+                                                >
+                                                  <span
+                                                    className={`h-1.5 w-1.5 rounded-full ${
+                                                      sa.status === "running"
+                                                        ? "animate-ping bg-accent"
+                                                        : sa.status === "ok"
+                                                          ? "bg-verified"
+                                                          : "bg-mismatch"
+                                                    }`}
+                                                  />
+                                                  {sa.agentId}
+                                                  {sa.latencyMs !== undefined &&
+                                                    ` · ${sa.latencyMs}ms`}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          )}
+
+                                          <AnimatePresence initial={false}>
+                                            {tlOpen && (
+                                              <motion.div
+                                                initial={{ height: 0, opacity: 0 }}
+                                                animate={{ height: "auto", opacity: 1 }}
+                                                exit={{ height: 0, opacity: 0 }}
+                                                transition={{ duration: 0.14 }}
+                                                className="overflow-hidden border-t border-subtle/60 bg-panel/70 p-2.5"
+                                              >
+                                                <div className="grid gap-2 sm:grid-cols-2">
+                                                  <div className="min-w-0">
+                                                    <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
+                                                      Parameters
+                                                    </div>
+                                                    <HumanJsonView
+                                                      raw={step.argsPreview}
+                                                      emptyLabel="No parameters required"
+                                                    />
+                                                  </div>
+                                                  <div className="min-w-0">
+                                                    <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
+                                                      Result
+                                                    </div>
+                                                    <HumanJsonView
+                                                      raw={step.detail}
+                                                      emptyLabel={
+                                                        isCalling
+                                                          ? "Running tool..."
+                                                          : "No output returned"
+                                                      }
+                                                    />
+                                                  </div>
+                                                </div>
+                                              </motion.div>
+                                            )}
+                                          </AnimatePresence>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* 3. Clean Final Output (ALWAYS visible outside collapsed "Worked for Xs" row!) */}
+          {finalAnswerText && (
+            <div className="rounded-xl border border-subtle/80 bg-panel/85 px-3.5 py-2.5 text-primary shadow-sm">
+              <StreamingMarkdown text={finalAnswerText} />
             </div>
           )}
 
