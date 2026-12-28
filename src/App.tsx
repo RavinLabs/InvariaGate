@@ -433,47 +433,40 @@ export default function App() {
     for (const { slot, job } of toLaunch) {
       void (async () => {
         try {
-          const sc = job.scenario;
-          const res = await api.executeRun({
-            scenario_id: sc ? sc.id : null,
-            user_request: job.userRequest,
-            mode,
-            provider: workerProvider,
-            model: activeModel || null,
-            chaos_mode: job.chaosMode,
-            jobId: job.id,
+          // Run the REAL autonomous streaming agent loop (LLM chooses tools & parallel subagents!)
+          const res = await api.runAutonomousWorker({
+            job_id: job.id,
             slot,
-            scenario_override: sc
-              ? {
-                  action_type: sc.action_type,
-                  target_id: sc.target_id,
-                  ticket_id: sc.ticket_id ?? null,
-                  params: sc.params,
-                  idempotency_key: `${sc.idempotency_key}_${Date.now()}_${slot}`,
-                  claimed_summary: `Completed ${sc.title}`
-                }
-              : null
+            user_request: job.userRequest,
+            chaos_mode: job.chaosMode,
+            model: activeModel || null
           });
-          setRunResult(res);
+          const verdict = res.error ? "ERROR" : res.verdict ?? (res.paused_for_hitl ? "HELD" : "VERIFIED");
           setSlotHistory((prev) => ({
             ...prev,
             [slot]: {
               title: job.title,
-              verdict: res.verdict,
+              verdict,
               latencyMs: res.total_latency_ms,
-              traceId: res.trace_id
+              traceId: res.trace_id ?? "",
+              prompt: job.userRequest,
+              agentResult: res
             }
           }));
-          const detail = await api.getTraceDetail(res.trace_id);
-          setLatestDetail(detail);
+          if (res.trace_id) {
+            const detail = await api.getTraceDetail(res.trace_id).catch(() => null);
+            if (detail) setLatestDetail(detail);
+          }
           pushToast(
-            res.verdict === "VERIFIED"
-              ? "success"
-              : res.verdict === "S0_BLOCKED"
-                ? "warning"
-                : "error",
-            res.verdict,
-            `${job.title} · ${res.verify_latency_ms}ms`
+            res.error
+              ? "error"
+              : verdict === "VERIFIED"
+                ? "success"
+                : verdict === "S0_BLOCKED" || verdict === "HELD"
+                  ? "warning"
+                  : "info",
+            res.error ? "Agent Error" : verdict,
+            `${job.title} · ${res.tools_called} tools · ${res.total_latency_ms}ms`
           );
           await refreshAll();
         } catch (err) {
@@ -483,7 +476,8 @@ export default function App() {
               title: job.title,
               verdict: "ERROR",
               latencyMs: Date.now() - (activeWorkers.find((w) => w.job.id === job.id)?.startedAt ?? Date.now()),
-              traceId: ""
+              traceId: "",
+              prompt: job.userRequest
             }
           }));
           pushToast("error", "Worker failed", String(err));

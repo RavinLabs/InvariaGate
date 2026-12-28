@@ -16,6 +16,8 @@ import {
 import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import { HitlInspectorCard } from "./HitlInspectorCard";
+import { WorkerConversationPanel } from "./WorkerConversationPanel";
+import type { AgentRunResult } from "../api";
 import type { HitlItem, LedgerVerifyResult, RunResult, Scenario } from "../types";
 
 export interface QueuedJob {
@@ -40,6 +42,8 @@ export interface SlotLastRun {
   verdict: string;
   latencyMs: number;
   traceId: string;
+  prompt?: string;
+  agentResult?: AgentRunResult;
 }
 
 interface QueueControlCenterProps {
@@ -513,7 +517,24 @@ export function QueueControlCenter({
         <Sparkline data={depthHistory} />
       </div>
 
-      {/* 5. Inline Approval Inspector (ONLY when the current run is actually held) */}
+      {/* 5. Live Worker Conversation Stream (Coding-agent style: prompt -> thinking -> tools -> answer) */}
+      {(() => {
+        const displaySlot = selectedSlot ?? activeWorkers[0]?.slot ?? 1;
+        const slotActive = activeWorkers.find((w) => w.slot === displaySlot);
+        const slotLast = slotHistory[displaySlot];
+        return (
+          <WorkerConversationPanel
+            slot={displaySlot}
+            jobId={slotActive?.job.id ?? slotLast?.agentResult?.job_id ?? null}
+            prompt={slotActive?.job.userRequest ?? slotLast?.prompt ?? null}
+            provider={slotActive?.provider ?? slotLast?.agentResult?.provider ?? activeProvider}
+            isRunning={Boolean(slotActive)}
+            result={slotActive ? null : slotLast?.agentResult ?? null}
+          />
+        );
+      })()}
+
+      {/* 6. Inline Approval Inspector (ONLY when the current run is actually held) */}
       {(activeRun?.openui_lang || currentHold) && (
         <div className="space-y-3">
           {activeRun?.openui_lang && (
