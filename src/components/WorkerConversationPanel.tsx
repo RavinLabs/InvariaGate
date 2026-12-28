@@ -794,6 +794,20 @@ export function WorkerConversationPanel({
             </div>
           )}
 
+          {result?.paused_for_hitl && !isRunning && (
+            <div className="flex items-start gap-2 rounded-xl border border-blocked/45 bg-blocked/12 px-3 py-2 text-[11px] text-blocked">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <div className="space-y-0.5">
+                <div className="font-semibold">
+                  Paused for Human Approval{result.verdict ? ` · ${result.verdict}` : ""}
+                </div>
+                <div className="text-primary/80">
+                  Open the <strong>Approval Queue</strong> in the right sidebar to inspect the full Before / Expected / Actual DB diff and decide.
+                </div>
+              </div>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-mismatch/40 bg-mismatch/10 px-3 py-2 text-[11px] text-mismatch">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

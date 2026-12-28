@@ -1094,6 +1094,23 @@ pub async fn run_autonomous_worker(
         }
 
         if paused_for_hitl {
+            let v_label = last_verdict.as_deref().unwrap_or("HELD");
+            let t_label = last_trace_id.as_deref().unwrap_or("-");
+            let pause_summary = format!(
+                "**Paused for Human Approval** (`{}` · `{}`)\n\nThe verified action pipeline stopped before closing the ticket. Open the **Approval Queue** in the right sidebar to inspect the Before / Expected / Actual DB diff and approve or reject.",
+                v_label, t_label
+            );
+            final_answer = pause_summary.clone();
+            let mut pd = base_event(
+                "narration.done",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            pd.detail = Some(pause_summary);
+            emit(app, tx, &mut events_log, pd);
             break;
         }
     }
