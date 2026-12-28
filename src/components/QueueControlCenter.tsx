@@ -9,8 +9,6 @@ import {
   Pause,
   Play,
   Plus,
-  RotateCcw,
-  ShieldAlert,
   Sparkles,
   Square,
   XCircle
@@ -18,6 +16,7 @@ import {
 import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import { AgenticExecutionView } from "./AgenticExecutionView";
+import { HitlInspectorCard } from "./HitlInspectorCard";
 import { LiveAgentRunner } from "./LiveAgentRunner";
 import type { HitlItem, LedgerVerifyResult, RunResult, Scenario, TraceDetail } from "../types";
 
@@ -150,7 +149,6 @@ export function QueueControlCenter({
   onEnqueueBatch,
   onResolveHitl
 }: QueueControlCenterProps) {
-  const [note, setNote] = useState("");
   const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [slotDetail, setSlotDetail] = useState<TraceDetail | null>(null);
@@ -205,14 +203,16 @@ export function QueueControlCenter({
     const id = window.setInterval(() => setNowTs(Date.now()), 100);
     return () => window.clearInterval(id);
   }, [activeWorkers.length]);
+  // Show inline approval ONLY for the active/selected run — never a permanent stale fallback!
   const currentHold =
     activeRun &&
     (activeRun.verdict === "S0_BLOCKED" ||
-      activeRun.verdict === "SILENT_SUCCESS_BLOCKED")
+      activeRun.verdict === "SILENT_SUCCESS_BLOCKED" ||
+      activeRun.verdict === "GUARD_BLOCKED")
       ? activeRun.hitl_item ??
         pendingHitl.find((h) => h.trace_id === activeRun.trace_id) ??
         null
-      : pendingHitl[0] ?? null;
+      : null;
 
   const statusText = paused
     ? "Paused"
@@ -557,11 +557,11 @@ export function QueueControlCenter({
         );
       })()}
 
-      {/* 6. Active Serious Job Approval Desk (with real OpenUI Lang proof if returned) */}
+      {/* 6. Inline Approval Inspector (ONLY when the current run is actually held) */}
       {(activeRun?.openui_lang || currentHold) && (
-        <div className="glass-card space-y-3 rounded-2xl border border-blocked/35 p-4">
+        <div className="space-y-3">
           {activeRun?.openui_lang && (
-            <div className="space-y-2 rounded-xl border border-accent/35 bg-canvas/60 p-3">
+            <div className="glass-card space-y-2 rounded-2xl border border-accent/35 p-3">
               <div className="flex items-center justify-between font-mono text-[10px] text-accent">
                 <span className="flex items-center gap-1.5">
                   <Sparkles className="h-3 w-3" /> LIVE LLM-GENERATED OPENUI LANG
@@ -576,62 +576,12 @@ export function QueueControlCenter({
           )}
 
           {currentHold && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-blocked" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-blocked">
-                    Held For Human Approval
-                  </span>
-                </div>
-                <span className="rounded-md bg-blocked/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-blocked">
-                  {currentHold.severity} · {currentHold.policy_rule_id ?? currentHold.reason_code}
-                </span>
-              </div>
-              <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5 font-mono text-[10px] text-muted">
-                <pre className="max-h-24 overflow-auto whitespace-pre-wrap text-primary/90">
-                  {currentHold.proposed_json}
-                </pre>
-              </div>
-              <input
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Reviewer note (logged with approval/rejection)..."
-                className="w-full rounded-xl border border-subtle bg-canvas px-3 py-1.5 text-xs text-primary outline-none focus:border-accent"
-              />
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResolveHitl(currentHold.id, "approve", note.trim() || undefined);
-                    setNote("");
-                  }}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-verified/15 py-2 text-xs font-semibold text-verified transition hover:bg-verified/25"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve & Commit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResolveHitl(currentHold.id, "reject", note.trim() || undefined);
-                    setNote("");
-                  }}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-mismatch/15 py-2 text-xs font-semibold text-mismatch transition hover:bg-mismatch/25"
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Reject & Block
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResolveHitl(currentHold.id, "retry", note.trim() || undefined);
-                    setNote("");
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-subtle bg-elevated px-3 py-2 text-xs font-medium text-primary transition hover:border-accent/50"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" /> Retry
-                </button>
-              </div>
-            </div>
+            <HitlInspectorCard
+              item={currentHold}
+              defaultExpanded
+              showRetry
+              onResolve={onResolveHitl}
+            />
           )}
         </div>
       )}

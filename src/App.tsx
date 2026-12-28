@@ -34,6 +34,7 @@ import { api } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
+import { HitlInspectorCard } from "./components/HitlInspectorCard";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
 import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
@@ -574,8 +575,16 @@ export default function App() {
     }
   };
 
-  const handleHitl = async (id: string, decision: "approve" | "reject") => {
-    await api.resolveHitlItem(id, decision, `Resolved in workbench (${decision})`);
+  const handleHitl = async (
+    id: string,
+    decision: "approve" | "reject" | "retry",
+    reviewerNote?: string
+  ) => {
+    await api.resolveHitlItem(
+      id,
+      decision,
+      reviewerNote || `Resolved in workbench (${decision})`
+    );
     pushToast(decision === "approve" ? "success" : "warning", `HITL ${decision}`, id);
     await refreshAll();
   };
@@ -1586,40 +1595,21 @@ export default function App() {
               {activeTab === "rest" && <LiveRestPanel onToast={pushToast} />}
 
               {activeTab === "hitl" && (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {hitl.length === 0 ? (
                     <div className="glass-card rounded-xl p-3 text-muted">
                       No pending escalations.
                     </div>
                   ) : (
                     hitl.map((item) => (
-                      <div key={item.id} className="glass-card rounded-xl p-3">
-                        <div className="flex items-center justify-between">
-                          <span className="rounded-md bg-blocked/15 px-1.5 py-0.5 font-mono text-[10px] text-blocked">
-                            {item.severity}
-                          </span>
-                          <span className="font-mono text-[10px] text-muted">
-                            {item.reason_code}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 font-mono text-[10px] text-muted">
-                          {item.trace_id}
-                        </div>
-                        <div className="mt-2.5 flex gap-1.5">
-                          <button
-                            onClick={() => void handleHitl(item.id, "approve")}
-                            className="flex-1 rounded-lg bg-verified/20 py-1 font-medium text-verified hover:bg-verified/30"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => void handleHitl(item.id, "reject")}
-                            className="flex-1 rounded-lg bg-mismatch/20 py-1 font-medium text-mismatch hover:bg-mismatch/30"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      </div>
+                      <HitlInspectorCard
+                        key={item.id}
+                        item={item}
+                        compact
+                        onResolve={(id, decision, note) =>
+                          void handleHitl(id, decision, note)
+                        }
+                      />
                     ))
                   )}
                 </div>
