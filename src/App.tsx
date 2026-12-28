@@ -358,6 +358,8 @@ export default function App() {
         try {
           const parsed = JSON.parse((ev as MessageEvent).data) as { event?: string };
           if (parsed.event) setLastLiveEvent(parsed.event);
+          // Never fire 8 SQLite/IPC queries on fine-grained live agent stream events
+          if (parsed.event === "agent_stream") return;
         } catch {
           // ignore
         }

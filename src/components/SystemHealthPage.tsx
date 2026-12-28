@@ -119,6 +119,7 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
       try {
         const parsed = JSON.parse((ev as MessageEvent).data || "{}");
         if (parsed?.event) setLastEventName(String(parsed.event));
+        if (parsed?.event === "agent_stream") return;
       } catch {
         // ignore malformed event preview
       }

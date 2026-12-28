@@ -147,14 +147,17 @@ fn emit(
     if let Some(h) = app {
         let _ = h.emit(AGENT_STREAM_EVENT, &ev);
     }
-    if let Some(bus) = tx {
-        stream_server::publish_event(
-            bus,
-            "agent_stream",
-            &serde_json::to_value(&ev).unwrap_or(json!({})),
-        );
-    }
-    if ev.event != "thinking.delta" && ev.event != "narration" {
+    // Never flood the global SSE monitor bus with per-token deltas (causes UI refresh storms).
+    // Only publish coarse lifecycle events over SSE.
+    let is_token_delta = ev.event == "thinking.delta" || ev.event == "narration";
+    if !is_token_delta {
+        if let Some(bus) = tx {
+            stream_server::publish_event(
+                bus,
+                "agent_stream",
+                &serde_json::to_value(&ev).unwrap_or(json!({})),
+            );
+        }
         log.push(ev);
     }
 }
