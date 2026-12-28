@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { AgentStreamEvent } from "../api";
 import type { SpanRecord } from "../types";
+import { ToolTimeline } from "./ToolTimeline";
 
 interface AgenticExecutionViewProps {
   title?: string;
@@ -124,6 +125,7 @@ export function AgenticExecutionView({
   const [selectedGraphSpanId, setSelectedGraphSpanId] = useState<string | null>(null);
   const [liveThinking, setLiveThinking] = useState("");
   const [liveNarration, setLiveNarration] = useState("");
+  const [liveTimelineOpen, setLiveTimelineOpen] = useState(true);
   const [liveTools, setLiveTools] = useState<
     Array<{ name: string; status: string; latencyMs?: number; detail?: string }>
   >([]);
@@ -303,31 +305,27 @@ export function AgenticExecutionView({
             )}
 
             {liveTools.length > 0 && (
-              <div className="space-y-1">
-                {liveTools.map((lt, idx) => (
-                  <div
-                    key={`${lt.name}-${idx}`}
-                    className="flex items-center justify-between rounded-lg border border-subtle/80 bg-panel/70 px-2.5 py-1.5 font-mono text-[10px]"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-primary">
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          lt.status === "calling"
-                            ? "animate-pulse bg-accent"
-                            : lt.status === "ok"
-                              ? "bg-verified"
-                              : "bg-mismatch"
-                        }`}
-                      />
-                      <strong>{lt.status === "calling" ? "Calling" : "Called"}</strong>{" "}
-                      <span>{lt.name}</span>
-                    </span>
-                    <span className="text-muted">
-                      {lt.latencyMs !== undefined ? `${lt.latencyMs}ms` : "streaming..."}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <ToolTimeline
+                steps={liveTools.map((lt, idx) => ({
+                  id: `${lt.name}-${idx}`,
+                  verb: lt.status === "calling" ? "Calling" : "Called",
+                  chip: lt.name,
+                  icon: Wrench,
+                  latencyMs: lt.latencyMs,
+                  status:
+                    lt.status === "calling"
+                      ? "calling"
+                      : lt.status === "ok"
+                        ? "ok"
+                        : "error"
+                }))}
+                visibleSteps={liveTools.length}
+                streaming={isRunning}
+                open={liveTimelineOpen}
+                onOpenChange={setLiveTimelineOpen}
+                activeLabel="Working"
+                restingLabel={`${liveTools.length} steps`}
+              />
             )}
 
             {liveNarration && (

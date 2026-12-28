@@ -13,6 +13,7 @@ import {
   Wrench
 } from "lucide-react";
 import { api, type AgentRunResult, type AgentStreamEvent } from "../api";
+import { ToolTimeline, type TimelineStep } from "./ToolTimeline";
 
 interface ToolEntry {
   callId: string;
@@ -48,6 +49,7 @@ export function LiveAgentRunner({ activeModel, chaosMode = "NONE", onCompleted }
   const [narration, setNarration] = useState("");
   const [tools, setTools] = useState<ToolEntry[]>([]);
   const [expandedTool, setExpandedTool] = useState<string | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<AgentRunResult | null>(null);
   const jobRef = useRef<string | null>(null);
@@ -238,6 +240,26 @@ export function LiveAgentRunner({ activeModel, chaosMode = "NONE", onCompleted }
       {/* Live Streamed Thinking + Dynamic Tool Chain + Parallel Subagents + Narration */}
       {(running || thinking || tools.length > 0 || narration) && (
         <div className="mt-3 space-y-2">
+          {/* Collapsible Shimmering ToolTimeline */}
+          {(running || tools.length > 0) && (
+            <ToolTimeline
+              steps={tools.map<TimelineStep>((t) => ({
+                id: t.callId,
+                verb: t.status === "calling" ? t.verbActive : t.verbDone ?? "Ran",
+                chip: t.toolName,
+                icon: t.toolName === "delegate_subagents" ? GitFork : Wrench,
+                latencyMs: t.latencyMs,
+                status: t.status
+              }))}
+              visibleSteps={tools.length}
+              streaming={running}
+              open={timelineOpen}
+              onOpenChange={setTimelineOpen}
+              activeLabel="Working"
+              restingLabel={`${tools.length} ${tools.length === 1 ? "step" : "steps"} · ${lastResult?.subagents_spawned ?? 0} subagents · ${lastResult?.total_latency_ms ?? 0}ms`}
+            />
+          )}
+
           {/* Streamed Reasoning / Thinking */}
           {thinking && (
             <div className="overflow-hidden rounded-xl border border-subtle/80 bg-canvas/55">
