@@ -15,10 +15,9 @@ import {
 } from "lucide-react";
 import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
-import { AgenticExecutionView } from "./AgenticExecutionView";
 import { HitlInspectorCard } from "./HitlInspectorCard";
 import { LiveAgentRunner } from "./LiveAgentRunner";
-import type { HitlItem, LedgerVerifyResult, RunResult, Scenario, TraceDetail } from "../types";
+import type { HitlItem, LedgerVerifyResult, RunResult, Scenario } from "../types";
 
 export interface QueuedJob {
   id: string;
@@ -151,31 +150,6 @@ export function QueueControlCenter({
 }: QueueControlCenterProps) {
   const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [slotDetail, setSlotDetail] = useState<TraceDetail | null>(null);
-
-  useEffect(() => {
-    if (selectedSlot === null) {
-      setSlotDetail(null);
-      return;
-    }
-    const last = slotHistory[selectedSlot];
-    if (!last?.traceId) {
-      setSlotDetail(null);
-      return;
-    }
-    let cancelled = false;
-    api
-      .getTraceDetail(last.traceId)
-      .then((detail) => {
-        if (!cancelled) setSlotDetail(detail);
-      })
-      .catch(() => {
-        if (!cancelled) setSlotDetail(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedSlot, slotHistory]);
 
   const loadCheckpoints = () => {
     api
@@ -523,41 +497,7 @@ export function QueueControlCenter({
       {/* 4.5. Live Autonomous Streaming Agent (LLM chooses tools + parallel subagents) */}
       <LiveAgentRunner />
 
-      {/* 5. Agentic Execution View (Dynamic Graph + Expandable Tool Chain per Worker) */}
-      {(() => {
-        const slotActive = selectedSlot ? activeWorkers.find((w) => w.slot === selectedSlot) : null;
-        const slotLast = selectedSlot ? slotHistory[selectedSlot] : null;
-        if (selectedSlot !== null) {
-          return (
-            <AgenticExecutionView
-              selectedSlot={selectedSlot}
-              activeJobId={slotActive?.job.id ?? null}
-              title={slotActive?.job.title ?? slotLast?.title}
-              traceId={slotDetail?.trace.trace_id ?? (slotActive ? null : slotLast?.traceId)}
-              verdict={slotActive ? null : slotDetail?.trace.verdict ?? slotLast?.verdict}
-              verifyLatencyMs={slotDetail?.trace.verify_latency_ms}
-              spans={slotActive ? [] : slotDetail?.spans ?? []}
-              isRunning={Boolean(slotActive)}
-              runningProvider={slotActive?.provider ?? activeProvider}
-              onClearSlotSelection={() => setSelectedSlot(null)}
-            />
-          );
-        }
-        return (
-          <AgenticExecutionView
-            activeJobId={activeWorkers[0]?.job.id ?? null}
-            traceId={activeRun?.trace_id}
-            verdict={activeRun?.verdict}
-            verifyLatencyMs={activeRun?.verify_latency_ms}
-            retriesUsed={activeRun?.retries_used ?? 0}
-            spans={activeRun?.spans ?? []}
-            isRunning={activeWorkers.length > 0 && !activeRun}
-            runningProvider={activeProvider}
-          />
-        );
-      })()}
-
-      {/* 6. Inline Approval Inspector (ONLY when the current run is actually held) */}
+      {/* 5. Inline Approval Inspector (ONLY when the current run is actually held) */}
       {(activeRun?.openui_lang || currentHold) && (
         <div className="space-y-3">
           {activeRun?.openui_lang && (

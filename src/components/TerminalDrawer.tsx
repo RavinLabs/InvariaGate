@@ -19,6 +19,7 @@ import {
   X
 } from "lucide-react";
 import { api, type CommandClassification } from "../api";
+import { AgenticExecutionView } from "./AgenticExecutionView";
 import type { HitlItem, TraceDetail } from "../types";
 
 interface ShellInfo {
@@ -667,40 +668,18 @@ export function TerminalDrawer({
             </div>
 
             {tab === "spans" && (
-              <div className="h-full overflow-auto rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 font-mono text-xs">
+              <div className="h-full overflow-auto pr-0.5">
                 {!latestDetail ? (
-                  <div className="text-muted">Execute a run to inspect trajectory spans.</div>
-                ) : (
-                  <div className="space-y-1.5">
-                    {latestDetail.spans.map((s) => (
-                      <div
-                        key={s.span_id}
-                        className="flex items-center justify-between rounded-xl border border-subtle bg-panel px-3 py-1.5"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="text-muted">#{s.step_order}</span>
-                          <span className="font-semibold text-primary">{s.span_name}</span>
-                          <span className="rounded-md bg-elevated px-1.5 py-0.5 text-[10px] text-muted">
-                            {s.span_kind}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={
-                              s.status === "OK"
-                                ? "text-verified"
-                                : s.status === "BLOCKED"
-                                  ? "text-blocked"
-                                  : "text-mismatch"
-                            }
-                          >
-                            {s.status}
-                          </span>
-                          <span className="text-muted">{s.latency_ms}ms</span>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-subtle/70 bg-canvas/50 text-xs text-muted">
+                    Execute a run to inspect per-case trace Graph &amp; Tool Chain.
                   </div>
+                ) : (
+                  <AgenticExecutionView
+                    traceId={latestDetail.trace.trace_id}
+                    verdict={latestDetail.trace.verdict}
+                    verifyLatencyMs={latestDetail.trace.verify_latency_ms}
+                    spans={latestDetail.spans}
+                  />
                 )}
               </div>
             )}
@@ -753,22 +732,22 @@ export function TerminalDrawer({
             )}
 
             {tab === "context" && (
-              <div className="grid h-full grid-cols-2 gap-2.5 overflow-auto font-mono text-[11px]">
-                <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              <div className="grid h-full min-h-0 grid-cols-1 gap-2.5 overflow-hidden font-mono text-[11px] sm:grid-cols-2">
+                <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-subtle bg-canvas/70 p-2.5">
+                  <div className="mb-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted">
                     Context Snapshot
                   </div>
-                  <pre className="whitespace-pre-wrap text-primary/85">
+                  <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all text-primary/85">
                     {latestDetail?.context_snapshot
                       ? JSON.stringify(latestDetail.context_snapshot, null, 2)
                       : "No context snapshot yet."}
                   </pre>
                 </div>
-                <div className="rounded-xl border border-subtle bg-canvas/70 p-2.5">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-subtle bg-canvas/70 p-2.5">
+                  <div className="mb-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted">
                     API / CLI Calls (Redacted)
                   </div>
-                  <pre className="whitespace-pre-wrap text-primary/85">
+                  <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all text-primary/85">
                     {latestDetail?.api_calls.length
                       ? JSON.stringify(latestDetail.api_calls, null, 2)
                       : "No API call records yet."}
