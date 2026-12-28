@@ -531,6 +531,7 @@ export function QueueControlCenter({
           return (
             <AgenticExecutionView
               selectedSlot={selectedSlot}
+              activeJobId={slotActive?.job.id ?? null}
               title={slotActive?.job.title ?? slotLast?.title}
               traceId={slotDetail?.trace.trace_id ?? (slotActive ? null : slotLast?.traceId)}
               verdict={slotActive ? null : slotDetail?.trace.verdict ?? slotLast?.verdict}
@@ -544,6 +545,7 @@ export function QueueControlCenter({
         }
         return (
           <AgenticExecutionView
+            activeJobId={activeWorkers[0]?.job.id ?? null}
             traceId={activeRun?.trace_id}
             verdict={activeRun?.verdict}
             verifyLatencyMs={activeRun?.verify_latency_ms}

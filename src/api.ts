@@ -30,7 +30,12 @@ export const api = {
     model?: string | null;
     chaos_mode: string;
     scenario_override?: Record<string, unknown> | null;
-  }) => invoke<RunResult>("execute_run", { input }),
+    jobId?: string;
+    slot?: number;
+  }) => {
+    const { jobId, slot, ...payload } = input;
+    return invoke<RunResult>("execute_run", { input: payload, jobId, slot });
+  },
   runBenchmark: (provider: string) => invoke<BenchmarkReport>("run_benchmark", { provider }),
   listHitlQueue: (status?: string) => invoke<HitlItem[]>("list_hitl_queue", { status }),
   resolveHitlItem: (id: string, decision: "approve" | "reject" | "retry", reviewerNote?: string) =>

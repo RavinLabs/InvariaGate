@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { listen } from "@tauri-apps/api/event";
 import {
   ArrowRight,
   Brain,
@@ -17,6 +18,7 @@ import {
   Wrench,
   XCircle
 } from "lucide-react";
+import type { AgentStreamEvent } from "../api";
 import type { SpanRecord } from "../types";
 
 interface AgenticExecutionViewProps {
@@ -27,6 +29,7 @@ interface AgenticExecutionViewProps {
   retriesUsed?: number;
   spans: SpanRecord[];
   selectedSlot?: number | null;
+  activeJobId?: string | null;
   isRunning?: boolean;
   runningProvider?: string;
   onClearSlotSelection?: () => void;
@@ -111,6 +114,7 @@ export function AgenticExecutionView({
   retriesUsed = 0,
   spans,
   selectedSlot,
+  activeJobId,
   isRunning = false,
   runningProvider,
   onClearSlotSelection
@@ -118,6 +122,58 @@ export function AgenticExecutionView({
   const [viewMode, setViewMode] = useState<"timeline" | "graph">("graph");
   const [expandedSpanId, setExpandedSpanId] = useState<string | null>(null);
   const [selectedGraphSpanId, setSelectedGraphSpanId] = useState<string | null>(null);
+  const [liveThinking, setLiveThinking] = useState("");
+  const [liveNarration, setLiveNarration] = useState("");
+  const [liveTools, setLiveTools] = useState<
+    Array<{ name: string; status: string; latencyMs?: number; detail?: string }>
+  >([]);
+
+  useEffect(() => {
+    setLiveThinking("");
+    setLiveNarration("");
+    setLiveTools([]);
+  }, [activeJobId]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    listen<AgentStreamEvent>("agent:stream", (ev) => {
+      const p = ev.payload;
+      if (activeJobId && p.job_id !== activeJobId) return;
+      if (!activeJobId && selectedSlot && p.slot !== selectedSlot) return;
+
+      if (p.event === "turn.start") {
+        setLiveThinking("");
+        setLiveNarration("");
+        setLiveTools([]);
+      } else if (p.event === "thinking.delta" && p.delta) {
+        setLiveThinking((prev) => prev + p.delta);
+      } else if (p.event === "narration" && p.delta) {
+        setLiveNarration((prev) => prev + p.delta);
+      } else if (p.event === "tool.call" && p.tool_name) {
+        setLiveTools((prev) => [...prev, { name: p.tool_name!, status: "calling" }]);
+      } else if (p.event === "tool.result" && p.tool_name) {
+        setLiveTools((prev) =>
+          prev.map((t) =>
+            t.name === p.tool_name && t.status === "calling"
+              ? {
+                  ...t,
+                  status: p.status ?? "ok",
+                  latencyMs: p.latency_ms ?? undefined,
+                  detail: p.detail ?? undefined
+                }
+              : t
+          )
+        );
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [activeJobId, selectedSlot]);
 
   const orderedSpans = useMemo(
     () => [...spans].sort((a, b) => a.step_order - b.step_order),
@@ -217,21 +273,80 @@ export function AgenticExecutionView({
         </div>
       </div>
 
-      {/* Empty / Running State */}
+      {/* Empty / Live Streaming State */}
       {orderedSpans.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-subtle/80 bg-canvas/40 py-7 text-xs text-muted">
-          {isRunning ? (
-            <>
-              <span className="h-2 w-2 animate-ping rounded-full bg-accent" />
-              <span>
-                Worker #{selectedSlot ?? ""} is running autonomous tool calls via{" "}
-                <strong className="font-mono text-primary">{runningProvider ?? "llm"}</strong>...
+        isRunning ? (
+          <div className="space-y-2 rounded-xl border border-accent/35 bg-canvas/55 p-3">
+            <div className="flex items-center justify-between text-[10px] font-semibold text-accent">
+              <span className="inline-flex items-center gap-2">
+                <span className="h-2 w-2 animate-ping rounded-full bg-accent" />
+                <span>
+                  Streaming live from{" "}
+                  <strong className="font-mono text-primary">{runningProvider ?? "llm"}</strong>
+                  {selectedSlot ? ` (Worker #${selectedSlot})` : ""}...
+                </span>
               </span>
-            </>
-          ) : (
+              {activeJobId && (
+                <span className="font-mono text-[9px] text-muted">{activeJobId}</span>
+              )}
+            </div>
+
+            {liveThinking && (
+              <div className="rounded-lg border border-subtle/80 bg-panel/75 p-2">
+                <div className="mb-1 inline-flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase text-muted">
+                  <Brain className="h-3 w-3 animate-pulse text-accent" /> Thinking (live tokens)
+                </div>
+                <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-primary/85">
+                  {liveThinking}
+                </pre>
+              </div>
+            )}
+
+            {liveTools.length > 0 && (
+              <div className="space-y-1">
+                {liveTools.map((lt, idx) => (
+                  <div
+                    key={`${lt.name}-${idx}`}
+                    className="flex items-center justify-between rounded-lg border border-subtle/80 bg-panel/70 px-2.5 py-1.5 font-mono text-[10px]"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-primary">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          lt.status === "calling"
+                            ? "animate-pulse bg-accent"
+                            : lt.status === "ok"
+                              ? "bg-verified"
+                              : "bg-mismatch"
+                        }`}
+                      />
+                      <strong>{lt.status === "calling" ? "Calling" : "Called"}</strong>{" "}
+                      <span>{lt.name}</span>
+                    </span>
+                    <span className="text-muted">
+                      {lt.latencyMs !== undefined ? `${lt.latencyMs}ms` : "streaming..."}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {liveNarration && (
+              <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg border border-subtle/70 bg-panel/60 p-2 font-mono text-[10px] text-primary/90">
+                {liveNarration}
+              </pre>
+            )}
+
+            {!liveThinking && liveTools.length === 0 && !liveNarration && (
+              <div className="font-mono text-[10px] text-muted">
+                Waiting for first token from model...
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-subtle/80 bg-canvas/40 py-7 text-xs text-muted">
             <span>No execution steps yet. Click any Worker slot above or run a scenario.</span>
-          )}
-        </div>
+          </div>
+        )
       ) : (
         <AnimatePresence mode="wait">
           {viewMode === "graph" ? (

@@ -432,6 +432,8 @@ export default function App() {
             provider: workerProvider,
             model: activeModel || null,
             chaos_mode: job.chaosMode,
+            jobId: job.id,
+            slot,
             scenario_override: sc
               ? {
                   action_type: sc.action_type,

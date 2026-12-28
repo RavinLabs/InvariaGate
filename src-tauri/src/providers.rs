@@ -453,9 +453,59 @@ pub async fn run_provider_with_model(
     user_request: &str,
     override_proposal: Option<ActionProposal>,
 ) -> ProviderResult {
+    run_provider_streaming(
+        None,
+        "",
+        0,
+        provider,
+        model_override,
+        user_request,
+        override_proposal,
+    )
+    .await
+}
+
+pub async fn run_provider_streaming(
+    app: Option<&tauri::AppHandle>,
+    job_id: &str,
+    slot: u32,
+    provider: &str,
+    model_override: Option<&str>,
+    user_request: &str,
+    override_proposal: Option<ActionProposal>,
+) -> ProviderResult {
+    use tauri::Emitter;
     let start = Instant::now();
     let fallback_proposal =
         override_proposal.unwrap_or_else(|| infer_proposal_from_request(user_request, None));
+
+    let emit_ev = |event: &str,
+                   delta: Option<&str>,
+                   tool_name: Option<&str>,
+                   status: Option<&str>,
+                   detail: Option<&str>,
+                   latency_ms: Option<u64>| {
+        if let Some(h) = app {
+            let _ = h.emit(
+                "agent:stream",
+                json!({
+                    "event": event,
+                    "job_id": job_id,
+                    "slot": slot,
+                    "agent_id": "primary_orchestrator",
+                    "agent_mode": "primary",
+                    "timestamp": chrono::Utc::now().to_rfc3339(),
+                    "delta": delta,
+                    "tool_name": tool_name,
+                    "verb_active": tool_name.map(|_| "Calling"),
+                    "verb_done": tool_name.map(|_| "Called"),
+                    "status": status,
+                    "detail": detail,
+                    "latency_ms": latency_ms
+                }),
+            );
+        }
+    };
 
     if provider == "nvidia-nim" {
         let key = std::env::var("NVIDIA_API_KEY").unwrap_or_default();
@@ -481,11 +531,20 @@ pub async fn run_provider_with_model(
                 latency_ms: start.elapsed().as_millis() as i64,
             };
         }
+        emit_ev(
+            "turn.start",
+            None,
+            None,
+            Some("running"),
+            Some(&format!("Streaming via {}", model)),
+            None,
+        );
         let client = reqwest::Client::new();
         let body = json!({
             "model": model,
             "temperature": 0,
-            "max_tokens": 2048,
+            "max_tokens": 1024,
+            "stream": true,
             "tools": rig_tool_definitions(),
             "messages": [
                 {
@@ -505,54 +564,149 @@ pub async fn run_provider_with_model(
             .send()
             .await
         {
-            Ok(resp) => {
+            Ok(mut resp) => {
                 let status = resp.status().as_u16() as i64;
-                let raw = resp.text().await.unwrap_or_default();
-                let parsed: Option<Value> = serde_json::from_str(&raw).ok();
-                let msg = parsed.as_ref().map(|v| &v["choices"][0]["message"]);
-                let tool_call_prop = msg
-                    .and_then(|m| parse_tool_call_proposal(m, &fallback_proposal.idempotency_key));
-                let content = msg
-                    .and_then(|m| {
-                        m["content"]
-                            .as_str()
-                            .or_else(|| m["reasoning_content"].as_str())
+                if !(200..300).contains(&status) {
+                    let raw = resp.text().await.unwrap_or_default();
+                    emit_ev("turn.error", None, None, Some("error"), Some(&raw), None);
+                    return ProviderResult {
+                        provider_name: "nvidia-nim".to_string(),
+                        model_name: format!("{} (http-{})", model, status),
+                        endpoint_or_cmd: endpoint.to_string(),
+                        raw_output: raw,
+                        proposal: fallback_proposal,
+                        http_or_exit_code: Some(status),
+                        prompt_tokens: None,
+                        completion_tokens: None,
+                        latency_ms: start.elapsed().as_millis() as i64,
+                    };
+                }
+
+                let mut sse_buf = String::new();
+                let mut content_acc = String::new();
+                let mut reasoning_acc = String::new();
+                let mut tc_name = String::new();
+                let mut tc_args = String::new();
+                let mut tc_announced = false;
+
+                while let Ok(Some(bytes)) = resp.chunk().await {
+                    sse_buf.push_str(&String::from_utf8_lossy(&bytes));
+                    while let Some(nl) = sse_buf.find('\n') {
+                        let line = sse_buf[..nl].trim().to_string();
+                        sse_buf.drain(..=nl);
+                        if !line.starts_with("data:") {
+                            continue;
+                        }
+                        let data = line[5..].trim();
+                        if data == "[DONE]" {
+                            continue;
+                        }
+                        let Ok(parsed) = serde_json::from_str::<Value>(data) else {
+                            continue;
+                        };
+                        let delta = &parsed["choices"][0]["delta"];
+                        if let Some(rc) = delta["reasoning_content"].as_str() {
+                            if !rc.is_empty() {
+                                reasoning_acc.push_str(rc);
+                                emit_ev("thinking.delta", Some(rc), None, None, None, None);
+                            }
+                        }
+                        if let Some(txt) = delta["content"].as_str() {
+                            if !txt.is_empty() {
+                                content_acc.push_str(txt);
+                                emit_ev("narration", Some(txt), None, None, None, None);
+                            }
+                        }
+                        if let Some(tcs) = delta["tool_calls"].as_array() {
+                            for tc in tcs {
+                                if let Some(n) = tc["function"]["name"].as_str() {
+                                    tc_name.push_str(n);
+                                    if !tc_announced && !tc_name.is_empty() {
+                                        tc_announced = true;
+                                        emit_ev(
+                                            "tool.call",
+                                            None,
+                                            Some(&tc_name),
+                                            Some("calling"),
+                                            None,
+                                            None,
+                                        );
+                                    }
+                                }
+                                if let Some(a) = tc["function"]["arguments"].as_str() {
+                                    tc_args.push_str(a);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let ms = start.elapsed().as_millis() as u64;
+                if tc_announced {
+                    emit_ev(
+                        "tool.result",
+                        None,
+                        Some(&tc_name),
+                        Some("ok"),
+                        Some(&tc_args),
+                        Some(ms),
+                    );
+                }
+
+                let synthetic_msg = if !tc_name.is_empty() {
+                    json!({
+                        "tool_calls": [{
+                            "type": "function",
+                            "function": { "name": tc_name, "arguments": tc_args }
+                        }]
                     })
-                    .unwrap_or("");
+                } else {
+                    json!({})
+                };
+                let tool_call_prop = parse_tool_call_proposal(
+                    &synthetic_msg,
+                    &fallback_proposal.idempotency_key,
+                );
+                let text_source = if !content_acc.is_empty() {
+                    content_acc.as_str()
+                } else {
+                    reasoning_acc.as_str()
+                };
                 let proposal = tool_call_prop
                     .or_else(|| {
-                        parse_action_proposal_from_text(content, &fallback_proposal.idempotency_key)
+                        parse_action_proposal_from_text(
+                            text_source,
+                            &fallback_proposal.idempotency_key,
+                        )
                     })
                     .unwrap_or(fallback_proposal);
-                let pt = parsed
-                    .as_ref()
-                    .and_then(|v| v["usage"]["prompt_tokens"].as_i64());
-                let ct = parsed
-                    .as_ref()
-                    .and_then(|v| v["usage"]["completion_tokens"].as_i64());
-                let model_label = if (200..300).contains(&status) {
-                    model
+                let raw_summary = if !tc_name.is_empty() {
+                    format!("{}({})", tc_name, tc_args)
+                } else if !content_acc.is_empty() {
+                    content_acc
                 } else {
-                    format!("{} (http-{})", model, status)
+                    reasoning_acc
                 };
                 return ProviderResult {
                     provider_name: "nvidia-nim".to_string(),
-                    model_name: model_label,
+                    model_name: model,
                     endpoint_or_cmd: endpoint.to_string(),
-                    raw_output: raw,
+                    raw_output: raw_summary,
                     proposal,
                     http_or_exit_code: Some(status),
-                    prompt_tokens: pt,
-                    completion_tokens: ct,
-                    latency_ms: start.elapsed().as_millis() as i64,
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    latency_ms: ms as i64,
                 };
             }
             Err(e) => {
+                let err_msg = format!("ERROR: NVIDIA NIM request failed: {}", e);
+                emit_ev("turn.error", None, None, Some("error"), Some(&err_msg), None);
                 return ProviderResult {
                     provider_name: "nvidia-nim".to_string(),
                     model_name: format!("{} (network-error)", model),
                     endpoint_or_cmd: endpoint.to_string(),
-                    raw_output: format!("ERROR: NVIDIA NIM request failed: {}", e),
+                    raw_output: err_msg,
                     proposal: fallback_proposal,
                     http_or_exit_code: Some(0),
                     prompt_tokens: None,

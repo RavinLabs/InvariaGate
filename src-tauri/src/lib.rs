@@ -113,18 +113,26 @@ fn clear_traces(state: State<'_, AppState>) -> Result<(), AppError> {
 
 #[tauri::command]
 async fn execute_run(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     input: ExecuteRunInput,
+    job_id: Option<String>,
+    slot: Option<u32>,
 ) -> Result<RunResult, AppError> {
     let policy = state.policy.lock().unwrap().clone();
-    let provider_res = providers::run_provider_with_model(
+    let jid = job_id.unwrap_or_else(|| format!("job_{}", chrono::Utc::now().timestamp_millis()));
+    let slot_num = slot.unwrap_or(1);
+    let provider_res = providers::run_provider_streaming(
+        Some(&app),
+        &jid,
+        slot_num,
         &input.provider,
         input.model.as_deref(),
         &input.user_request,
         input.scenario_override.clone(),
     )
     .await;
-    let mut result = {
+    let result = {
         let db = state.db.lock().unwrap();
         monitor::execute_run_with_provider(
             &db,
@@ -134,30 +142,6 @@ async fn execute_run(
             provider_res,
         )?
     };
-
-    // Ask the live LLM provider to generate dynamic OpenUI Lang from the verified facts
-    if input.provider != "offline-demo" {
-        let facts = serde_json::json!({
-            "verdict": result.verdict,
-            "trace_id": result.trace_id,
-            "mode": result.mode,
-            "chaos_mode": result.chaos_mode,
-            "verify_latency_ms": result.verify_latency_ms,
-            "policy_rule_id": result.policy_rule_id,
-            "policy_reason": result.policy_reason,
-            "claimed_state": result.claimed_state,
-            "actual_state": result.actual_state,
-            "retries_used": result.retries_used,
-            "receipt_hash": result.receipt_hash,
-            "claimed_summary": result.claimed_summary
-        });
-        result.openui_lang = providers::generate_openui_via_llm_with_model(
-            &input.provider,
-            input.model.as_deref(),
-            &facts,
-        )
-        .await;
-    }
 
     // Fire grounded outbound reply + HMAC-SHA256 webhook asynchronously (non-blocking)
     if result.verdict == "VERIFIED" || result.verdict == "S0_BLOCKED" {
