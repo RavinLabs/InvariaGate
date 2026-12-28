@@ -216,7 +216,7 @@ export function WorkerConversationPanel({
 
   if (!isRunning && !prompt && !result && !thinking && tools.length === 0 && !narration) {
     return (
-      <div className="glass-card flex items-center justify-center rounded-2xl px-4 py-6 text-xs text-muted">
+      <div className="glass-card flex min-h-[320px] flex-1 items-center justify-center rounded-2xl px-4 py-6 text-xs text-muted">
         Click any Scenario on the left to enqueue a customer prompt — Worker #{slot} will stream its thinking, tool calls, and answer right here.
       </div>
     );
@@ -225,7 +225,7 @@ export function WorkerConversationPanel({
   const allSubagents = tools.flatMap((t) => t.subagents);
 
   return (
-    <div className="glass-card flex h-[380px] flex-col overflow-hidden rounded-2xl p-3.5">
+    <div className="glass-card flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-2xl p-3.5">
       {/* Header (pinned) */}
       <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

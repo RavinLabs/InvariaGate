@@ -207,7 +207,7 @@ export function QueueControlCenter({
       : "border-verified/40 bg-verified/12 text-verified";
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
+    <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-3">
       {/* 1. Queue Control Header */}
       <div className="glass-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
