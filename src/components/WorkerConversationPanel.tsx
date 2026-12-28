@@ -53,6 +53,14 @@ export function WorkerConversationPanel({
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const trackedJobRef = useRef<string | null>(null);
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = scrollBodyRef.current;
+    if (el && isRunning) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [thinking, narration, tools.length, isRunning]);
 
   // Reset / hydrate when switching selected worker or when a new job starts
   useEffect(() => {
@@ -106,10 +114,12 @@ export function WorkerConversationPanel({
     }
   }, [slot, jobId, isRunning, result]);
 
-  // Real-time token & tool-call streaming subscription
+  // Real-time token & tool-call streaming subscription (StrictMode-safe, zero duplicates)
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     listen<AgentStreamEvent>("agent:stream", (ev) => {
+      if (disposed) return;
       const p = ev.payload;
       if (p.slot !== slot && (!trackedJobRef.current || p.job_id !== trackedJobRef.current)) {
         return;
@@ -125,27 +135,29 @@ export function WorkerConversationPanel({
       } else if (p.event === "narration" && p.delta) {
         setNarration((prev) => prev + p.delta);
       } else if (p.event === "tool.call" && p.call_id) {
-        setTools((prev) => [
-          ...prev,
-          {
-            callId: p.call_id!,
-            toolName: p.tool_name ?? "tool",
-            verbActive: p.verb_active ?? "Calling",
-            argsPreview: p.args_preview ?? undefined,
-            status: "calling",
-            subagents: []
-          }
-        ]);
+        setTools((prev) => {
+          if (prev.some((t) => t.callId === p.call_id)) return prev;
+          return [
+            ...prev,
+            {
+              callId: p.call_id!,
+              toolName: p.tool_name ?? "tool",
+              verbActive: p.verb_active ?? "Calling",
+              argsPreview: p.args_preview ?? undefined,
+              status: "calling",
+              subagents: []
+            }
+          ];
+        });
       } else if (p.event === "subagent.start" && p.parent_call_id) {
         setTools((prev) =>
           prev.map((t) =>
             t.callId === p.parent_call_id
               ? {
                   ...t,
-                  subagents: [
-                    ...t.subagents,
-                    { agentId: p.agent_id, status: "running" }
-                  ]
+                  subagents: t.subagents.some((s) => s.agentId === p.agent_id)
+                    ? t.subagents
+                    : [...t.subagents, { agentId: p.agent_id, status: "running" }]
                 }
               : t
           )
@@ -188,11 +200,16 @@ export function WorkerConversationPanel({
       }
     })
       .then((fn) => {
-        unlisten = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       })
       .catch(() => {});
 
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [slot]);
@@ -208,9 +225,9 @@ export function WorkerConversationPanel({
   const allSubagents = tools.flatMap((t) => t.subagents);
 
   return (
-    <div className="glass-card space-y-2.5 rounded-2xl p-3.5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="glass-card flex h-[380px] flex-col overflow-hidden rounded-2xl p-3.5">
+      {/* Header (pinned) */}
+      <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
             className={`h-2 w-2 rounded-full ${
@@ -233,6 +250,9 @@ export function WorkerConversationPanel({
           </span>
         )}
       </div>
+
+      {/* Internally Scrollable Chat Stream */}
+      <div ref={scrollBodyRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
 
       {/* Customer Prompt Bubble */}
       {prompt && (
@@ -350,6 +370,7 @@ export function WorkerConversationPanel({
           <span className="break-words">{errorMsg}</span>
         </div>
       )}
+      </div>
     </div>
   );
 }
