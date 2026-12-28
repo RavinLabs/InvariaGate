@@ -54,10 +54,21 @@ export function WorkerConversationPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const trackedJobRef = useRef<string | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
+  const [showJumpBottom, setShowJumpBottom] = useState(false);
+
+  const handleScrollBody = () => {
+    const el = scrollBodyRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 72;
+    stickToBottomRef.current = nearBottom;
+    setShowJumpBottom(!nearBottom && isRunning);
+  };
 
   useEffect(() => {
     const el = scrollBodyRef.current;
-    if (el && isRunning) {
+    if (el && isRunning && stickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
   }, [thinking, narration, tools.length, isRunning]);
@@ -251,8 +262,13 @@ export function WorkerConversationPanel({
         )}
       </div>
 
-      {/* Internally Scrollable Chat Stream */}
-      <div ref={scrollBodyRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+      {/* Internally Scrollable Chat Stream (overscroll-contain prevents jitter) */}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollBodyRef}
+          onScroll={handleScrollBody}
+          className="h-full space-y-2.5 overflow-y-auto overscroll-contain pr-1.5"
+        >
 
       {/* Customer Prompt Bubble */}
       {prompt && (
@@ -370,6 +386,24 @@ export function WorkerConversationPanel({
           <span className="break-words">{errorMsg}</span>
         </div>
       )}
+        </div>
+
+        {showJumpBottom && (
+          <button
+            type="button"
+            onClick={() => {
+              const el = scrollBodyRef.current;
+              if (el) {
+                stickToBottomRef.current = true;
+                setShowJumpBottom(false);
+                el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+              }
+            }}
+            className="absolute bottom-2 right-3 rounded-full border border-accent/40 bg-panel/95 px-2.5 py-1 font-mono text-[10px] font-semibold text-accent shadow-md backdrop-blur transition hover:bg-accent/15"
+          >
+            ↓ Latest
+          </button>
+        )}
       </div>
     </div>
   );
