@@ -16,7 +16,6 @@ import {
 import { api, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import { HitlInspectorCard } from "./HitlInspectorCard";
-import { LiveAgentRunner } from "./LiveAgentRunner";
 import type { HitlItem, LedgerVerifyResult, RunResult, Scenario } from "../types";
 
 export interface QueuedJob {
@@ -24,6 +23,7 @@ export interface QueuedJob {
   title: string;
   chaosMode: string;
   userRequest: string;
+  priority?: number; // 0 = P0 (highest), 1 = P1, 2 = P2
   scenario?: Scenario;
   enqueuedAt: number;
 }
@@ -59,6 +59,7 @@ interface QueueControlCenterProps {
   onChangeMaxWorkers: (next: number) => void;
   onEnqueueSample: () => void;
   onEnqueueBatch?: (count: number) => void;
+  onSelectWorker?: (slot: number, traceId?: string) => void;
   onResolveHitl: (
     id: string,
     decision: "approve" | "reject" | "retry",
@@ -146,6 +147,7 @@ export function QueueControlCenter({
   onChangeMaxWorkers,
   onEnqueueSample,
   onEnqueueBatch,
+  onSelectWorker,
   onResolveHitl
 }: QueueControlCenterProps) {
   const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
@@ -350,8 +352,21 @@ export function QueueControlCenter({
                     transition={{ duration: 0.16 }}
                     className="rounded-xl border border-subtle bg-canvas/70 px-2.5 py-1.5"
                   >
-                    <div className="truncate text-[11px] font-medium text-primary">
-                      {job.title}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] font-medium text-primary">
+                        {job.title}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded px-1 py-0.5 font-mono text-[8.5px] font-bold ${
+                          (job.priority ?? 2) === 0
+                            ? "bg-mismatch/15 text-mismatch"
+                            : (job.priority ?? 2) === 1
+                              ? "bg-blocked/15 text-blocked"
+                              : "bg-elevated text-muted"
+                        }`}
+                      >
+                        P{job.priority ?? 2}
+                      </span>
                     </div>
                     <div className="mt-0.5 font-mono text-[9px] uppercase text-muted">
                       {job.chaosMode}
@@ -385,11 +400,15 @@ export function QueueControlCenter({
                   layout
                   role="button"
                   tabIndex={0}
-                  onClick={() => setSelectedSlot(isSelected ? null : slotNum)}
+                  onClick={() => {
+                    setSelectedSlot(isSelected ? null : slotNum);
+                    onSelectWorker?.(slotNum, last?.traceId);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedSlot(isSelected ? null : slotNum);
+                      onSelectWorker?.(slotNum, last?.traceId);
                     }
                   }}
                   title={`Inspect Worker #${slotNum} tool chain & graph`}
@@ -493,9 +512,6 @@ export function QueueControlCenter({
         </div>
         <Sparkline data={depthHistory} />
       </div>
-
-      {/* 4.5. Live Autonomous Streaming Agent (LLM chooses tools + parallel subagents) */}
-      <LiveAgentRunner />
 
       {/* 5. Inline Approval Inspector (ONLY when the current run is actually held) */}
       {(activeRun?.openui_lang || currentHold) && (

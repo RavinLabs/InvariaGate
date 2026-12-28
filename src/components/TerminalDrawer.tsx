@@ -39,6 +39,7 @@ interface PaneState {
 interface TerminalDrawerProps {
   open: boolean;
   onToggle: () => void;
+  openSpansSignal?: number;
   latestDetail: TraceDetail | null;
   traceCount?: number;
   hitlItems?: HitlItem[];
@@ -193,6 +194,7 @@ function TerminalPane({
 export function TerminalDrawer({
   open,
   onToggle,
+  openSpansSignal = 0,
   latestDetail,
   traceCount = 0,
   hitlItems = [],
@@ -247,6 +249,12 @@ export function TerminalDrawer({
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
+
+  useEffect(() => {
+    if (openSpansSignal > 0) {
+      setTab("spans");
+    }
+  }, [openSpansSignal]);
 
   const registerSession = useCallback((paneId: string, sid: string | null) => {
     sessionsRef.current[paneId] = sid;

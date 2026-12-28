@@ -144,6 +144,7 @@ export default function App() {
     "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
   >("providers");
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalSpansSignal, setTerminalSpansSignal] = useState(0);
   const [killSwitchActive, setKillSwitchActive] = useState(false);
 
   useEffect(() => {
@@ -392,7 +393,14 @@ export default function App() {
     const usedSlots = new Set(activeWorkers.map((w) => w.slot));
     const toLaunch: Array<{ slot: number; job: QueuedJob }> = [];
     let slotCursor = 1;
-    for (const job of waitingJobs) {
+    // Priority-first (P0 S0/inject > P1 chaos > P2 ops/idem), then FIFO by enqueuedAt
+    const orderedWaiting = [...waitingJobs].sort((a, b) => {
+      const pa = a.priority ?? 2;
+      const pb = b.priority ?? 2;
+      if (pa !== pb) return pa - pb;
+      return a.enqueuedAt - b.enqueuedAt;
+    });
+    for (const job of orderedWaiting) {
       if (toLaunch.length >= freeCount) break;
       while (usedSlots.has(slotCursor) && slotCursor <= maxWorkers) {
         slotCursor += 1;
@@ -486,6 +494,13 @@ export default function App() {
     }
   }, [queuePaused, waitingJobs, activeWorkers, maxWorkers, mode, provider]);
 
+  const scenarioPriority = (sc?: Scenario): number => {
+    const cat = (sc?.category ?? "").toLowerCase();
+    if (cat.includes("s0") || cat.includes("inject") || cat.includes("policy")) return 0;
+    if (cat.includes("chaos")) return 1;
+    return 2;
+  };
+
   const enqueueScenarioJob = (sc?: Scenario) => {
     const target = sc ?? selected ?? allScenarios[Math.floor(Math.random() * Math.max(1, allScenarios.length))];
     if (!target) return;
@@ -494,10 +509,17 @@ export default function App() {
       title: target.title,
       chaosMode: sc ? sc.default_chaos : chaosMode,
       userRequest: target.user_request,
+      priority: scenarioPriority(target),
       scenario: target,
       enqueuedAt: Date.now()
     };
-    setWaitingJobs((prev) => [...prev, job]);
+    setWaitingJobs((prev) =>
+      [...prev, job].sort((a, b) => {
+        const pa = a.priority ?? 2;
+        const pb = b.priority ?? 2;
+        return pa !== pb ? pa - pb : a.enqueuedAt - b.enqueuedAt;
+      })
+    );
     setDepthHistory((prev) => [...prev.slice(-29), waitingJobs.length + activeWorkers.length + 1]);
   };
 
@@ -1374,16 +1396,33 @@ export default function App() {
                   title: sc.title,
                   chaosMode: sc.default_chaos,
                   userRequest: sc.user_request,
+                  priority: scenarioPriority(sc),
                   scenario: sc,
-                  enqueuedAt: Date.now()
+                  enqueuedAt: Date.now() + i
                 };
               });
-              setWaitingJobs((prev) => [...prev, ...batch]);
+              setWaitingJobs((prev) =>
+                [...prev, ...batch].sort((a, b) => {
+                  const pa = a.priority ?? 2;
+                  const pb = b.priority ?? 2;
+                  return pa !== pb ? pa - pb : a.enqueuedAt - b.enqueuedAt;
+                })
+              );
               setDepthHistory((prev) => [
                 ...prev.slice(-29),
                 waitingJobs.length + activeWorkers.length + batch.length
               ]);
               pushToast("info", `Queued ${batch.length} Jobs`, `Dispatching across ${maxWorkers} worker slots`);
+            }}
+            onSelectWorker={(_slot, traceId) => {
+              setTerminalOpen(true);
+              setTerminalSpansSignal((n) => n + 1);
+              if (traceId) {
+                void api
+                  .getTraceDetail(traceId)
+                  .then((d) => setLatestDetail(d))
+                  .catch(() => {});
+              }
             }}
             onResolveHitl={(id, decision, reviewerNote) => {
               void api.resolveHitlItem(id, decision, reviewerNote).then(() => {
@@ -1404,6 +1443,7 @@ export default function App() {
         <TerminalDrawer
           open={terminalOpen}
           onToggle={() => setTerminalOpen((v) => !v)}
+          openSpansSignal={terminalSpansSignal}
           latestDetail={latestDetail}
           traceCount={traces.length}
           hitlItems={hitl}
