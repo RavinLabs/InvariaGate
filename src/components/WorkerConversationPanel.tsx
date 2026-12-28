@@ -11,6 +11,7 @@ import {
   Wrench
 } from "lucide-react";
 import type { AgentRunResult, AgentStreamEvent } from "../api";
+import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTimeline, type TimelineStep } from "./ToolTimeline";
 
 interface LiveToolItem {
@@ -306,9 +307,9 @@ export function WorkerConversationPanel({
                 exit={{ height: 0, opacity: 0 }}
                 className="overflow-hidden border-t border-subtle/60 px-3 py-2"
               >
-                <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-muted">
-                  {thinking}
-                </pre>
+                <div className="max-h-48 overflow-y-auto overscroll-contain text-muted">
+                  <StreamingMarkdown text={thinking} compact />
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -365,10 +366,10 @@ export function WorkerConversationPanel({
         </div>
       )}
 
-      {/* Streamed Assistant Response */}
+      {/* Streamed Assistant Response (Real-time Markdown) */}
       {narration && (
-        <div className="rounded-xl border border-subtle/80 bg-panel/80 px-3 py-2.5 text-xs leading-relaxed text-primary whitespace-pre-wrap">
-          {narration}
+        <div className="rounded-xl border border-subtle/80 bg-panel/80 px-3 py-2.5 text-primary">
+          <StreamingMarkdown text={narration} />
         </div>
       )}
 
