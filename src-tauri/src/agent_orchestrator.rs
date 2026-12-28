@@ -1083,7 +1083,7 @@ pub async fn run_autonomous_worker(
             res_ev.verb_done = Some(v_done.to_string());
             res_ev.status = Some(status);
             res_ev.latency_ms = Some(ms);
-            res_ev.detail = Some(truncate_str(&result_val.to_string(), 600));
+            res_ev.detail = Some(truncate_str(&result_val.to_string(), 6000));
             emit(app, tx, &mut events_log, res_ev);
 
             messages.push(json!({

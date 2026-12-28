@@ -11,6 +11,7 @@ import {
   Wrench
 } from "lucide-react";
 import type { AgentRunResult, AgentStreamEvent } from "../api";
+import { HumanJsonView } from "./HumanJsonView";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 
 interface SubagentItem {
@@ -530,19 +531,18 @@ export function WorkerConversationPanel({
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div className="min-w-0">
                           <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
-                            Args
+                            Parameters
                           </div>
-                          <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-subtle/70 bg-canvas/80 p-2 font-mono text-[10px] text-primary/90">
-                            {item.argsPreview || "{}"}
-                          </pre>
+                          <HumanJsonView raw={item.argsPreview} emptyLabel="No parameters required" />
                         </div>
                         <div className="min-w-0">
                           <div className="mb-1 font-mono text-[9px] font-semibold uppercase text-muted">
                             Result
                           </div>
-                          <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-subtle/70 bg-canvas/80 p-2 font-mono text-[10px] text-primary/90">
-                            {item.detail || (isCalling ? "running..." : "")}
-                          </pre>
+                          <HumanJsonView
+                            raw={item.detail}
+                            emptyLabel={isCalling ? "Running tool..." : "No output returned"}
+                          />
                         </div>
                       </div>
                     </motion.div>
