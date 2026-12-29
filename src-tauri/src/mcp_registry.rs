@@ -734,32 +734,45 @@ pub async fn fetch_composio_catalog(data_dir: &Path) -> ComposioCatalogResponse 
         };
     }
 
-    let url = format!(
-        "{}/api/v3/toolkits?limit=60",
-        cfg.composio_base_url.trim_end_matches('/')
-    );
+    let base = cfg.composio_base_url.trim_end_matches('/');
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(15))
         .build()
         .unwrap_or_default();
 
-    match client
-        .get(&url)
-        .header("x-api-key", cfg.composio_api_key.trim())
-        .send()
-        .await
-    {
-        Ok(resp) if resp.status().is_success() => {
-            if let Ok(json) = resp.json::<Value>().await {
-                let raw_list = json["items"]
-                    .as_array()
-                    .or_else(|| json.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                let mut items: Vec<ComposioToolkitItem> = raw_list
-                    .into_iter()
-                    .filter_map(|v| {
-                        let slug = v["slug"].as_str()?.to_string();
+    let mut items: Vec<ComposioToolkitItem> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut cursor: Option<String> = None;
+    let mut last_error: Option<String> = None;
+
+    for _page in 0..15 {
+        let url = match &cursor {
+            Some(c) if !c.is_empty() => format!("{}/api/v3/toolkits?limit=200&cursor={}", base, c),
+            _ => format!("{}/api/v3/toolkits?limit=200", base),
+        };
+        match client
+            .get(&url)
+            .header("x-api-key", cfg.composio_api_key.trim())
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+                Ok(json) => {
+                    let raw_list = json["items"]
+                        .as_array()
+                        .or_else(|| json.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    if raw_list.is_empty() {
+                        break;
+                    }
+                    for v in raw_list {
+                        let Some(slug) = v["slug"].as_str().map(|s| s.to_string()) else {
+                            continue;
+                        };
+                        if !seen.insert(slug.clone()) {
+                            continue;
+                        }
                         let name = v["name"].as_str().unwrap_or(&slug).to_string();
                         let desc = v["meta"]["description"]
                             .as_str()
@@ -774,12 +787,8 @@ pub async fn fetch_composio_catalog(data_dir: &Path) -> ComposioCatalogResponse 
                             .to_string();
                         let logo = v["meta"]["logo"].as_str().map(|s| s.to_string());
                         let tools_count = v["meta"]["tools_count"].as_u64();
-                        Some(ComposioToolkitItem {
-                            url: format!(
-                                "{}/api/v3/toolkits/{}",
-                                cfg.composio_base_url.trim_end_matches('/'),
-                                slug
-                            ),
+                        items.push(ComposioToolkitItem {
+                            url: format!("{}/api/v3/toolkits/{}", base, slug),
                             slug,
                             name,
                             description: desc,
@@ -791,55 +800,60 @@ pub async fn fetch_composio_catalog(data_dir: &Path) -> ComposioCatalogResponse 
                             logo,
                             tools_count,
                             live_from_api: true,
-                        })
-                    })
-                    .collect();
-                let live_count = items.len();
-                items.extend(stdio_presets);
-                return ComposioCatalogResponse {
-                    live_connected: true,
-                    source_note: format!(
-                        "Live Composio API connected ({} toolkits) + local MCP stdio servers.",
-                        live_count
-                    ),
-                    total: items.len(),
-                    items,
-                };
+                        });
+                    }
+                    let next = json["next_cursor"]
+                        .as_str()
+                        .or_else(|| json["nextCursor"].as_str())
+                        .map(|s| s.to_string())
+                        .filter(|s| !s.is_empty());
+                    if next.is_none() || next == cursor {
+                        break;
+                    }
+                    cursor = next;
+                }
+                Err(e) => {
+                    last_error = Some(format!("Unexpected JSON from Composio API: {}", e));
+                    break;
+                }
+            },
+            Ok(resp) => {
+                last_error = Some(format!(
+                    "Composio API returned HTTP {}; verify COMPOSIO_API_KEY.",
+                    resp.status().as_u16()
+                ));
+                break;
             }
-            let items = builtin_marketplace_catalog();
-            ComposioCatalogResponse {
-                live_connected: false,
-                source_note: "Composio API returned unexpected JSON; showing quick-add presets."
-                    .to_string(),
-                total: items.len(),
-                items,
-            }
-        }
-        Ok(resp) => {
-            let code = resp.status().as_u16();
-            let items = builtin_marketplace_catalog();
-            ComposioCatalogResponse {
-                live_connected: false,
-                source_note: format!(
-                    "Composio API returned HTTP {}; verify COMPOSIO_API_KEY. Showing quick-add presets.",
-                    code
-                ),
-                total: items.len(),
-                items,
+            Err(e) => {
+                last_error = Some(format!("Could not reach Composio API ({}).", e));
+                break;
             }
         }
-        Err(e) => {
-            let items = builtin_marketplace_catalog();
-            ComposioCatalogResponse {
-                live_connected: false,
-                source_note: format!(
-                    "Could not reach Composio API ({}); showing quick-add presets.",
-                    e
-                ),
-                total: items.len(),
-                items,
-            }
-        }
+    }
+
+    if !items.is_empty() {
+        let live_count = items.len();
+        items.extend(stdio_presets);
+        return ComposioCatalogResponse {
+            live_connected: true,
+            source_note: format!(
+                "Live Composio API connected ({} toolkits loaded) + local MCP stdio servers.",
+                live_count
+            ),
+            total: items.len(),
+            items,
+        };
+    }
+
+    let fallback = builtin_marketplace_catalog();
+    ComposioCatalogResponse {
+        live_connected: false,
+        source_note: format!(
+            "{} Showing quick-add presets.",
+            last_error.unwrap_or_else(|| "No toolkits returned.".to_string())
+        ),
+        total: fallback.len(),
+        items: fallback,
     }
 }
 

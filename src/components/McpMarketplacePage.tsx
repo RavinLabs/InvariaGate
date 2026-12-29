@@ -44,6 +44,7 @@ export function McpMarketplacePage({ onToast }: Props) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterMode>("all");
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(48);
 
   // Custom server form
   const [showCustomForm, setShowCustomForm] = useState(false);
@@ -231,6 +232,11 @@ export function McpMarketplacePage({ onToast }: Props) {
       );
     });
   }, [catalog, search, filter]);
+
+  const visibleCatalog = useMemo(
+    () => filteredCatalog.slice(0, visibleCount),
+    [filteredCatalog, visibleCount]
+  );
 
   const installedSlugs = useMemo(() => new Set(servers.map((s) => s.slug)), [servers]);
   const onlineCount = servers.filter((s) => s.status === "online").length;
@@ -551,8 +557,9 @@ export function McpMarketplacePage({ onToast }: Props) {
         {loading && !catalog ? (
           <div className="text-xs text-muted py-6 text-center">Loading marketplace...</div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-4">
-            {filteredCatalog.map((item) => {
+          <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-2">
+            {visibleCatalog.map((item) => {
               const added = installedSlugs.has(item.slug);
               return (
                 <div
@@ -562,7 +569,14 @@ export function McpMarketplacePage({ onToast }: Props) {
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        {item.transport === "stdio" ? (
+                        {item.logo ? (
+                          <img
+                            src={item.logo}
+                            alt=""
+                            className="w-4 h-4 rounded shrink-0 object-contain"
+                            loading="lazy"
+                          />
+                        ) : item.transport === "stdio" ? (
                           <Terminal className="w-4 h-4 text-info shrink-0" />
                         ) : (
                           <Zap className="w-4 h-4 text-accent shrink-0" />
@@ -605,6 +619,17 @@ export function McpMarketplacePage({ onToast }: Props) {
               );
             })}
           </div>
+          {filteredCatalog.length > visibleCount && (
+            <div className="flex justify-center pb-4 pt-1">
+              <button
+                onClick={() => setVisibleCount((c) => c + 48)}
+                className="px-4 py-2 rounded-lg text-xs font-medium bg-elevated border border-subtle text-primary hover:border-accent/60 transition-colors"
+              >
+                Show more ({filteredCatalog.length - visibleCount} remaining of {filteredCatalog.length})
+              </button>
+            </div>
+          )}
+          </>
         )}
       </div>
     </motion.div>
