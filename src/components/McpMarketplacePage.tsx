@@ -24,21 +24,17 @@ import {
 
 interface Props {
   onToast: (type: "info" | "success" | "warning" | "error", title: string, detail?: string) => void;
+  onOpenMcpSettings?: () => void;
 }
 
 type FilterMode = "all" | "composio" | "stdio" | "http";
 
-export function McpMarketplacePage({ onToast }: Props) {
+export function McpMarketplacePage({ onToast, onOpenMcpSettings }: Props) {
   const [config, setConfig] = useState<McpConfigMasked | null>(null);
   const [servers, setServers] = useState<McpServerEntry[]>([]);
   const [catalog, setCatalog] = useState<ComposioCatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshingCatalog, setRefreshingCatalog] = useState(false);
-
-  // Composio key form
-  const [apiKeyInput, setApiKeyInput] = useState("");
-  const [userIdInput, setUserIdInput] = useState("default");
-  const [savingKey, setSavingKey] = useState(false);
 
   // Marketplace search/filter
   const [search, setSearch] = useState("");
@@ -69,7 +65,6 @@ export function McpMarketplacePage({ onToast }: Props) {
         api.mcpFetchComposioCatalog(),
       ]);
       setConfig(cfg);
-      setUserIdInput(cfg.composio_user_id || "default");
       setServers(srvs);
       setCatalog(cat);
     } catch (err) {
@@ -86,31 +81,6 @@ export function McpMarketplacePage({ onToast }: Props) {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  const handleSaveConfig = async () => {
-    setSavingKey(true);
-    try {
-      const updated = await api.mcpSaveConfig({
-        composio_api_key: apiKeyInput.trim() ? apiKeyInput.trim() : undefined,
-        composio_user_id: userIdInput.trim() || "default",
-      });
-      setConfig(updated);
-      setApiKeyInput("");
-      setRefreshingCatalog(true);
-      const cat = await api.mcpFetchComposioCatalog();
-      setCatalog(cat);
-      onToast(
-        updated.composio_configured ? "success" : "info",
-        updated.composio_configured ? "Composio SDK key saved" : "Composio config updated",
-        cat.source_note
-      );
-    } catch (err) {
-      onToast("error", "Save failed", err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingKey(false);
-      setRefreshingCatalog(false);
-    }
-  };
 
   const handleRefreshCatalog = async () => {
     setRefreshingCatalog(true);
@@ -291,56 +261,25 @@ export function McpMarketplacePage({ onToast }: Props) {
         </div>
       </div>
 
-      {/* Composio Credentials Card */}
-      <div className="rounded-xl border border-subtle bg-panel p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-medium text-primary">
-            <KeyRound className="w-4 h-4 text-accent" />
-            Composio API Configuration
-          </div>
-          <span
-            className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${
-              config?.composio_configured
-                ? "bg-verified/10 text-verified border-verified/30"
-                : "bg-mismatch/10 text-mismatch border-mismatch/30"
-            }`}
-          >
-            {config?.composio_configured
-              ? `KEY SET (${config.composio_api_key_masked})`
-              : "COMPOSIO_API_KEY NOT SET"}
+      {/* Compact status link (API key configuration lives in Settings -> Providers -> MCP) */}
+      {!config?.composio_configured && onOpenMcpSettings && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mismatch/30 bg-mismatch/5 px-4 py-2.5 text-xs">
+          <span className="flex items-center gap-2 text-primary">
+            <KeyRound className="w-3.5 h-3.5 text-accent shrink-0" />
+            <span>
+              Add your <code className="font-mono text-info">COMPOSIO_API_KEY</code> in{" "}
+              <strong>Settings → Providers → MCP</strong> to unlock all 1,000+ live Composio toolkits.
+            </span>
           </span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-          <input
-            type="password"
-            value={apiKeyInput}
-            onChange={(e) => setApiKeyInput(e.target.value)}
-            placeholder={
-              config?.composio_configured
-                ? `Saved: ${config.composio_api_key_masked} (paste to replace)`
-                : "Enter COMPOSIO_API_KEY..."
-            }
-            className="px-3 py-2 rounded-lg text-xs bg-canvas border border-subtle text-primary placeholder:text-muted focus:outline-none focus:border-accent"
-          />
-          <input
-            type="text"
-            value={userIdInput}
-            onChange={(e) => setUserIdInput(e.target.value)}
-            placeholder="Composio User ID (default)"
-            className="px-3 py-2 rounded-lg text-xs bg-canvas border border-subtle text-primary placeholder:text-muted focus:outline-none focus:border-accent"
-          />
           <button
-            onClick={() => void handleSaveConfig()}
-            disabled={savingKey}
-            className="px-4 py-2 rounded-lg text-xs font-medium bg-accent text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+            type="button"
+            onClick={onOpenMcpSettings}
+            className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/15 transition-colors"
           >
-            {savingKey ? "Saving..." : "Save & Sync Composio"}
+            Configure Key
           </button>
         </div>
-        {catalog?.source_note && (
-          <p className="text-[11px] text-muted">{catalog.source_note}</p>
-        )}
-      </div>
+      )}
 
       {/* Custom Add MCP Server Form */}
       {showCustomForm && (

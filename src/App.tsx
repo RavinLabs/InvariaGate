@@ -42,6 +42,7 @@ import { LiveInboxRail } from "./components/LiveInboxRail";
 import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { McpMarketplacePage } from "./components/McpMarketplacePage";
+import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
@@ -142,6 +143,7 @@ export default function App() {
   const [workflowsOpen, setWorkflowsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  const [providerTab, setProviderTab] = useState<"llm" | "mcp">("llm");
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
     "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
@@ -1205,7 +1207,15 @@ export default function App() {
           ) : !settingsOpen && toolsOpen ? (
             <ToolsExplorerPage onToast={pushToast} />
           ) : !settingsOpen && mcpOpen ? (
-            <McpMarketplacePage onToast={pushToast} />
+            <McpMarketplacePage
+              onToast={pushToast}
+              onOpenMcpSettings={() => {
+                setMcpOpen(false);
+                setSettingsTab("providers");
+                setProviderTab("mcp");
+                setSettingsOpen(true);
+              }}
+            />
           ) : settingsOpen ? (
             <motion.div
               key="inline-settings"
@@ -1256,10 +1266,45 @@ export default function App() {
               {/* Right Settings Content Pane */}
               <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
                 <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/70 px-5">
-                  <h2 className="text-sm font-semibold text-primary">
-                    {settingsTab === "providers"
-                      ? "Connected Providers"
-                      : settingsTab === "databases"
+                  {settingsTab === "providers" ? (
+                    <div
+                      role="tablist"
+                      aria-label="Provider type"
+                      className="relative inline-flex items-center rounded-xl border border-subtle bg-elevated/70 p-0.5"
+                    >
+                      {(
+                        [
+                          { id: "llm", label: "LLM Providers" },
+                          { id: "mcp", label: "MCP Providers" },
+                        ] as const
+                      ).map((tab) => {
+                        const active = providerTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setProviderTab(tab.id)}
+                            className={`relative z-10 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                              active ? "text-primary" : "text-muted hover:text-primary"
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="providerKindSlide"
+                                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                className="absolute inset-0 -z-10 rounded-lg border border-subtle bg-panel shadow-sm"
+                              />
+                            )}
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <h2 className="text-sm font-semibold text-primary">
+                      {settingsTab === "databases"
                         ? "Database Connections"
                         : settingsTab === "integrations"
                           ? "Multi-Company Tenants & SaaS Connectors"
@@ -1270,7 +1315,8 @@ export default function App() {
                               : settingsTab === "policy"
                                 ? "Policy-as-Code (invariants.json)"
                                 : "Data & Local Storage"}
-                  </h2>
+                    </h2>
+                  )}
                   <button
                     onClick={() => setSettingsOpen(false)}
                     className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
@@ -1282,7 +1328,7 @@ export default function App() {
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-y-auto p-5 text-xs">
-                  {settingsTab === "providers" && (
+                  {settingsTab === "providers" && providerTab === "llm" && (
                     <ProviderSetupPanel
                       onToast={pushToast}
                       onInventoryChange={(next) => {
@@ -1302,6 +1348,20 @@ export default function App() {
                         }
                         setActiveInventoryId(familyId);
                         if (model) setActiveModel(model);
+                      }}
+                    />
+                  )}
+
+                  {settingsTab === "providers" && providerTab === "mcp" && (
+                    <McpProvidersPanel
+                      onToast={pushToast}
+                      onOpenMarketplace={() => {
+                        setSettingsOpen(false);
+                        setHistoryOpen(false);
+                        setHealthOpen(false);
+                        setWorkflowsOpen(false);
+                        setToolsOpen(false);
+                        setMcpOpen(true);
                       }}
                     />
                   )}
