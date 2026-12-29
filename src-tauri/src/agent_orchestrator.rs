@@ -763,10 +763,10 @@ pub async fn run_autonomous_worker(
     let mut final_answer = String::new();
     let mut rounds_used: u32 = 0;
 
-    for round in 0..8 {
+    for round in 0..10 {
         rounds_used += 1;
         let round_t0 = Instant::now();
-        let force_final_summary = round == 7;
+        let force_final_summary = round == 9;
         let body = json!({
             "model": model,
             "messages": messages,

@@ -376,11 +376,25 @@ export default function App() {
             );
             setWaitingJobs((prev) => {
               if (prev.some((j) => j.id === incoming.job_id)) return prev;
+              const contextLines = [
+                `[INBOUND EVENT]`,
+                `channel: ${incoming.channel}`,
+                `tenant_id: ${incoming.tenant_id}`,
+                `priority: ${incoming.priority}`,
+                incoming.thread_id ? `thread_id: ${incoming.thread_id}` : null,
+                incoming.sender_email ? `sender_email: ${incoming.sender_email}` : null,
+                incoming.sender_name ? `sender_name: ${incoming.sender_name}` : null,
+                incoming.sender_id ? `sender_id: ${incoming.sender_id}` : null,
+                `verified_user: ${Boolean(incoming.verified_user)}`,
+                ``,
+                `message:`,
+                incoming.message
+              ].filter((line) => line !== null);
               const next: QueuedJob = {
                 id: incoming.job_id,
                 title: `[${incoming.channel.toUpperCase()}] ${incoming.message.slice(0, 48)}`,
                 chaosMode,
-                userRequest: incoming.message,
+                userRequest: contextLines.join("\n"),
                 priority: prioNum,
                 enqueuedAt: Date.now()
               };
