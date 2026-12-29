@@ -18,7 +18,7 @@
   <img alt="Rust 1.101" src="https://img.shields.io/badge/Rust-1.101+-000000?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" />
   <img alt="Benchmark 8/8 PASS" src="https://img.shields.io/badge/Benchmark-8%2F8%20PASS-10b981?style=flat-square" />
-  <img alt="Rust Tests 39/39 + 4 E2E" src="https://img.shields.io/badge/Rust%20Tests-39%2F39%20%2B%204%20E2E-10b981?style=flat-square" />
+  <img alt="Rust Tests 50/50 + 4 E2E" src="https://img.shields.io/badge/Rust%20Tests-50%2F50%20%2B%204%20E2E-10b981?style=flat-square" />
   <img alt="Security Probes 15/15" src="https://img.shields.io/badge/Security%20Probes-15%2F15%20PASS-06b6d4?style=flat-square" />
   <img alt="Docker-less Offline" src="https://img.shields.io/badge/Runtime-Offline%20%7C%20Zero%20Docker-8b5cf6?style=flat-square" />
 </p>
@@ -54,7 +54,7 @@ Every number below is measured live by running `npm run benchmark` against this 
 
 | SLA Gate | Measured Result | Threshold | Status |
 | --- | --- | --- | --- |
-| **Rust Unit Tests** (`cargo test --lib`) | `39 passed / 0 failed` | `>= 37 passed, 0 failed` | PASS |
+| **Rust Unit Tests** (`cargo test --lib`) | `50 passed / 0 failed` | `>= 37 passed, 0 failed` | PASS |
 | **Rust E2E Tests** (`e2e_monitor.rs`) | `4 passed / 0 failed` | `4 passed, 0 failed` | PASS |
 | **Vitest Frontend & SDK Tests** | `21 passed / 0 failed` | `>= 21 passed, 0 failed` | PASS |
 | **InvariaGate Silent Success Rate** | **`0.0%`** (Baseline: `100.0%`) | `<= 0.0%` | PASS |
@@ -93,6 +93,12 @@ InvariaGate is **B2B enterprise and developer infrastructure**, NOT a consumer c
 | **SaaS / DevOps (`cloudgrid`)** | `$50` auto-cap, RBAC role guards (`admin`/`owner` blocked), guarded live PTY terminal commands |
 | **E-Commerce (`cartflow`)** | `$250` auto-cap, live Shopify/Stripe HTTPS connectors, high-value refund holds in HITL |
 | **Any Custom Domain (`workflows.rs`)** | HR, Healthcare, Logistics, Internal Ops via generic rules (`lte`, `gte`, `eq`, `neq`, `not_in`) persisted in `workflows.db` |
+| **Personal & Business Email (`ingest.rs` + MCP)** | Inbound webhooks (14 normalizers + custom slugs) or **Gmail / Outlook via Composio MCP Marketplace** (`@composio/core`), screened autonomously with pause-only-on-risk HITL approval |
+
+### MCP Marketplace, `@composio/core` & Autonomous Workers
+- **1,000+ Live Composio Toolkits + MCP `stdio`:** Paginated sync from `backend.composio.dev/api/v3/toolkits` with real logos, search, filters (`All` / `Composio` / `MCP stdio` / `HTTP / SSE`), and **Show more** pagination (`src-tauri/src/mcp_registry.rs`, `src/components/McpMarketplacePage.tsx`).
+- **Settings -> Providers Sliding Toggle:** Clean Framer Motion **`LLM Providers` / `MCP Providers`** switch hosting both LLM key setup and `COMPOSIO_API_KEY` configuration (`src/components/McpProvidersPanel.tsx`).
+- **Live Callable MCP Tools Inside Workers:** Every autonomous Worker receives the live list of enabled MCP servers in its system prompt and can invoke `mcp_list_servers`, `mcp_list_server_tools`, and `mcp_call_tool` (plus `inbox_list_recent`, `reply_list_channels`, `workflow_list_runs`, and `reply_compose_and_dispatch`). Mutating or high-risk MCP calls automatically pause into `hitl_queue` and hold the Worker idle until human approval.
 
 ---
 
