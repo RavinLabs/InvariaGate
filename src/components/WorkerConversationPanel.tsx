@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowRight,
   Brain,
   ChevronDown,
   ChevronRight,
@@ -50,6 +51,7 @@ interface WorkerConversationPanelProps {
   provider?: string;
   isRunning: boolean;
   result?: AgentRunResult | null;
+  onOpenApprovalQueue?: (traceId?: string | null) => void;
 }
 
 function formatDuration(ms?: number): string {
@@ -144,7 +146,8 @@ export function WorkerConversationPanel({
   prompt,
   provider,
   isRunning,
-  result
+  result,
+  onOpenApprovalQueue
 }: WorkerConversationPanelProps) {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [workOpen, setWorkOpen] = useState(true);
@@ -795,16 +798,28 @@ export function WorkerConversationPanel({
           )}
 
           {result?.paused_for_hitl && !isRunning && (
-            <div className="flex items-start gap-2 rounded-xl border border-blocked/45 bg-blocked/12 px-3 py-2 text-[11px] text-blocked">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <div className="space-y-0.5">
-                <div className="font-semibold">
-                  Paused for Human Approval{result.verdict ? ` · ${result.verdict}` : ""}
-                </div>
-                <div className="text-primary/80">
-                  Open the <strong>Approval Queue</strong> in the right sidebar to inspect the full Before / Expected / Actual DB diff and decide.
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-blocked/45 bg-blocked/12 px-3 py-2 text-[11px] text-blocked">
+              <div className="flex min-w-0 items-start gap-2">
+                <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="font-semibold">
+                    Paused for Human Approval{result.verdict ? ` · ${result.verdict}` : ""}
+                  </div>
+                  <div className="text-primary/80">
+                    Inspect the Before / Expected / Actual DB diff and decide to continue.
+                  </div>
                 </div>
               </div>
+              {onOpenApprovalQueue && (
+                <button
+                  type="button"
+                  onClick={() => onOpenApprovalQueue(result.trace_id)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blocked/50 bg-panel px-2.5 py-1 text-[10.5px] font-semibold text-primary shadow-sm transition hover:border-accent hover:text-accent"
+                >
+                  Open Approval Queue
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
             </div>
           )}
 

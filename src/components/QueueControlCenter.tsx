@@ -64,6 +64,7 @@ interface QueueControlCenterProps {
   onEnqueueSample: () => void;
   onEnqueueBatch?: (count: number) => void;
   onSelectWorker?: (slot: number, traceId?: string) => void;
+  onOpenApprovalQueue?: (traceId?: string | null) => void;
   onResolveHitl: (
     id: string,
     decision: "approve" | "reject" | "retry",
@@ -152,6 +153,7 @@ export function QueueControlCenter({
   onEnqueueSample,
   onEnqueueBatch,
   onSelectWorker,
+  onOpenApprovalQueue,
   onResolveHitl
 }: QueueControlCenterProps) {
   const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
@@ -530,6 +532,7 @@ export function QueueControlCenter({
             provider={slotActive?.provider ?? slotLast?.agentResult?.provider ?? activeProvider}
             isRunning={Boolean(slotActive)}
             result={slotActive ? null : slotLast?.agentResult ?? null}
+            onOpenApprovalQueue={onOpenApprovalQueue}
           />
         );
       })()}

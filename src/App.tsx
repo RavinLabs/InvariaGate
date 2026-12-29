@@ -598,13 +598,40 @@ export default function App() {
     decision: "approve" | "reject" | "retry",
     reviewerNote?: string
   ) => {
-    await api.resolveHitlItem(
+    const resolved = await api.resolveHitlItem(
       id,
       decision,
       reviewerNote || `Resolved in workbench (${decision})`
     );
     pushToast(decision === "approve" ? "success" : "warning", `HITL ${decision}`, id);
     await refreshAll();
+
+    // Auto-resume the agent right where it left off after human approval/decision!
+    const pausedSlot = Object.values(slotHistory).find(
+      (s) => s.traceId && s.traceId === resolved.trace_id
+    );
+    const resumePrompt = [
+      `[CONTINUATION AFTER HUMAN REVIEW]`,
+      `Trace: ${resolved.trace_id}`,
+      `Human decision: ${decision.toUpperCase()}`,
+      reviewerNote ? `Reviewer note: ${reviewerNote}` : null,
+      pausedSlot?.prompt ? `Original request: ${pausedSlot.prompt}` : null,
+      `Confirm the current state from the database using read-only tools and write a concise final closing summary for the customer.`
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    setWaitingJobs((prev) => [
+      {
+        id: `resume_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        title: `Resume: ${pausedSlot?.title ?? resolved.trace_id}`,
+        chaosMode: "NONE",
+        userRequest: resumePrompt,
+        priority: 0,
+        enqueuedAt: Date.now()
+      },
+      ...prev
+    ]);
   };
 
   const toggleThemeAnimated = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -1420,15 +1447,11 @@ export default function App() {
                   .catch(() => {});
               }
             }}
+            onOpenApprovalQueue={() => {
+              openDrawerTab("hitl");
+            }}
             onResolveHitl={(id, decision, reviewerNote) => {
-              void api.resolveHitlItem(id, decision, reviewerNote).then(() => {
-                pushToast(
-                  decision === "approve" ? "success" : "warning",
-                  `Job ${decision.toUpperCase()}`,
-                  id
-                );
-                void refreshAll();
-              });
+              void handleHitl(id, decision, reviewerNote);
             }}
           />
           </main>
