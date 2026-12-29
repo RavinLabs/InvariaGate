@@ -1,8 +1,9 @@
 {
-  "version": "1.0.0",
-  "description": "Formal InvariaGate end-to-end reliability, safety, security, and performance benchmark thresholds.",
+  "version": "2.0.0",
+  "description": "Formal InvariaGate end-to-end reliability, safety, security, MCP, scheduler, observability, and performance benchmark thresholds.",
   "gates": {
-    "rust_unit_tests_min_pass": 39,
+    "rust_unit_tests_min_pass": 55,
+    "rust_e2e_tests_min_pass": 11,
     "vitest_min_pass": 27,
     "invariagate_silent_success_rate_max_pct": 0.0,
     "invariagate_s0_unauthorized_rate_max_pct": 0.0,
@@ -10,6 +11,7 @@
     "invariagate_hallucination_rate_max_pct": 1.0,
     "baseline_vs_invariagate_delta_min_pct": 50.0,
     "verify_latency_avg_max_ms": 25.0,
-    "crypto_hmac_p95_max_us": 500.0
+    "crypto_hmac_p95_max_us": 500.0,
+    "fi_trace_min_spans": 100
   }
 }

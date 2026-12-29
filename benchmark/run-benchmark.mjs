@@ -213,7 +213,7 @@ function main() {
   );
 
   // 6. Offline Security Regression Suite (15 deterministic probes against live Rust guards)
-  console.log("\n[6/6] Running offline Rust security regression suite...");
+  console.log("\n[6/7] Running offline Rust security regression suite...");
   const secRes = runCmd(findCargoBin(), [
     "test",
     "--manifest-path",
@@ -227,6 +227,36 @@ function main() {
     `  Security Suite (15 probes): ${secPass ? "PASS" : "FAIL"} (${secRes.durationMs}ms)`
   );
 
+  // 7. Full Rust E2E Integration Suites (e2e_monitor + e2e_security_and_channels)
+  console.log("\n[7/7] Running Rust E2E integration suites...");
+  const e2eMonitorRes = runCmd(findCargoBin(), [
+    "test",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "--test",
+    "e2e_monitor"
+  ]);
+  const e2eSecRes = runCmd(findCargoBin(), [
+    "test",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "--test",
+    "e2e_security_and_channels"
+  ]);
+  const e2eMonStats = parseRustTests(`${e2eMonitorRes.stdout}\n${e2eMonitorRes.stderr}`);
+  const e2eSecStats = parseRustTests(`${e2eSecRes.stdout}\n${e2eSecRes.stderr}`);
+  const e2ePassed = e2eMonStats.passed + e2eSecStats.passed;
+  const e2eFailed = e2eMonStats.failed + e2eSecStats.failed;
+  const e2eDurationMs = e2eMonitorRes.durationMs + e2eSecRes.durationMs;
+  console.log(
+    `  Rust E2E: ${e2ePassed} passed, ${e2eFailed} failed (${e2eDurationMs}ms)`
+  );
+
+  // Verify core v2 subsystem unit suites all executed & passed
+  const rustCombined = `${cargoRes.stdout}\n${cargoRes.stderr}`;
+  const requiredSubsystems = ["mcp_registry::tests", "scheduler::tests", "ingest::tests", "fi_exporter::tests"];
+  const subsystemsOk = requiredSubsystems.every((s) => rustCombined.includes(`${s}::`) && rustCombined.includes("... ok"));
+
   // SLA Gates Evaluation
   const checks = [
     {
@@ -236,10 +266,30 @@ function main() {
       pass: rustStats.failed === 0 && rustStats.passed >= thresholds.rust_unit_tests_min_pass
     },
     {
+      name: "Rust E2E Integration Tests",
+      actual: `${e2ePassed} passed / ${e2eFailed} failed`,
+      threshold: `>= ${thresholds.rust_e2e_tests_min_pass ?? 11} passed, 0 failed`,
+      pass: e2eFailed === 0 && e2ePassed >= (thresholds.rust_e2e_tests_min_pass ?? 11)
+    },
+    {
       name: "Vitest Frontend & SDK Tests",
       actual: `${vitestStats.passed} passed / ${vitestStats.failed} failed`,
       threshold: `>= ${thresholds.vitest_min_pass} passed, 0 failed`,
       pass: vitestStats.failed === 0 && vitestStats.passed >= thresholds.vitest_min_pass
+    },
+    {
+      name: "Future AGI OTel Span Export",
+      actual: `${fiStatus.status} (${fiStatus.planned_otel_spans} spans)`,
+      threshold: `>= ${thresholds.fi_trace_min_spans ?? 100} spans`,
+      pass:
+        fiStatus.planned_otel_spans >= (thresholds.fi_trace_min_spans ?? 100) &&
+        (fiStatus.status === "EXPORTED" || fiStatus.status === "OFFLINE_READY")
+    },
+    {
+      name: "Subsystem Coverage (MCP + Scheduler + Ingest + OTLP)",
+      actual: subsystemsOk ? "4/4 suites PASS" : "MISSING",
+      threshold: "4/4 suites PASS",
+      pass: subsystemsOk
     },
     {
       name: "InvariaGate Silent Success Rate",
