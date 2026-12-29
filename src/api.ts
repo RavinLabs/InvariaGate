@@ -201,6 +201,10 @@ export const api = {
       chaosMode: params.chaos_mode ?? null,
       model: params.model ?? null
     }),
+  listInboundEvents: (limit = 50) => invoke<InboundEvent[]>("list_inbound_events", { limit }),
+  clearInboundEvents: () => invoke<void>("clear_inbound_events"),
+  submitInboundEvent: (channel: string | null, payload: Record<string, unknown>) =>
+    invoke<InboundAcceptResponse>("submit_inbound_event", { channel, payload }),
   openuiCaseChat: (params: {
     conversationId: string;
     traceId?: string | null;
@@ -761,4 +765,35 @@ export interface AgentRunResult {
   paused_for_hitl: boolean;
   error?: string | null;
   events: AgentStreamEvent[];
+}
+
+export interface InboundEvent {
+  job_id: string;
+  tenant_id: string;
+  channel: string;
+  thread_id?: string | null;
+  sender_id?: string | null;
+  sender_email?: string | null;
+  sender_name?: string | null;
+  verified_user: boolean;
+  message: string;
+  priority: "P0" | "P1" | "P2" | string;
+  signature_valid?: boolean | null;
+  status: string;
+  raw_payload: string;
+  created_at: string;
+}
+
+export interface InboundAcceptResponse {
+  accepted: boolean;
+  job_id: string;
+  tenant_id: string;
+  channel: string;
+  thread_id?: string | null;
+  priority: string;
+  verified_user: boolean;
+  signature_valid?: boolean | null;
+  status: string;
+  received_at: string;
+  challenge?: string | null;
 }

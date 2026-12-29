@@ -6,6 +6,7 @@ pub mod copilot_agent;
 pub mod db;
 pub mod db_connectors;
 pub mod guard_gateway;
+pub mod ingest;
 pub mod integrations;
 pub mod ledger;
 pub mod models;
@@ -1064,6 +1065,49 @@ async fn run_autonomous_worker(
 }
 
 #[tauri::command]
+fn list_inbound_events(limit: Option<usize>) -> Result<Vec<ingest::InboundEvent>, String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::list_recent(&conn, limit.unwrap_or(50))
+}
+
+#[tauri::command]
+fn clear_inbound_events() -> Result<(), String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::clear_events(&conn)
+}
+
+#[tauri::command]
+fn submit_inbound_event(
+    state: State<'_, AppState>,
+    channel: Option<String>,
+    payload: serde_json::Value,
+) -> Result<ingest::InboundAcceptResponse, String> {
+    let (ev, challenge) = ingest::parse_platform_payload(channel.as_deref(), &payload, Some(true))?;
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::save_event(&conn, &ev)?;
+    if challenge.is_none() {
+        stream_server::publish_event(
+            &state.event_tx,
+            "inbound_request",
+            &serde_json::to_value(&ev).unwrap_or_default(),
+        );
+    }
+    Ok(ingest::InboundAcceptResponse {
+        accepted: true,
+        job_id: ev.job_id,
+        tenant_id: ev.tenant_id,
+        channel: ev.channel,
+        thread_id: ev.thread_id,
+        priority: ev.priority,
+        verified_user: ev.verified_user,
+        signature_valid: ev.signature_valid,
+        status: ev.status,
+        received_at: ev.created_at,
+        challenge,
+    })
+}
+
+#[tauri::command]
 fn interrupt_worker_job(
     state: State<'_, AppState>,
     job_id: String,
@@ -1267,6 +1311,9 @@ pub fn run() {
             upload_cloud_artifact,
             openui_case_chat,
             run_autonomous_worker,
+            list_inbound_events,
+            clear_inbound_events,
+            submit_inbound_event,
             interrupt_worker_job,
             save_worker_checkpoint,
             list_worker_checkpoints,

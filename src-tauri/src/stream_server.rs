@@ -4,7 +4,7 @@ use crate::rest_adapter::{execute_rest_target, RestTargetRequest};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        Path as AxumPath, State,
     },
     http::{header, HeaderValue, StatusCode},
     response::sse::{Event, KeepAlive, Sse},
@@ -288,6 +288,85 @@ async fn reply_dispatch_handler(
     (code, Json(serde_json::to_value(res).unwrap_or(json!({}))))
 }
 
+async fn ingest_recent_handler(State(state): State<StreamState>) -> Json<Value> {
+    let db_path = state
+        .ledger_path
+        .parent()
+        .map(|p| p.join("inbound_events.db"))
+        .unwrap_or_else(|| PathBuf::from("inbound_events.db"));
+    match crate::ingest::open_db(&db_path).and_then(|c| crate::ingest::list_recent(&c, 50)) {
+        Ok(list) => Json(json!({ "events": list })),
+        Err(e) => Json(json!({ "events": [], "error": e })),
+    }
+}
+
+async fn ingest_endpoints_handler() -> Json<Value> {
+    Json(crate::ingest::channel_endpoints(&format!("http://{}", STREAM_ADDR)))
+}
+
+async fn ingest_common(
+    state: StreamState,
+    channel_hint: Option<String>,
+    body: Value,
+) -> (StatusCode, Json<Value>) {
+    match crate::ingest::parse_platform_payload(channel_hint.as_deref(), &body, None) {
+        Ok((ev, challenge)) => {
+            let db_path = state
+                .ledger_path
+                .parent()
+                .map(|p| p.join("inbound_events.db"))
+                .unwrap_or_else(|| PathBuf::from("inbound_events.db"));
+            if let Ok(conn) = crate::ingest::open_db(&db_path) {
+                let _ = crate::ingest::save_event(&conn, &ev);
+            }
+            if let Some(ch) = challenge {
+                return (StatusCode::OK, Json(json!({ "challenge": ch })));
+            }
+            publish_event(
+                &state.tx,
+                "inbound_request",
+                &serde_json::to_value(&ev).unwrap_or_default(),
+            );
+            let resp = crate::ingest::InboundAcceptResponse {
+                accepted: true,
+                job_id: ev.job_id,
+                tenant_id: ev.tenant_id,
+                channel: ev.channel,
+                thread_id: ev.thread_id,
+                priority: ev.priority,
+                verified_user: ev.verified_user,
+                signature_valid: ev.signature_valid,
+                status: ev.status,
+                received_at: ev.created_at,
+                challenge: None,
+            };
+            (
+                StatusCode::ACCEPTED,
+                Json(serde_json::to_value(resp).unwrap_or_default()),
+            )
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "accepted": false, "error": e })),
+        ),
+    }
+}
+
+async fn ingest_universal_handler(
+    State(state): State<StreamState>,
+    Json(body): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    ingest_common(state, None, body).await
+}
+
+async fn ingest_channel_handler(
+    State(state): State<StreamState>,
+    AxumPath(channel): AxumPath<String>,
+    Json(body): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    ingest_common(state, Some(channel), body).await
+}
+
 pub fn build_router(state: StreamState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
@@ -306,6 +385,10 @@ pub fn build_router(state: StreamState) -> Router {
         .route("/api/v1/compliance/report", get(compliance_report_handler))
         .route("/api/v1/reply/channels", get(reply_channels_handler))
         .route("/api/v1/reply/dispatch", post(reply_dispatch_handler))
+        .route("/api/v1/ingest", post(ingest_universal_handler))
+        .route("/api/v1/ingest/recent", get(ingest_recent_handler))
+        .route("/api/v1/ingest/endpoints", get(ingest_endpoints_handler))
+        .route("/api/v1/ingest/:channel", post(ingest_channel_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
         .with_state(state)

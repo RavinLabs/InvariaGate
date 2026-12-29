@@ -30,12 +30,14 @@ import {
   X,
   XCircle
 } from "lucide-react";
-import { api } from "./api";
+import { api, type InboundEvent } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
 import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import { HitlInspectorCard } from "./components/HitlInspectorCard";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
+import { InboundGatewayPanel } from "./components/InboundGatewayPanel";
+import { LiveInboxRail } from "./components/LiveInboxRail";
 import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
@@ -58,9 +60,7 @@ import {
   loadInventory,
   type SavedProviderEntry
 } from "./components/ProviderSetupPanel";
-import { ScenarioSidebarList } from "./components/ScenarioSidebarList";
 import {
-  clearCustomScenarios,
   loadCustomScenarios,
   parseScenarioDataset,
   saveCustomScenarios
@@ -170,6 +170,7 @@ export default function App() {
   const [provider, setProvider] = useState("");
   const [chaosMode, setChaosMode] = useState("502_HTML");
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const [inboundEvents, setInboundEvents] = useState<InboundEvent[]>([]);
   const [customScenarios, setCustomScenarios] = useState<Scenario[]>(() => loadCustomScenarios());
   const allScenarios = [...customScenarios, ...scenarios];
   const [selected, setSelected] = useState<Scenario | null>(null);
@@ -317,7 +318,7 @@ export default function App() {
 
   const refreshAll = async () => {
     try {
-      const [sc, h, tr, ld, lv, pr, pol, snap] = await Promise.all([
+      const [sc, h, tr, ld, lv, pr, pol, snap, inb] = await Promise.all([
         api.listScenarios(),
         api.listHitlQueue("pending"),
         api.listTraces(40),
@@ -325,9 +326,11 @@ export default function App() {
         api.verifyLedger(),
         api.detectProviders(),
         api.getPolicy(),
-        api.getStateSnapshot()
+        api.getStateSnapshot(),
+        api.listInboundEvents(50).catch(() => [] as InboundEvent[])
       ]);
       setScenarios(sc);
+      setInboundEvents(inb);
       setHitl(h);
       setTraces(tr);
       setLedger(ld);
@@ -357,10 +360,43 @@ export default function App() {
       es.addEventListener("monitor", (ev) => {
         setLiveSync("live");
         try {
-          const parsed = JSON.parse((ev as MessageEvent).data) as { event?: string };
+          const parsed = JSON.parse((ev as MessageEvent).data) as {
+            event?: string;
+            data?: InboundEvent;
+          };
           if (parsed.event) setLastLiveEvent(parsed.event);
           // Never fire 8 SQLite/IPC queries on fine-grained live agent stream events
           if (parsed.event === "agent_stream") return;
+          // Auto-enqueue real external inbound requests arriving via POST /api/v1/ingest!
+          if (parsed.event === "inbound_request" && parsed.data?.job_id) {
+            const incoming = parsed.data;
+            const prioNum = incoming.priority === "P0" ? 0 : incoming.priority === "P1" ? 1 : 2;
+            setInboundEvents((prev) =>
+              prev.some((x) => x.job_id === incoming.job_id) ? prev : [incoming, ...prev]
+            );
+            setWaitingJobs((prev) => {
+              if (prev.some((j) => j.id === incoming.job_id)) return prev;
+              const next: QueuedJob = {
+                id: incoming.job_id,
+                title: `[${incoming.channel.toUpperCase()}] ${incoming.message.slice(0, 48)}`,
+                chaosMode,
+                userRequest: incoming.message,
+                priority: prioNum,
+                enqueuedAt: Date.now()
+              };
+              return [...prev, next].sort((a, b) => {
+                const pa = a.priority ?? 2;
+                const pb = b.priority ?? 2;
+                return pa !== pb ? pa - pb : a.enqueuedAt - b.enqueuedAt;
+              });
+            });
+            pushToast(
+              "info",
+              `Inbound ${incoming.channel.toUpperCase()} (${incoming.priority})`,
+              `${incoming.sender_email ?? incoming.tenant_id} -> queued`
+            );
+            return;
+          }
         } catch {
           // ignore
         }
@@ -985,7 +1021,7 @@ export default function App() {
                 }`}
               >
                 <ListChecks className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Scenarios</span>
+                <span className="hidden sm:inline">Inbox</span>
               </button>
             )}
             <h1 className="truncate text-sm font-semibold">
@@ -1231,6 +1267,7 @@ export default function App() {
 
                   {settingsTab === "webhooks" && (
                     <>
+                      <InboundGatewayPanel onToast={pushToast} />
                       <WebhooksSettingsPanel onToast={pushToast} />
                       <ReplyChannelsPanel onToast={pushToast} />
                       <CloudStoragePanel onToast={pushToast} />
@@ -1326,15 +1363,57 @@ export default function App() {
               >
                 <div className="flex min-h-0 w-[268px] flex-1 flex-col p-2.5 pr-1">
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-subtle/80 bg-panel/75 shadow-sm">
-                  <ScenarioSidebarList
-                    scenarios={allScenarios}
-                    selectedId={selected?.id}
-                    customCount={customScenarios.length}
-                    onSelect={(sc) => {
-                      setSelected(sc);
-                      setChaosMode(sc.default_chaos);
-                      enqueueScenarioJob(sc);
-                      pushToast("info", "Queued Scenario", `${sc.title} · ${sc.default_chaos}`);
+                  <LiveInboxRail
+                    events={inboundEvents}
+                    onRefresh={() => {
+                      void api
+                        .listInboundEvents(50)
+                        .then((rows) => setInboundEvents(rows))
+                        .catch(() => {});
+                    }}
+                    onClear={() => {
+                      void api
+                        .clearInboundEvents()
+                        .then(() => {
+                          setInboundEvents([]);
+                          pushToast("info", "Cleared Live Inbox");
+                        })
+                        .catch((e) => pushToast("error", "Clear failed", String(e)));
+                    }}
+                    onSelectEvent={(ev) => {
+                      const prioNum = ev.priority === "P0" ? 0 : ev.priority === "P1" ? 1 : 2;
+                      setWaitingJobs((prev) =>
+                        [
+                          ...prev,
+                          {
+                            id: `requeue_${ev.job_id}_${Date.now()}`,
+                            title: `[${ev.channel.toUpperCase()}] ${ev.message.slice(0, 48)}`,
+                            chaosMode,
+                            userRequest: ev.message,
+                            priority: prioNum,
+                            enqueuedAt: Date.now()
+                          }
+                        ].sort((a, b) => {
+                          const pa = a.priority ?? 2;
+                          const pb = b.priority ?? 2;
+                          return pa !== pb ? pa - pb : a.enqueuedAt - b.enqueuedAt;
+                        })
+                      );
+                      pushToast("info", `Queued from ${ev.channel.toUpperCase()}`, ev.priority);
+                    }}
+                    onSubmitNew={async (channel, tenantId, email, message) => {
+                      const res = await api.submitInboundEvent(channel, {
+                        tenant_id: tenantId,
+                        channel,
+                        thread_id: `tkt_${Date.now().toString().slice(-5)}`,
+                        sender: { email: email || undefined, verified_user: Boolean(email) },
+                        message
+                      });
+                      pushToast(
+                        "success",
+                        `Ingested ${res.channel.toUpperCase()} (${res.priority})`,
+                        res.job_id
+                      );
                     }}
                     onImportFile={(file) => {
                       void file.text().then((text) => {
@@ -1345,26 +1424,27 @@ export default function App() {
                             saveCustomScenarios(next);
                             return next;
                           });
+                          for (const sc of res.scenarios) {
+                            enqueueScenarioJob(sc);
+                          }
                           pushToast(
                             "success",
-                            `Imported ${res.scenarios.length} scenarios`,
-                            res.errors.length > 0 ? `${res.errors.length} row warnings` : file.name
+                            `Imported & queued ${res.scenarios.length} requests`,
+                            file.name
                           );
                         } else {
-                          pushToast(
-                            "error",
-                            "Import Failed",
-                            res.errors[0] ?? "No valid rows found."
-                          );
+                          pushToast("error", "Import Failed", res.errors[0] ?? "No valid rows.");
                         }
                       });
                     }}
-                    onClearCustom={() => {
-                      clearCustomScenarios();
-                      setCustomScenarios([]);
-                      pushToast("info", "Cleared imported scenarios");
+                    onOpenSettingsWebhooks={() => {
+                      setHistoryOpen(false);
+                      setHealthOpen(false);
+                      setWorkflowsOpen(false);
+                      setToolsOpen(false);
+                      setSettingsTab("webhooks");
+                      setSettingsOpen(true);
                     }}
-                    onResetDb={() => void api.resetSeedState().then(() => refreshAll())}
                   />
                   </div>
                 </div>
