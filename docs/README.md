@@ -39,6 +39,8 @@ flowchart LR
 - [SECURITY-GATEWAY-AND-REGRESSION.md](backend/SECURITY-GATEWAY-AND-REGRESSION.md) - Fail-closed kill switch, sliding-window rate limiter, prompt-injection/SSRF/secret scanner, evidence gate, HMAC-SHA256 action permits, offline 15-probe red-team regression suite, and compliance export.
 - [OMNICHANNEL-REPLY-AND-AUTO-RESUME.md](backend/OMNICHANNEL-REPLY-AND-AUTO-RESUME.md) - Direct Zendesk, Intercom, Slack, HTTPS email API, HMAC webhook, and `in_app` reply dispatch with grounded LLM polish, fact guard, and post-approval auto-resume.
 - [WEBHOOKS-AND-TERMINAL-GUARD.md](backend/WEBHOOKS-AND-TERMINAL-GUARD.md) - RFC 2104 HMAC-SHA256 outbound webhooks, `terminal_guard.rs` command risk classifier, live PTY approval gate, and honest connector scope.
+- [INBOUND-GATEWAY-AND-SOURCES.md](backend/INBOUND-GATEWAY-AND-SOURCES.md) - Multi-platform inbound webhook gateway (14 built-in normalizers + unlimited custom service slugs), `inbound_events.db`, and per-company `inbound_sources` manager.
+- [AUTONOMOUS-WORKER-ORCHESTRATOR.md](backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md) - Real multi-round streaming LLM worker loop, parallel subagents via `tokio::join!`, live chronological UI, and post-approval `P0` auto-resume.
 - [MULTI-TENANT-AND-INTEGRATIONS.md](backend/MULTI-TENANT-AND-INTEGRATIONS.md) - Multi-company isolated SQLite schema (`finpay`, `cloudgrid`, `cartflow`), per-company credit caps, duplicate-charge detection, and live Stripe/Zendesk/Shopify HTTPS connectors.
 
 ### 3. Frontend (`docs/frontend/`)

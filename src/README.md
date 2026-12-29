@@ -11,7 +11,15 @@ React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the 
 | `types.ts` | TypeScript interfaces mirroring `src-tauri/src/models.rs` |
 | `index.css` | Dual-theme Liquid Glass tokens, animations, and scrollbar styles |
 | `components/TitleBar.tsx` | Custom frameless Tauri v2 window titlebar with live SSE indicator |
-| `components/QueueControlCenter.tsx` | Real-time parallel worker queue, `Queue N` batch dispatch, elapsed timers, SVG sparkline, 5-stage Verification Loop, and Approval Desk |
+| `components/QueueControlCenter.tsx` | Real-time P0/P1/P2 priority FIFO queue, parallel worker slots (1-8), elapsed timers, SVG sparkline, inline Worker Conversation stream, and active HITL Inspector |
+| `components/LiveInboxRail.tsx` | Left-rail real inbound inbox backed by `inbound_events.db` with multi-channel composer, CSV/JSON batch import, and 1-click jump to webhook URLs |
+| `components/InboundGatewayPanel.tsx` | Settings -> Webhooks & Channels multi-company inbound source manager (14 built-in + custom services, ON/OFF toggle, HMAC rotation, curl builder) |
+| `components/WorkerConversationPanel.tsx` | Chronological coding-agent live stream (`Working` -> `Worked for X.Xs` lead row, auto-collapsing tool sub-groups, parallel subagents, smooth scrolling, `Open Approval Queue`) |
+| `components/AgenticExecutionView.tsx` | Bottom-drawer per-case `Graph | Tool Chain` inspector with live streaming fallback |
+| `components/HitlInspectorCard.tsx` | Admin Approval Queue card auto-fetching real `user_request` with `Field | Before | Expected | Actual (DB)` diff table and reviewer notes |
+| `components/HumanJsonView.tsx` | Readable key/value, badge, and chip renderer for tool Parameters & Results with `Raw`/`Pretty` toggle |
+| `components/StreamingMarkdown.tsx` | Lightweight XSS-safe real-time Markdown renderer for live Thinking and Assistant tokens |
+| `components/ToolTimeline.tsx` | Reusable `data-slot="tool-timeline"` component with active-step shimmer and settled history |
 | `components/HistoryReviewPage.tsx` | 2-pane Case History & Closing Desk with Gantt span waterfall, reviewer sign-off, file preview, delivery channels, and JSON/MD/CSV/PDF exports |
 | `components/CaseAnalyticsStrip.tsx` | Latency trend SVG area chart, Chaos x Verdict risk heatmap, and cited agent pipeline diagram |
 | `components/ScenarioSidebarList.tsx` | Inset rounded Scenarios card with search, wrapped category filters, CSV/JSON dataset import, and click-to-enqueue |

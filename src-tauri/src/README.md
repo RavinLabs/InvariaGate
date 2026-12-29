@@ -5,7 +5,11 @@ Contains the pure Rust backend modules compiled into the **Tauri v2** desktop bi
 ```text
 src-tauri/src/
 ├── main.rs            # Binary entry point -> invariagate_lib::run()
-├── lib.rs             # Tauri IPC commands (incl. openui_case_chat), AppState, and core unit tests
+├── lib.rs             # Tauri IPC commands (incl. openui_case_chat, run_autonomous_worker, inbound sources), AppState, and unit tests (45/45)
+├── agent_orchestrator.rs # Real multi-round streaming LLM worker loop, parallel subagents (tokio::join!), and live agent:stream events
+├── copilot_agent.rs   # Right-drawer OpenUI Case Copilot multi-step tool-calling loop with reasoning_content streaming
+├── worker_control.rs  # Worker interrupt flags and SQLite checkpoints (worker_checkpoints.db)
+├── ingest.rs          # Multi-platform inbound webhook normalizer (14 built-in + unlimited custom slugs) and inbound_sources registry
 ├── models.rs          # Serde domain structs (state, proposals, spans, ledger, benchmarks)
 ├── db.rs              # Bundled SQLite schema, seed data, entity read-back, HITL queue, closing_reports
 ├── db_connectors.rs   # Universal DB connectors (SQLite, REST/PostgREST, TCP probes for Postgres/MySQL/Mongo/Redis)
@@ -24,7 +28,7 @@ src-tauri/src/
 ├── outbound_reply.rs  # Omnichannel grounded reply composer & dispatcher (Zendesk, Intercom, Slack, Email API, Webhook, in_app)
 ├── redact.rs          # Secret & bearer-token redaction filter
 ├── rest_adapter.rs    # Live staging HTTP/REST action + independent GET read-back adapter
-├── stream_server.rs   # Headless Axum HTTP sidecar, SSE/WebSocket event bus, and /api/v1/* endpoints (127.0.0.1:8787)
+├── stream_server.rs   # Headless Axum HTTP sidecar, SSE/WebSocket event bus, /api/v1/ingest/*, and /api/v1/* endpoints (127.0.0.1:8787)
 ├── tracing_store.rs   # Offline SQLite store for traces, spans, context_snapshots, api_calls
 ├── providers.rs       # rig-core 0.48 ToolDefinitions, JSON/tool_calls parser, NVIDIA NIM & CLI discovery
 ├── terminal.rs        # portable-pty cross-platform interactive shell session manager
