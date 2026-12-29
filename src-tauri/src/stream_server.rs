@@ -370,6 +370,31 @@ async fn ingest_channel_handler(
     ingest_common(state, Some(channel), body).await
 }
 
+async fn scheduler_heartbeat_handler(State(state): State<StreamState>) -> Json<Value> {
+    let data_dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .to_path_buf();
+    let hb = crate::scheduler::compute_heartbeat(
+        &data_dir,
+        &data_dir.join("invariagate.db"),
+        &state.ledger_path,
+        10,
+    );
+    Json(serde_json::to_value(hb).unwrap_or(json!({})))
+}
+
+async fn scheduler_jobs_handler(State(state): State<StreamState>) -> Json<Value> {
+    let data_dir = state
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .to_path_buf();
+    let jobs = crate::scheduler::list_jobs(&data_dir).unwrap_or_default();
+    Json(json!({ "count": jobs.len(), "jobs": jobs }))
+}
+
 pub fn build_router(state: StreamState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
@@ -392,6 +417,11 @@ pub fn build_router(state: StreamState) -> Router {
         .route("/api/v1/ingest/recent", get(ingest_recent_handler))
         .route("/api/v1/ingest/endpoints", get(ingest_endpoints_handler))
         .route("/api/v1/ingest/{channel}", post(ingest_channel_handler))
+        .route(
+            "/api/v1/scheduler/heartbeat",
+            get(scheduler_heartbeat_handler),
+        )
+        .route("/api/v1/scheduler/jobs", get(scheduler_jobs_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
         .with_state(state)

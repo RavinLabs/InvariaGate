@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { SchedulerPanel } from "./SchedulerPanel";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -479,6 +480,12 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
           );
         })}
       </div>
+
+      <SchedulerPanel
+        onToast={(type, title, detail) =>
+          onToast(type === "warning" ? "info" : type, title, detail)
+        }
+      />
     </motion.div>
   );
 }

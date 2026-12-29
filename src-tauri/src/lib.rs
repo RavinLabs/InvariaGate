@@ -17,6 +17,7 @@ pub mod policy;
 pub mod providers;
 pub mod redact;
 pub mod rest_adapter;
+pub mod scheduler;
 pub mod security_suite;
 pub mod stream_server;
 pub mod tenants;
@@ -1287,6 +1288,66 @@ async fn mcp_fetch_composio_catalog() -> mcp_registry::ComposioCatalogResponse {
 }
 
 #[tauri::command]
+fn scheduler_get_snapshot() -> Result<scheduler::SchedulerSnapshot, String> {
+    let dir = data_dir();
+    scheduler::get_snapshot(
+        &dir,
+        &dir.join("invariagate.db"),
+        &dir.join("audit-ledger.jsonl"),
+    )
+}
+
+#[tauri::command]
+fn scheduler_save_job(
+    input: scheduler::ScheduledJobInput,
+) -> Result<scheduler::ScheduledJob, String> {
+    scheduler::save_job(&data_dir(), input)
+}
+
+#[tauri::command]
+fn scheduler_toggle_job(id: String, enabled: bool) -> Result<scheduler::ScheduledJob, String> {
+    scheduler::toggle_job(&data_dir(), &id, enabled)
+}
+
+#[tauri::command]
+fn scheduler_delete_job(id: String) -> Result<usize, String> {
+    scheduler::delete_job(&data_dir(), &id)
+}
+
+#[tauri::command]
+async fn scheduler_run_job_now(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<scheduler::SchedulerRunRecord, String> {
+    let dir = data_dir();
+    scheduler::run_job_now(
+        &dir,
+        &dir.join("invariagate.db"),
+        &dir.join("audit-ledger.jsonl"),
+        Some(&state.event_tx),
+        &id,
+    )
+    .await
+}
+
+#[tauri::command]
+fn scheduler_heartbeat_now(state: State<'_, AppState>) -> scheduler::HeartbeatSnapshot {
+    let dir = data_dir();
+    let hb = scheduler::compute_heartbeat(
+        &dir,
+        &dir.join("invariagate.db"),
+        &dir.join("audit-ledger.jsonl"),
+        10,
+    );
+    stream_server::publish_event(
+        &state.event_tx,
+        "scheduler_heartbeat",
+        &serde_json::to_value(&hb).unwrap_or(serde_json::json!({})),
+    );
+    hb
+}
+
+#[tauri::command]
 fn pty_list_shells() -> Vec<terminal::ShellInfo> {
     terminal::detect_shells()
 }
@@ -1330,7 +1391,13 @@ pub fn run() {
     let ledger_path = dir.join("audit-ledger.jsonl");
     let ledger = AuditLedger::new(ledger_path.clone()).expect("failed to init ledger");
     let event_tx = stream_server::create_event_bus();
-    stream_server::spawn_stream_server(event_tx.clone(), ledger_path);
+    stream_server::spawn_stream_server(event_tx.clone(), ledger_path.clone());
+    scheduler::spawn_scheduler(
+        dir.clone(),
+        dir.join("invariagate.db"),
+        ledger_path,
+        event_tx.clone(),
+    );
     let policy = std::fs::read_to_string(policy_file_path())
         .ok()
         .and_then(|s| PolicyConfig::from_json_str(&s).ok())
@@ -1423,6 +1490,12 @@ pub fn run() {
             mcp_delete_server,
             mcp_test_server,
             mcp_fetch_composio_catalog,
+            scheduler_get_snapshot,
+            scheduler_save_job,
+            scheduler_toggle_job,
+            scheduler_delete_job,
+            scheduler_run_job_now,
+            scheduler_heartbeat_now,
             pty_list_shells,
             pty_spawn,
             pty_write,

@@ -231,6 +231,14 @@ export const api = {
   mcpDeleteServer: (id: string) => invoke<number>("mcp_delete_server", { id }),
   mcpTestServer: (id: string) => invoke<McpTestResult>("mcp_test_server", { id }),
   mcpFetchComposioCatalog: () => invoke<ComposioCatalogResponse>("mcp_fetch_composio_catalog"),
+  schedulerGetSnapshot: () => invoke<SchedulerSnapshot>("scheduler_get_snapshot"),
+  schedulerSaveJob: (input: ScheduledJobInput) =>
+    invoke<ScheduledJob>("scheduler_save_job", { input }),
+  schedulerToggleJob: (id: string, enabled: boolean) =>
+    invoke<ScheduledJob>("scheduler_toggle_job", { id, enabled }),
+  schedulerDeleteJob: (id: string) => invoke<number>("scheduler_delete_job", { id }),
+  schedulerRunJobNow: (id: string) => invoke<SchedulerRunRecord>("scheduler_run_job_now", { id }),
+  schedulerHeartbeatNow: () => invoke<HeartbeatSnapshot>("scheduler_heartbeat_now"),
   openuiCaseChat: (params: {
     conversationId: string;
     traceId?: string | null;
@@ -907,4 +915,80 @@ export interface ComposioCatalogResponse {
   source_note: string;
   total: number;
   items: ComposioToolkitItem[];
+}
+
+export interface ScheduledJob {
+  id: string;
+  name: string;
+  job_kind:
+    | "composio_poll"
+    | "hitl_sla_watch"
+    | "ledger_integrity_watch"
+    | "mcp_health_watch"
+    | "custom_prompt"
+    | string;
+  enabled: boolean;
+  interval_secs: number;
+  target_ref: string;
+  priority: "P0" | "P1" | "P2" | string;
+  config_json: string;
+  last_run_at?: string | null;
+  next_run_at: string;
+  last_status: string;
+  last_message?: string | null;
+  run_count: number;
+  items_ingested: number;
+  alert_on_failure: boolean;
+  created_at: string;
+}
+
+export interface ScheduledJobInput {
+  id?: string;
+  name: string;
+  job_kind: string;
+  enabled?: boolean;
+  interval_secs: number;
+  target_ref?: string;
+  priority?: string;
+  config_json?: string;
+  alert_on_failure?: boolean;
+}
+
+export interface SchedulerRunRecord {
+  id: string;
+  job_id: string;
+  job_name: string;
+  job_kind: string;
+  status: string;
+  latency_ms: number;
+  items_ingested: number;
+  alert_sent: boolean;
+  message: string;
+  ran_at: string;
+}
+
+export interface HeartbeatAlert {
+  severity: "info" | "warning" | "critical" | string;
+  code: string;
+  message: string;
+}
+
+export interface HeartbeatSnapshot {
+  checked_at: string;
+  overall_status: "healthy" | "degraded" | "critical" | string;
+  ledger_valid: boolean;
+  ledger_receipts: number;
+  kill_switch_enabled: boolean;
+  pending_hitl_count: number;
+  overdue_hitl_count: number;
+  enabled_mcp_count: number;
+  error_mcp_count: number;
+  active_jobs_count: number;
+  alerts: HeartbeatAlert[];
+}
+
+export interface SchedulerSnapshot {
+  heartbeat: HeartbeatSnapshot;
+  jobs: ScheduledJob[];
+  recent_runs: SchedulerRunRecord[];
 }
