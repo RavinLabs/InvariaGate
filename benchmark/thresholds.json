@@ -12,6 +12,6 @@
     "baseline_vs_invariagate_delta_min_pct": 50.0,
     "verify_latency_avg_max_ms": 25.0,
     "crypto_hmac_p95_max_us": 500.0,
-    "fi_trace_min_spans": 100
+    "fi_trace_min_spans": 120
   }
 }

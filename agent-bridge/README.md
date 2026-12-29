@@ -1,40 +1,20 @@
-# agent-bridge/ - Future AGI Tracing & Evaluation Bridge
+# InvariaGate Agent Bridge & Future AGI Export
 
-Lightweight **Node.js 24 / TypeScript** bridge providing official **`@traceai/fi-core` (`v1.4.2`)** OpenTelemetry integration, the 20-scenario reliability benchmark, and the faithfulness/safety evaluation harness.
+TypeScript bridge connecting InvariaGate's deterministic Rust Reference Monitor to **Future AGI Cloud (`@traceai/fi-core`)**, CI/CD reliability gating, and the 24-scenario benchmark corpus.
 
-## File Index
+## Scripts
 
-| File | Responsibility |
-|---|---|
-| `benchmark.ts` | Runs all 20 scenarios (`Baseline` vs `InvariaGate`) and writes `../benchmark-report.json` + `.md` |
-| `evals.ts` | Computes Claim-to-State Faithfulness, Pass Rate, Hallucination Rate, HITL Precision & Recall -> `../eval-report.json` + `.md` |
-| `export-traces.ts` | Redacts payloads via `redactPiiInString()`, registers `@traceai/fi-core` (`ProjectType.OBSERVE`), emits **5 real OpenTelemetry spans per scenario** (100 spans total across 20 scenarios), calls `forceFlush()` + `shutdown()` when `FI_API_KEY` and `FI_SECRET_KEY` are set (safe `OFFLINE_READY` mode otherwise). **No OpenAI API key required.** |
+- **`benchmark.ts`** - Evaluates 24 scenarios (`sc_01`..`sc_20` core ops/chaos/policy + `sc_21` MCP mutating HITL pause, `sc_22` inbound email prompt injection, `sc_23` Heartbeat ledger tamper watch, `sc_24` Cron poller deduplication), computes `avg / p50 / p95 / p99` verify latency, and writes `benchmark-report.json` + `benchmark-report.md`.
+- **`evals.ts`** - Computes faithfulness, hallucination rate, and Wilson 95% confidence intervals comparing Baseline vs InvariaGate.
+- **`export-traces.ts`** - Exports **120 redacted OpenTelemetry spans** (24 x 5 spans) via `@traceai/fi-core` with `batch: true`, `input.value`, `output.value`, `user.id`, `llm.model_name` (`"rust-reference-monitor"`), `tag.tags`, `metadata`, and accurate `OK` / `ERROR` child span statuses. Works offline (`OFFLINE_READY`) when `FI_API_KEY` / `FI_SECRET_KEY` are unset.
+- **`ci-gate.ts`** - Fails CI if silent success or S0 violation rates regress.
 
-## OpenTelemetry Span Hierarchy (5 Spans per Scenario)
+> **Live Desktop Worker Streaming:** Real autonomous Worker runs in the Tauri desktop app export directly from Rust (`src-tauri/src/fi_exporter.rs`) over OTLP/HTTP whenever `FI_API_KEY` and `FI_SECRET_KEY` are present in `.env`.
 
-```text
-invariagate.run:<scenario_id>      (fi.span.kind = AGENT)
-├── invariagate.policy_check       (fi.span.kind = GUARDRAIL)
-├── invariagate.tool_execute       (fi.span.kind = TOOL)
-├── invariagate.db_readback        (fi.span.kind = RETRIEVER)
-└── invariagate.verdict            (fi.span.kind = EVALUATOR)
-```
-
-## Commands
+## Run
 
 ```powershell
-cd agent-bridge
-npm install
-npm run benchmark
-npm run evals
-npm run export-trace
-```
-
-To export live to Future AGI (`app.futureagi.com`):
-
-```powershell
-$env:FI_API_KEY="your_fi_api_key"
-$env:FI_SECRET_KEY="your_fi_secret_key"
-$env:FI_PROJECT_NAME="invariagate-hackathon"
-npm run export-trace
+npm --prefix agent-bridge run benchmark
+npm --prefix agent-bridge run evals
+npm --prefix agent-bridge run export-trace
 ```
