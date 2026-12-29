@@ -1,18 +1,12 @@
 # Changelog
 
-All notable changes to **InvariaGate** are documented in this file.
+All notable changes to **InvariaGate** are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-12-25
+Detailed per-release notes with real Git commit references live inside [changelog/](changelog/README.md).
 
-### Added
-- Offline-first **Tauri v2** desktop shell with bundled SQLite (`rusqlite`) and zero Docker requirement.
-- Out-of-context Rust **Anderson Reference Monitor** (`src-tauri/src/monitor.rs`) enforcing Policy-as-Code (`policies/invariants.json`) and independent SQLite read-back verification.
-- **Chaos Injector** (`502_HTML`, `SILENT_DROP`, `PARTIAL_MUTATION`, `STALE_VERSION`, `DUPLICATE_WRITE`) and persistent HITL escalation queue.
-- Append-only SHA-256 hash-chained `audit-ledger.jsonl` with tamper verifier and secret redaction.
-- **`rig-core` (`0.48.0-rc.3`)** typed `ToolDefinition` schemas and fenced-JSON proposal parser for NVIDIA NIM API.
-- **Mission Control UI** (React 19 + TypeScript + Tailwind + `@xterm/xterm` PTY drawer).
-- **`@openuidev/react-lang` (`v1.4.2`)** custom OpenUI Live Proof component library and renderer tab.
-- **Node 24 Future AGI bridge** (`@traceai/fi-core` v1.4.2), 20-scenario reliability benchmark, and faithfulness/safety evaluation harness (`benchmark-report.md`, `eval-report.md`).
-- Full Rust unit (7/7) and E2E integration (2/2) test suites with deterministic injection fixtures.
-- Production SVG brand assets (`assets/logo.svg`, `assets/banner.svg`), folder `README.md`s, MIT `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `THIRD_PARTY_NOTICES.md` generator, and GitHub Actions CI.
-- Cross-platform unsigned **Release Workflow** (`.github/workflows/release.yml`) building **Windows** (x64, ARM64: `.msi`, `.exe`), **macOS** (ARM64, x64: `.dmg`, no Apple cert required + Gatekeeper bypass note), and **Linux** (x64, ARM64: `.deb`, `.rpm`, `.AppImage`) directly from `CHANGELOG.md` notes on `v*` tag push or manual dispatch.
+## Versions
+
+- **[0.5.0](changelog/v0.5.0.md)** - 2026-12-29: Multi-Platform Inbound Webhook Gateway (14 built-in + custom slugs), Live Inbox, Per-Company Source Manager, Post-Approval `P0` Auto-Resume, and KPI Alignment.
+- **[0.4.0](changelog/v0.4.0.md)** - 2026-12-28: Autonomous Streaming Worker Orchestrator, Parallel Subagents, Chronological Interleaved Feed (`Worked for X.Xs`), Real-Time `StreamingMarkdown`, `HumanJsonView`, `HitlInspectorCard`, and `worker_control.rs`.
+- **[0.3.0](changelog/v0.3.0.md)** - 2026-12-27: Omnichannel Outbound Reply Engine, Ed25519 Permit Signing, AWS S3/R2/MinIO & Google Drive Cloud Storage, Real-Time SSE System Health, Workflows UI, Tools Explorer (22), OpenUI Case Copilot, and 77-test E2E/Contract suite.
+- **[0.2.0](changelog/v0.2.0.md)** - 2026-12-27: Security Gateway, Kill Switch, 15-Probe Regression Suite, Multi-Domain Workflow Engine, Case History & Closing Desk, Parallel CI, and SVG/Mermaid Documentation Overhaul.
