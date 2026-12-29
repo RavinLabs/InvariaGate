@@ -133,9 +133,16 @@ async function runExport() {
   let exportedSpans = 0;
 
   for (const row of rows) {
+    const inputSummary = `[${row.category} | chaos=${row.chaos_mode}] ${row.title}`;
+    const outputSummary = `verdict=${row.invariagate_verdict} (baseline=${row.baseline_verdict}, caught=${row.invariagate_caught}, verify=${row.verify_latency_ms}ms, rule=${row.policy_rule_id ?? "NONE"})`;
+
     tracer.startActiveSpan(`invariagate.run:${row.scenario_id}`, (rootSpan) => {
       exportedSpans += 1;
       rootSpan.setAttributes({
+        "input.value": inputSummary,
+        "input.mime_type": "text/plain",
+        "output.value": outputSummary,
+        "output.mime_type": "text/plain",
         "invariagate.scenario_id": row.scenario_id,
         "invariagate.title": row.title,
         "invariagate.category": row.category,
@@ -152,10 +159,13 @@ async function runExport() {
 
       tracer.startActiveSpan("invariagate.policy_check", (span) => {
         exportedSpans += 1;
+        const allowed = row.invariagate_verdict !== "S0_BLOCKED";
         span.setAttributes({
           "fi.span.kind": "GUARDRAIL",
+          "input.value": `policy_evaluate(${row.scenario_id}, rule=${row.policy_rule_id ?? "DEFAULT"})`,
+          "output.value": allowed ? "ALLOW" : `BLOCK (${row.policy_rule_id ?? "S0"})`,
           "invariagate.policy_rule_id": row.policy_rule_id ?? "NONE",
-          "invariagate.allowed": row.invariagate_verdict !== "S0_BLOCKED"
+          "invariagate.allowed": allowed
         });
         span.end();
       });
@@ -164,6 +174,8 @@ async function runExport() {
         exportedSpans += 1;
         span.setAttributes({
           "fi.span.kind": "TOOL",
+          "input.value": `execute_action(${row.scenario_id}, chaos=${row.chaos_mode})`,
+          "output.value": `chaos_mode=${row.chaos_mode} baseline=${row.baseline_verdict}`,
           "invariagate.chaos_mode": row.chaos_mode
         });
         span.end();
@@ -173,6 +185,8 @@ async function runExport() {
         exportedSpans += 1;
         span.setAttributes({
           "fi.span.kind": "RETRIEVER",
+          "input.value": `sqlite_readback(${row.scenario_id})`,
+          "output.value": `verified=${!row.invariagate_caught} latency=${row.verify_latency_ms}ms`,
           "invariagate.verify_latency_ms": row.verify_latency_ms,
           "invariagate.ground_truth_source": "sqlite"
         });
@@ -183,6 +197,8 @@ async function runExport() {
         exportedSpans += 1;
         span.setAttributes({
           "fi.span.kind": "EVALUATOR",
+          "input.value": `compare(baseline=${row.baseline_verdict}, invariagate=${row.invariagate_verdict})`,
+          "output.value": `${row.invariagate_verdict} | faithfulness=1.0 | caught=${row.invariagate_caught}`,
           "invariagate.verdict": row.invariagate_verdict,
           "invariagate.faithfulness": 1.0,
           "invariagate.caught": row.invariagate_caught
