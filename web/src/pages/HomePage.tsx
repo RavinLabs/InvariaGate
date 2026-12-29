@@ -124,6 +124,16 @@ export const HomePage: React.FC = () => {
                   <ArrowUpRight className="h-3.5 w-3.5 text-emerald-300" />
                 </Link>
               </div>
+              {/* Second row: direct jump into the main frontend workspace login */}
+              <div className="mt-3.5 flex items-center">
+                <a
+                  href={import.meta.env.VITE_APP_URL || 'http://localhost:1420'}
+                  className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-6 py-2.5 text-xs font-semibold text-emerald-200 backdrop-blur-md transition hover:border-emerald-400/65 hover:bg-emerald-500/20 hover:text-white"
+                >
+                  Enter Workspace · Login
+                  <ArrowRight className="h-3.5 w-3.5 text-emerald-300" />
+                </a>
+              </div>
             </motion.div>
           </div>
 
