@@ -647,7 +647,7 @@ export const DOC_ITEMS: DocSectionItem[] = [
     keyPoints: [
       'Pure Rust core (24 modules, 22 typed tools) with Tauri v2 + React 19 UI',
       'Offline-first architecture with zero Docker or OpenAI key required',
-      'Verified 39/39 Rust unit + 4/4 E2E tests and 21/21 Vitest tests passing',
+      'Verified 50/50 Rust unit + 4/4 E2E tests and 21/21 Vitest tests passing',
       'Security gateway, Ed25519 permits, S3/Drive uploads, live SSE health & Case Copilot',
     ],
     metrics: [
@@ -657,7 +657,7 @@ export const DOC_ITEMS: DocSectionItem[] = [
       { label: 'Bench Gates', value: '8/8 PASS', tone: 'blue' },
     ],
     codeTitle: 'Quick Start Commands (PowerShell)',
-    code: `# 1. Run all Rust unit & E2E tests (37 unit + 4 E2E)
+    code: `# 1. Run all Rust unit & E2E tests (50 unit + 4 E2E)
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # 2. Run the unified 6-step benchmark suite (8/8 SLA gates)
@@ -976,7 +976,7 @@ npm install && npm run build && npm run tauri dev`,
     title: 'Desktop Console, Ed25519 & Cloud Connectors',
     fileRef: 'src/components/SystemHealthPage.tsx',
     readTime: '4 min',
-    badge: '6 Live Pages',
+    badge: '7 Live Pages',
     summary:
       'Unified Tauri v2 operations console combining real-time SSE monitoring, custom multi-domain workflows, live tool schemas, in-UI channel/cloud credentials, Ed25519 permits, and OpenUI Case Copilot Chat.',
     keyPoints: [

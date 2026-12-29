@@ -571,7 +571,7 @@ export const HomePage: React.FC = () => {
                 rate limits, and ground-truth SQLite read-back with zero Docker and zero GC pauses.
               </p>
               <div className="mt-4 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">39/39 Unit</span>
+                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">50/50 Unit</span>
                 <span className="rounded-md bg-cyan-500/10 px-2 py-0.5 text-cyan-200">4/4 E2E</span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-slate-300">21/21 Vitest</span>
               </div>
