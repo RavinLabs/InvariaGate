@@ -391,7 +391,7 @@ pub fn build_router(state: StreamState) -> Router {
         .route("/api/v1/ingest", post(ingest_universal_handler))
         .route("/api/v1/ingest/recent", get(ingest_recent_handler))
         .route("/api/v1/ingest/endpoints", get(ingest_endpoints_handler))
-        .route("/api/v1/ingest/:channel", post(ingest_channel_handler))
+        .route("/api/v1/ingest/{channel}", post(ingest_channel_handler))
         .route("/api/events/sse", get(sse_handler))
         .route("/api/events/ws", get(ws_handler))
         .with_state(state)
