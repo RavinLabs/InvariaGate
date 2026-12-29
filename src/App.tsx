@@ -12,6 +12,7 @@ import {
   HardDrive,
   History,
   ListChecks,
+  LogOut,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -41,6 +42,11 @@ import { InboundGatewayPanel } from "./components/InboundGatewayPanel";
 import { LiveInboxRail } from "./components/LiveInboxRail";
 import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
+import {
+  LoginPage,
+  SESSION_STORAGE_KEY,
+  type DemoSession
+} from "./components/LoginPage";
 import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
@@ -144,6 +150,14 @@ export default function App() {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [providerTab, setProviderTab] = useState<"llm" | "mcp">("llm");
+  const [session, setSession] = useState<DemoSession | null>(() => {
+    try {
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as DemoSession) : null;
+    } catch {
+      return null;
+    }
+  });
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
     "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
@@ -758,6 +772,17 @@ export default function App() {
     );
   };
 
+  if (!session) {
+    return (
+      <LoginPage
+        onLogin={(next) => {
+          setSession(next);
+          pushToast("success", `Welcome, ${next.name}`, next.role);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="ambient-backdrop flex h-screen flex-col overflow-hidden text-primary">
       <TitleBar liveSync={liveSync} />
@@ -973,16 +998,33 @@ export default function App() {
 
             {/* Pinned Sidebar Footer (FreeHand style) */}
             <footer className="flex shrink-0 items-center justify-between border-t border-subtle px-3 py-2.5 text-xs">
-              <button
-                onClick={() => setSettingsOpen((v) => !v)}
-                className={`flex items-center gap-1.5 rounded-lg px-2 py-1 transition ${
-                  settingsOpen
-                    ? "bg-accent/15 text-accent"
-                    : "text-muted hover:bg-elevated hover:text-primary"
-                }`}
-              >
-                <Settings className="h-3.5 w-3.5" /> Settings
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setSettingsOpen((v) => !v)}
+                  className={`flex items-center gap-1.5 rounded-lg px-2 py-1 transition ${
+                    settingsOpen
+                      ? "bg-accent/15 text-accent"
+                      : "text-muted hover:bg-elevated hover:text-primary"
+                  }`}
+                >
+                  <Settings className="h-3.5 w-3.5" /> Settings
+                </button>
+                <button
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem(SESSION_STORAGE_KEY);
+                    } catch {
+                      // ignore
+                    }
+                    setSession(null);
+                  }}
+                  title={`Sign out (${session.email})`}
+                  aria-label="Sign out"
+                  className="rounded-lg p-1 text-muted transition hover:bg-elevated hover:text-primary"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
               <div className="flex items-center gap-1.5">
                 <Tooltip label={lastLiveEvent ? `SSE: ${lastLiveEvent}` : "Live SSE"}>
                   <span className="flex items-center gap-1 rounded-lg border border-subtle px-1.5 py-0.5 font-mono text-[10px]">
@@ -1259,7 +1301,7 @@ export default function App() {
                   })}
                 </nav>
                 <div className="mt-auto px-2 pt-3 font-mono text-[10px] text-muted">
-                  InvariaGate v0.1.0
+                  InvariaGate v{__APP_VERSION__}
                 </div>
               </aside>
 

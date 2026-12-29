@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { GitHubStarButton } from './GitHubStarButton';
+import { GitHubVersionBadge } from './GitHubVersionBadge';
 
 interface MegaItem {
   to: string;
@@ -237,9 +238,7 @@ export const GlassNavbar: React.FC = () => {
             <div className="leading-tight">
               <div className="flex items-center gap-2">
                 <span className="text-[15px] font-bold tracking-tight text-white">InvariaGate</span>
-                <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-block">
-                  v0.1
-                </span>
+                <GitHubVersionBadge />
               </div>
               <p className="hidden font-mono text-[10px] text-slate-400 sm:block">
                 Zero-Trust Agent Assurance
