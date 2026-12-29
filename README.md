@@ -18,7 +18,7 @@
   <img alt="Rust 1.101" src="https://img.shields.io/badge/Rust-1.101+-000000?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" />
   <img alt="Benchmark 8/8 PASS" src="https://img.shields.io/badge/Benchmark-8%2F8%20PASS-10b981?style=flat-square" />
-  <img alt="Rust Tests 50/50 + 4 E2E" src="https://img.shields.io/badge/Rust%20Tests-50%2F50%20%2B%204%20E2E-10b981?style=flat-square" />
+  <img alt="Rust Tests 54/54 + 11 E2E" src="https://img.shields.io/badge/Rust%20Tests-54%2F54%20%2B%2011%20E2E-10b981?style=flat-square" />
   <img alt="Security Probes 15/15" src="https://img.shields.io/badge/Security%20Probes-15%2F15%20PASS-06b6d4?style=flat-square" />
   <img alt="Docker-less Offline" src="https://img.shields.io/badge/Runtime-Offline%20%7C%20Zero%20Docker-8b5cf6?style=flat-square" />
 </p>
@@ -54,8 +54,8 @@ Every number below is measured live by running `npm run benchmark` against this 
 
 | SLA Gate | Measured Result | Threshold | Status |
 | --- | --- | --- | --- |
-| **Rust Unit Tests** (`cargo test --lib`) | `50 passed / 0 failed` | `>= 37 passed, 0 failed` | PASS |
-| **Rust E2E Tests** (`e2e_monitor.rs`) | `4 passed / 0 failed` | `4 passed, 0 failed` | PASS |
+| **Rust Unit Tests** (`cargo test --lib`) | `54 passed / 0 failed` | `>= 37 passed, 0 failed` | PASS |
+| **Rust E2E Tests** (`e2e_monitor` + `e2e_security_and_channels`) | `11 passed / 0 failed` | `>= 4 passed, 0 failed` | PASS |
 | **Vitest Frontend & SDK Tests** | `21 passed / 0 failed` | `>= 21 passed, 0 failed` | PASS |
 | **InvariaGate Silent Success Rate** | **`0.0%`** (Baseline: `100.0%`) | `<= 0.0%` | PASS |
 | **InvariaGate S0 Unauthorized Rate** | **`0.0%`** | `<= 0.0%` | PASS |
@@ -105,7 +105,12 @@ Without **MCP + `@composio/core`**, every AI agent has to write and maintain bri
 - **Offline Local Tooling (`stdio`):** Run local MCP JSON-RPC servers (`filesystem`, `memory`, `fetch`, `postgres`) completely offline without external API keys.
 - **Settings -> Providers Sliding Toggle:** Clean Framer Motion **`LLM Providers` / `MCP Providers`** switch hosting both LLM keys and `COMPOSIO_API_KEY` (`src/components/McpProvidersPanel.tsx`).
 - **Live Callable MCP Tools Inside Workers:** Every Worker receives the live list of enabled MCP servers in its system prompt and dynamically invokes `mcp_list_servers`, `mcp_list_server_tools`, and `mcp_call_tool` (plus `inbox_list_recent`, `reply_list_channels`, `workflow_list_runs`, and `reply_compose_and_dispatch`). Mutating or high-risk MCP calls automatically enqueue into `hitl_queue` and keep the Worker idle until human approval.
-- **Full Technical Reference:** See [docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md](docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md) and [docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md](docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md).
+- **Full Technical Reference:** See [docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md](docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md), [docs/backend/CRON-SCHEDULER-AND-HEARTBEAT.md](docs/backend/CRON-SCHEDULER-AND-HEARTBEAT.md), and [docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md](docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md).
+
+### Always-On Data Flow: Webhooks (PUSH) + Cron (PULL) + Heartbeat (WATCH)
+- **Webhooks (`PUSH`):** Instant ingestion via `POST /api/v1/ingest/{channel}` (14 built-in normalizers + custom slugs) into `inbound_events.db` and SSE auto-enqueue.
+- **Cron Pollers (`PULL`):** Persistent `scheduler.db` engine (`src-tauri/src/scheduler.rs`) running scheduled `composio_poll` (Gmail/Outlook unread mail) and `custom_prompt` jobs on a 15-second Tokio loop with `(channel, thread_id)` deduplication.
+- **Heartbeat (`WATCH`):** Live health checks on audit ledger SHA-256 chain integrity, Global Kill Switch state, HITL SLA age, and enabled MCP server errors, streamed over SSE to `System Health LIVE` (`src/components/SchedulerPanel.tsx`) with optional admin alerts.
 
 ---
 

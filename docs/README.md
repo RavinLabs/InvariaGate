@@ -43,6 +43,7 @@ flowchart LR
 - [AUTONOMOUS-WORKER-ORCHESTRATOR.md](backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md) - Real multi-round streaming LLM worker loop (10 rounds, domain-agnostic for personal & business email, DevOps, HR, invoices), parallel subagents via `tokio::join!`, live MCP `tools/list` + `tools/call` with HITL pause, `inbox_list_recent`, `reply_list_channels`, `workflow_list_runs`, `reply_compose_and_dispatch`, and post-approval `P0` auto-resume.
 - [MULTI-TENANT-AND-INTEGRATIONS.md](backend/MULTI-TENANT-AND-INTEGRATIONS.md) - Multi-company isolated SQLite schema (`finpay`, `cloudgrid`, `cartflow`), per-company credit caps, duplicate-charge detection, and live Stripe/Zendesk/Shopify HTTPS connectors.
 - [MCP-MARKETPLACE-AND-COMPOSIO.md](backend/MCP-MARKETPLACE-AND-COMPOSIO.md) - `@composio/core` SDK integration, paginated sync for 1,000+ live Composio toolkits (incl. Gmail & Outlook), real MCP `stdio` JSON-RPC (`initialize`, `tools/list`, `tools/call`), Settings -> Providers sliding toggle, and HITL-guarded Worker tool calling.
+- [CRON-SCHEDULER-AND-HEARTBEAT.md](backend/CRON-SCHEDULER-AND-HEARTBEAT.md) - Always-on Webhooks (PUSH) + Cron Pollers (PULL) + Heartbeat Engine (WATCH) backed by `scheduler.db`, 15s Tokio loop, SSE events, admin alerts, and 4 production-grade tests.
 
 ### 3. Frontend (`docs/frontend/`)
 - [UI-ARCHITECTURE.md](frontend/UI-ARCHITECTURE.md) - Floating rounded-square 3-panel layout, browser-style right drawer tabs, smooth `rAF` drag-to-resize, and dual-theme Liquid Glass tokens.

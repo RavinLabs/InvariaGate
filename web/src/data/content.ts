@@ -609,6 +609,14 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       'Yes. Local MCP stdio servers (filesystem, memory, fetch, postgres, or any custom npx/uvx/python/node command) run directly on your machine over JSON-RPC 2.0 stdin/stdout with zero external API keys. Paste COMPOSIO_API_KEY in Settings -> Providers -> MCP Providers whenever you want to unlock all 1,000+ live cloud toolkits.',
   },
+  {
+    id: 'faq-push-pull-watch',
+    category: 'Architecture & Safety',
+    tag: 'Webhooks + Cron',
+    question: 'How does data arrive automatically: Webhooks, Cron, or Heartbeat?',
+    answer:
+      'All three work together. Webhooks (PUSH) deliver events instantly via POST /api/v1/ingest/{channel} (14 built-in normalizers + custom slugs). Cron Pollers (PULL, scheduler.rs) run scheduled jobs in scheduler.db every 15s tick to poll Composio Gmail/Outlook or enqueue recurring Worker tasks with deduplication. Heartbeat (WATCH) continuously checks SHA-256 ledger integrity, kill switch, overdue HITL approvals, and MCP server errors over live SSE.',
+  },
 ];
 
 export const DOC_ITEMS: DocSectionItem[] = [
@@ -647,7 +655,7 @@ export const DOC_ITEMS: DocSectionItem[] = [
     keyPoints: [
       'Pure Rust core (24 modules, 22 typed tools) with Tauri v2 + React 19 UI',
       'Offline-first architecture with zero Docker or OpenAI key required',
-      'Verified 50/50 Rust unit + 4/4 E2E tests and 21/21 Vitest tests passing',
+      'Verified 54/54 Rust unit + 11 E2E tests and 21/21 Vitest tests passing',
       'Security gateway, Ed25519 permits, S3/Drive uploads, live SSE health & Case Copilot',
     ],
     metrics: [
@@ -657,7 +665,7 @@ export const DOC_ITEMS: DocSectionItem[] = [
       { label: 'Bench Gates', value: '8/8 PASS', tone: 'blue' },
     ],
     codeTitle: 'Quick Start Commands (PowerShell)',
-    code: `# 1. Run all Rust unit & E2E tests (50 unit + 4 E2E)
+    code: `# 1. Run all Rust unit & E2E tests (54 unit + 11 E2E)
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # 2. Run the unified 6-step benchmark suite (8/8 SLA gates)
@@ -935,7 +943,7 @@ npm install && npm run build && npm run tauri dev`,
       { label: 'Security Probes', value: '15/15 PASS', tone: 'emerald' },
       { label: 'HMAC p95', value: '16.7 us', tone: 'cyan' },
       { label: 'Typed Tools', value: '22', tone: 'blue' },
-      { label: 'Rust Unit Tests', value: '50/50', tone: 'emerald' },
+      { label: 'Rust Unit Tests', value: '54/54', tone: 'emerald' },
     ],
     diagramSteps: [
       { label: 'Kill Switch', sub: 'Global/Tool/Tenant', status: 'GUARD' },
@@ -1032,6 +1040,41 @@ npm install && npm run build && npm run tauri dev`,
       ['Engineering', 'github / linear', 'Inspect PRs, issues, CI runs', 'Creating / mutating prod tickets'],
       ['Scheduling', 'googlecalendar / notion', 'Check availability, read docs', 'External invites / critical edits'],
       ['Local Tools', 'stdio filesystem / memory', 'Read-only inspect & SELECT schema', 'Writes, deletes, destructive cmds'],
+    ],
+  },
+  {
+    id: 'cron-scheduler-heartbeat',
+    group: 'Operations & Security',
+    title: 'Cron Pollers, Heartbeat Engine & Always-On Sync',
+    fileRef: 'docs/backend/CRON-SCHEDULER-AND-HEARTBEAT.md',
+    readTime: '3 min',
+    badge: 'PUSH · PULL · WATCH',
+    summary:
+      'Production SQLite-backed scheduler (scheduler.db) combining instant Webhooks (PUSH), scheduled Cron Pollers (PULL), and real-time Heartbeat Watchers (WATCH) over SSE.',
+    keyPoints: [
+      '5 real job kinds: composio_poll, custom_prompt, hitl_sla_watch, ledger_integrity_watch, and mcp_health_watch',
+      '4 seeded default watchers with 15-second Tokio tick and (channel, thread_id) deduplication',
+      'Streams scheduler_heartbeat & scheduler_alert over SSE into System Health LIVE (SchedulerPanel.tsx)',
+      '65/65 Rust tests passing (54 unit + 4 e2e_monitor + 7 e2e_security_and_channels)',
+    ],
+    metrics: [
+      { label: 'Rust Tests', value: '65/65 PASS', tone: 'emerald' },
+      { label: 'Job Kinds', value: '5', tone: 'cyan' },
+      { label: 'IPC Commands', value: '6', tone: 'blue' },
+      { label: 'Tick Interval', value: '15s', tone: 'emerald' },
+    ],
+    diagramSteps: [
+      { label: 'Webhooks', sub: 'PUSH instant', status: 'INGEST' },
+      { label: 'Cron Pollers', sub: 'PULL scheduled', status: 'POLL' },
+      { label: 'Dedupe + DB', sub: 'inbound_events.db', status: 'SAVE' },
+      { label: 'Heartbeat', sub: 'WATCH ledger/SLA', status: 'PULSE' },
+      { label: 'SSE + Alert', sub: 'Worker / Admin', status: 'LIVE' },
+    ],
+    tableHeaders: ['Mechanism', 'Direction', 'Primary Role', 'Backing Store / API'],
+    tableRows: [
+      ['Webhooks', 'PUSH (instant)', '14 normalizers + custom slugs', 'POST /api/v1/ingest/{channel}'],
+      ['Cron Pollers', 'PULL (scheduled)', 'Composio Gmail/Outlook & recurring tasks', 'scheduler.db (15s tick)'],
+      ['Heartbeat', 'WATCH (health)', 'Ledger tamper, kill switch, HITL SLA, MCP', 'GET /api/v1/scheduler/heartbeat'],
     ],
   },
 ];

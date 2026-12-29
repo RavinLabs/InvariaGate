@@ -34,6 +34,8 @@ React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the 
 | `components/ToolsExplorerPage.tsx` | Searchable, filterable live viewer of all 22 typed Rust tools with identity/guard badges and copyable JSON schemas |
 | `components/McpMarketplacePage.tsx` | Searchable MCP Marketplace (`All` / `Composio` / `MCP stdio` / `HTTP / SSE`) with lazy logos, Show more pagination (48/page for 1,000+ toolkits), custom server form, and live `Test` handshake |
 | `components/McpProvidersPanel.tsx` | Settings -> Providers -> MCP Providers panel managing masked `COMPOSIO_API_KEY`, User ID, Base URL, and live catalog sync |
+| `components/SchedulerPanel.tsx` | Embedded in System Health LIVE: real-time SSE Heartbeat badge (`HEALTHY`/`DEGRADED`/`CRITICAL`), `Pulse Now`, KPI strip, Cron job creator, ON/OFF, `Run`, and delete |
+| `components/LoginPage.tsx` | Pre-filled DEMO workspace login screen (`operator@invariagate.local`) with persistent `localStorage` session and sidebar Sign Out |
 | `components/OpenUiChatPanel.tsx` | Right-drawer Case Copilot Chat powered by `@openuidev/react-lang` with quick case picker, tracked `conv_*` session IDs, and smooth visual rendering |
 | `components/ProviderSetupPanel.tsx` | Connected LLM provider inventory, live model discovery, local CLI detection, and ChatGPT login |
 | `components/ComposerModelPicker.tsx` | Top-header model picker with search, favorites, and animated `None / Thinking` toggle |

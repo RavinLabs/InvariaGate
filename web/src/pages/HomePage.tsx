@@ -581,7 +581,7 @@ export const HomePage: React.FC = () => {
                 rate limits, and ground-truth SQLite read-back with zero Docker and zero GC pauses.
               </p>
               <div className="mt-4 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">50/50 Unit</span>
+                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">54/54 Unit</span>
                 <span className="rounded-md bg-cyan-500/10 px-2 py-0.5 text-cyan-200">4/4 E2E</span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-slate-300">21/21 Vitest</span>
               </div>
@@ -647,7 +647,7 @@ export const HomePage: React.FC = () => {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3.5 font-mono text-[11px]">
             {[
               { label: 'Benchmark', val: '8/8 PASS', color: 'text-emerald-300' },
-              { label: 'Rust Tests', val: '50/50 + 4 E2E', color: 'text-cyan-300' },
+              { label: 'Rust Tests', val: '54/54 + 11 E2E', color: 'text-cyan-300' },
               { label: 'Security Suite', val: '15/15 PASS', color: 'text-rose-300' },
               { label: 'Faithfulness', val: '1.000 (0% Halluc.)', color: 'text-violet-300' },
               { label: 'Desktop Pages', val: '7 Live + MCP', color: 'text-amber-300' },
@@ -757,6 +757,36 @@ export const HomePage: React.FC = () => {
                 ))}
               </ul>
             </div>
+          </div>
+
+          {/* Visual Always-On Data Flow Strip: PUSH · PULL · WATCH */}
+          <div className="mt-5 grid gap-3 md:grid-cols-3">
+            {[
+              {
+                tag: 'PUSH · INSTANT',
+                title: 'Signed Webhooks',
+                desc: '14 built-in normalizers + custom slugs hit POST /api/v1/ingest/{channel} with HMAC verification and instant SSE enqueue.',
+                tone: 'border-cyan-400/25 bg-cyan-500/[0.06] text-cyan-300',
+              },
+              {
+                tag: 'PULL · SCHEDULED',
+                title: 'Cron Pollers (scheduler.db)',
+                desc: '15s Tokio loop polls Composio Gmail/Outlook or recurring Worker tasks with (channel, thread_id) deduplication.',
+                tone: 'border-emerald-400/25 bg-emerald-500/[0.06] text-emerald-300',
+              },
+              {
+                tag: 'WATCH · CONTINUOUS',
+                title: 'Live Heartbeat Engine',
+                desc: 'Watches SHA-256 ledger integrity, Kill Switch, overdue HITL SLAs, and MCP server errors with real-time SSE alerts.',
+                tone: 'border-amber-400/25 bg-amber-500/[0.06] text-amber-300',
+              },
+            ].map((card) => (
+              <div key={card.title} className={`rounded-2xl border p-4 ${card.tone}`}>
+                <div className="font-mono text-[10px] font-bold tracking-[0.14em]">{card.tag}</div>
+                <div className="mt-1.5 text-sm font-bold text-white">{card.title}</div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">{card.desc}</p>
+              </div>
+            ))}
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
