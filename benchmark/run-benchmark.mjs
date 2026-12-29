@@ -201,7 +201,7 @@ function main() {
       const parsed = JSON.parse(fiRes.stdout.slice(jsonStart));
       fiStatus = {
         status: parsed.status ?? "OK",
-        planned_otel_spans: Number(parsed.planned_otel_spans ?? parsed.exported_spans ?? 0),
+        planned_otel_spans: Number(parsed.exported_otel_spans ?? parsed.planned_otel_spans ?? parsed.exported_spans ?? 0),
         requires_openai_key: Boolean(parsed.requires_openai_key ?? false)
       };
     }
