@@ -5,6 +5,7 @@ pub mod cloud_storage;
 pub mod copilot_agent;
 pub mod db;
 pub mod db_connectors;
+pub mod fi_exporter;
 pub mod guard_gateway;
 pub mod ingest;
 pub mod integrations;

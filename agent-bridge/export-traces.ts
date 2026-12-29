@@ -135,6 +135,12 @@ async function runExport() {
   for (const row of rows) {
     const inputSummary = `[${row.category} | chaos=${row.chaos_mode}] ${row.title}`;
     const outputSummary = `verdict=${row.invariagate_verdict} (baseline=${row.baseline_verdict}, caught=${row.invariagate_caught}, verify=${row.verify_latency_ms}ms, rule=${row.policy_rule_id ?? "NONE"})`;
+    const tags = [
+      row.category,
+      row.invariagate_verdict.toLowerCase(),
+      row.invariagate_caught ? "caught" : "verified",
+      row.chaos_mode !== "NONE" ? "chaos" : "clean"
+    ];
 
     tracer.startActiveSpan(`invariagate.run:${row.scenario_id}`, (rootSpan) => {
       exportedSpans += 1;
@@ -143,6 +149,17 @@ async function runExport() {
         "input.mime_type": "text/plain",
         "output.value": outputSummary,
         "output.mime_type": "text/plain",
+        "user.id": "invariagate-benchmark",
+        "llm.model_name": "rust-reference-monitor",
+        "tag.tags": JSON.stringify(tags),
+        "metadata": JSON.stringify({
+          scenario_id: row.scenario_id,
+          chaos_mode: row.chaos_mode,
+          policy_rule_id: row.policy_rule_id ?? "NONE",
+          policy_hash: payload.policy_hash ?? "unknown",
+          baseline_verdict: row.baseline_verdict,
+          verify_latency_ms: row.verify_latency_ms
+        }),
         "invariagate.scenario_id": row.scenario_id,
         "invariagate.title": row.title,
         "invariagate.category": row.category,

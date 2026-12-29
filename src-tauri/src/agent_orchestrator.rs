@@ -1527,7 +1527,7 @@ pub async fn run_autonomous_worker(
     done_ev.detail = Some(truncate_str(&final_answer, 240));
     emit(app, tx, &mut events_log, done_ev);
 
-    AgentRunResult {
+    let result = AgentRunResult {
         job_id,
         slot,
         provider: "nvidia-nim".to_string(),
@@ -1543,7 +1543,9 @@ pub async fn run_autonomous_worker(
         paused_for_hitl,
         error: None,
         events: events_log,
-    }
+    };
+    crate::fi_exporter::spawn_export_worker_run(user_request, result.clone());
+    result
 }
 
 #[cfg(test)]
