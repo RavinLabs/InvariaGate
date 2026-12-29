@@ -1108,6 +1108,38 @@ fn submit_inbound_event(
 }
 
 #[tauri::command]
+fn list_inbound_sources() -> Result<Vec<ingest::InboundSource>, String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::list_sources(&conn, &format!("http://{}", stream_server::STREAM_ADDR))
+}
+
+#[tauri::command]
+fn save_inbound_source(
+    input: ingest::SaveInboundSourceInput,
+) -> Result<ingest::InboundSource, String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::save_source(&conn, input, &format!("http://{}", stream_server::STREAM_ADDR))
+}
+
+#[tauri::command]
+fn toggle_inbound_source(id: String, enabled: bool) -> Result<(), String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::toggle_source(&conn, &id, enabled)
+}
+
+#[tauri::command]
+fn rotate_inbound_source_secret(id: String) -> Result<String, String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::rotate_source_secret(&conn, &id)
+}
+
+#[tauri::command]
+fn delete_inbound_source(id: String) -> Result<(), String> {
+    let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
+    ingest::delete_source(&conn, &id)
+}
+
+#[tauri::command]
 fn interrupt_worker_job(
     state: State<'_, AppState>,
     job_id: String,
@@ -1314,6 +1346,11 @@ pub fn run() {
             list_inbound_events,
             clear_inbound_events,
             submit_inbound_event,
+            list_inbound_sources,
+            save_inbound_source,
+            toggle_inbound_source,
+            rotate_inbound_source_secret,
+            delete_inbound_source,
             interrupt_worker_job,
             save_worker_checkpoint,
             list_worker_checkpoints,

@@ -205,6 +205,14 @@ export const api = {
   clearInboundEvents: () => invoke<void>("clear_inbound_events"),
   submitInboundEvent: (channel: string | null, payload: Record<string, unknown>) =>
     invoke<InboundAcceptResponse>("submit_inbound_event", { channel, payload }),
+  listInboundSources: () => invoke<InboundSource[]>("list_inbound_sources"),
+  saveInboundSource: (input: { tenant_id: string; channel: string; label: string }) =>
+    invoke<InboundSource>("save_inbound_source", { input }),
+  toggleInboundSource: (id: string, enabled: boolean) =>
+    invoke<void>("toggle_inbound_source", { id, enabled }),
+  rotateInboundSourceSecret: (id: string) =>
+    invoke<string>("rotate_inbound_source_secret", { id }),
+  deleteInboundSource: (id: string) => invoke<void>("delete_inbound_source", { id }),
   openuiCaseChat: (params: {
     conversationId: string;
     traceId?: string | null;
@@ -796,4 +804,15 @@ export interface InboundAcceptResponse {
   status: string;
   received_at: string;
   challenge?: string | null;
+}
+
+export interface InboundSource {
+  id: string;
+  tenant_id: string;
+  channel: string;
+  label: string;
+  enabled: boolean;
+  secret_hint: string;
+  endpoint_url: string;
+  created_at: string;
 }

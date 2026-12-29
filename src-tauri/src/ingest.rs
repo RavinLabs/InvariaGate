@@ -6,8 +6,40 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub const SUPPORTED_CHANNELS: &[&str] = &[
-    "api", "zendesk", "intercom", "slack", "email", "stripe", "shopify",
+    "api",
+    "zendesk",
+    "intercom",
+    "slack",
+    "email",
+    "stripe",
+    "shopify",
+    "github",
+    "linear",
+    "jira",
+    "teams",
+    "whatsapp",
+    "hubspot",
+    "pagerduty",
 ];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InboundSource {
+    pub id: String,
+    pub tenant_id: String,
+    pub channel: String,
+    pub label: String,
+    pub enabled: bool,
+    pub secret_hint: String,
+    pub endpoint_url: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SaveInboundSourceInput {
+    pub tenant_id: String,
+    pub channel: String,
+    pub label: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundSender {
@@ -73,18 +105,41 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
             raw_payload     TEXT NOT NULL,
             created_at      TEXT NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_inbound_created ON inbound_events(created_at DESC);",
+        CREATE INDEX IF NOT EXISTS idx_inbound_created ON inbound_events(created_at DESC);
+        CREATE TABLE IF NOT EXISTS inbound_sources (
+            id          TEXT PRIMARY KEY,
+            tenant_id   TEXT NOT NULL,
+            channel     TEXT NOT NULL,
+            label       TEXT NOT NULL,
+            enabled     INTEGER NOT NULL DEFAULT 1,
+            hmac_secret TEXT NOT NULL,
+            created_at  TEXT NOT NULL
+        );",
     )
     .map_err(|e| format!("init inbound schema failed: {}", e))?;
     Ok(conn)
 }
 
+/// Preserve built-in and custom service names safely (lowercase [a-z0-9_-], max 32 chars).
 pub fn normalize_channel(raw: &str) -> String {
-    let ch = raw.trim().to_lowercase();
-    if SUPPORTED_CHANNELS.contains(&ch.as_str()) {
-        ch
-    } else {
+    let clean: String = raw
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(32)
+        .collect();
+    let trimmed = clean.trim_matches('-').to_string();
+    if trimmed.is_empty() {
         "api".to_string()
+    } else {
+        trimmed
     }
 }
 
@@ -103,11 +158,14 @@ pub fn normalize_priority(raw: Option<&str>, message: &str, channel: &str) -> St
     }
     let lower = message.to_lowercase();
     if channel == "stripe"
+        || channel == "pagerduty"
         || lower.contains("dispute")
         || lower.contains("chargeback")
         || lower.contains("unauthorized")
         || lower.contains("admin")
         || lower.contains("fraud")
+        || lower.contains("sev1")
+        || lower.contains("outage")
     {
         "P0".to_string()
     } else if lower.contains("refund") || lower.contains("credit") || lower.contains("cancel") {
@@ -411,6 +469,278 @@ pub fn parse_platform_payload(
                 .to_string();
             (tenant, order_id, sender, msg, body.get("priority").and_then(|v| v.as_str()))
         }
+        "github" => {
+            let issue = body.get("issue").or_else(|| body.get("pull_request"));
+            let title = issue
+                .and_then(|i| i.get("title"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let comment = body
+                .get("comment")
+                .and_then(|c| c.get("body"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let body_txt = issue
+                .and_then(|i| i.get("body"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let msg = body
+                .get("message")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| {
+                    if !comment.is_empty() {
+                        format!("{}: {}", title, comment)
+                    } else if !title.is_empty() && !body_txt.is_empty() {
+                        format!("{}: {}", title, body_txt)
+                    } else {
+                        title.to_string()
+                    }
+                })
+                .trim()
+                .to_string();
+            let sender_obj = body.get("sender");
+            let sender = InboundSender {
+                customer_id: sender_obj
+                    .and_then(|s| s.get("login"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                email: None,
+                name: sender_obj
+                    .and_then(|s| s.get("login"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                verified_user: true,
+            };
+            let tid = issue
+                .and_then(|i| i.get("number"))
+                .map(|v| format!("#{}", v));
+            let tenant = body
+                .get("repository")
+                .and_then(|r| r.get("full_name"))
+                .or_else(|| body.get("tenant_id"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("default")
+                .to_string();
+            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+        }
+        "linear" => {
+            let data = body.get("data").unwrap_or(body);
+            let title = data.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            let desc = data.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let msg = body
+                .get("message")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| {
+                    if !title.is_empty() && !desc.is_empty() {
+                        format!("{}: {}", title, desc)
+                    } else {
+                        title.to_string()
+                    }
+                })
+                .trim()
+                .to_string();
+            let tid = data
+                .get("identifier")
+                .or_else(|| data.get("id"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let sender = InboundSender {
+                customer_id: data.get("creatorId").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                email: None,
+                name: None,
+                verified_user: true,
+            };
+            let tenant = body
+                .get("organizationId")
+                .or_else(|| body.get("tenant_id"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("default")
+                .to_string();
+            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+        }
+        "jira" => {
+            let issue = body.get("issue").unwrap_or(body);
+            let fields = issue.get("fields").unwrap_or(issue);
+            let summary = fields.get("summary").and_then(|v| v.as_str()).unwrap_or("");
+            let desc = fields.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let msg = body
+                .get("message")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| {
+                    if !summary.is_empty() && !desc.is_empty() {
+                        format!("{}: {}", summary, desc)
+                    } else {
+                        summary.to_string()
+                    }
+                })
+                .trim()
+                .to_string();
+            let tid = issue.get("key").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let reporter = fields.get("reporter");
+            let sender = InboundSender {
+                customer_id: reporter
+                    .and_then(|r| r.get("accountId"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                email: reporter
+                    .and_then(|r| r.get("emailAddress"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                name: reporter
+                    .and_then(|r| r.get("displayName"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                verified_user: reporter.is_some(),
+            };
+            let tenant = body
+                .get("tenant_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default")
+                .to_string();
+            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+        }
+        "teams" => {
+            let msg = body
+                .get("text")
+                .or_else(|| body.get("message"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let user = body.get("from").and_then(|f| f.get("user"));
+            let sender = InboundSender {
+                customer_id: user
+                    .and_then(|u| u.get("id"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                email: None,
+                name: user
+                    .and_then(|u| u.get("displayName"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                verified_user: true,
+            };
+            let tid = body
+                .get("conversation")
+                .and_then(|c| c.get("id"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let tenant = body
+                .get("tenant_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default")
+                .to_string();
+            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+        }
+        "whatsapp" => {
+            let msg = body
+                .get("Body")
+                .or_else(|| body.get("message"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let from_num = body
+                .get("From")
+                .or_else(|| body.get("sender").and_then(|s| s.get("customer_id")))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let sender = InboundSender {
+                customer_id: from_num.clone(),
+                email: body
+                    .get("sender")
+                    .and_then(|s| s.get("email"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                name: body
+                    .get("ProfileName")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                verified_user: from_num.is_some(),
+            };
+            let tid = body
+                .get("MessageSid")
+                .or_else(|| body.get("thread_id"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let tenant = body
+                .get("tenant_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default")
+                .to_string();
+            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+        }
+        "hubspot" => {
+            let ev_type = body
+                .get("subscriptionType")
+                .and_then(|v| v.as_str())
+                .unwrap_or("hubspot.event");
+            let obj_id = body
+                .get("objectId")
+                .map(|v| v.to_string().trim_matches('"').to_string());
+            let msg = body
+                .get("message")
+                .or_else(|| body.get("propertyValue"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .unwrap_or_else(|| {
+                    format!(
+                        "HubSpot {} on object {}",
+                        ev_type,
+                        obj_id.as_deref().unwrap_or("unknown")
+                    )
+                });
+            let sender = InboundSender {
+                customer_id: body
+                    .get("sender")
+                    .and_then(|s| s.get("customer_id"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                email: body
+                    .get("sender")
+                    .and_then(|s| s.get("email"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                name: None,
+                verified_user: true,
+            };
+            let tenant = body
+                .get("portalId")
+                .map(|v| v.to_string())
+                .or_else(|| body.get("tenant_id").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                .unwrap_or_else(|| "default".to_string());
+            (tenant, obj_id, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+        }
+        "pagerduty" => {
+            let inc = body.get("incident").unwrap_or(body);
+            let title = inc
+                .get("title")
+                .or_else(|| inc.get("summary"))
+                .or_else(|| body.get("message"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let tid = inc
+                .get("id")
+                .or_else(|| inc.get("incident_number"))
+                .map(|v| v.to_string().trim_matches('"').to_string());
+            let sender = InboundSender {
+                customer_id: None,
+                email: None,
+                name: Some("PagerDuty Incident".to_string()),
+                verified_user: true,
+            };
+            let tenant = body
+                .get("tenant_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default")
+                .to_string();
+            (tenant, tid, sender, title, Some("P0"))
+        }
         _ => {
             // Generic API contract
             let msg = body
@@ -547,6 +877,108 @@ pub fn clear_events(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+fn mask_secret(s: &str) -> String {
+    if s.len() <= 8 {
+        "••••••••".to_string()
+    } else {
+        format!("{}••••{}", &s[..4], &s[s.len() - 4..])
+    }
+}
+
+fn new_secret() -> String {
+    format!("ig_inb_{}", Uuid::new_v4().simple())
+}
+
+pub fn save_source(
+    conn: &Connection,
+    input: SaveInboundSourceInput,
+    base_url: &str,
+) -> Result<InboundSource, String> {
+    let channel = normalize_channel(&input.channel);
+    let tenant_id = input.tenant_id.trim();
+    let tenant = if tenant_id.is_empty() { "default" } else { tenant_id };
+    let label = input.label.trim();
+    let lbl = if label.is_empty() {
+        format!("{} ({})", channel, tenant)
+    } else {
+        label.to_string()
+    };
+    let id = format!("src_{}", &Uuid::new_v4().to_string()[..8]);
+    let secret = new_secret();
+    let created_at = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO inbound_sources (id, tenant_id, channel, label, enabled, hmac_secret, created_at)
+         VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6)",
+        params![id, tenant, channel, lbl, secret, created_at],
+    )
+    .map_err(|e| format!("insert inbound source failed: {}", e))?;
+    Ok(InboundSource {
+        id,
+        tenant_id: tenant.to_string(),
+        channel: channel.clone(),
+        label: lbl,
+        enabled: true,
+        secret_hint: mask_secret(&secret),
+        endpoint_url: format!("{}/api/v1/ingest/{}", base_url.trim_end_matches('/'), channel),
+        created_at,
+    })
+}
+
+pub fn list_sources(conn: &Connection, base_url: &str) -> Result<Vec<InboundSource>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, tenant_id, channel, label, enabled, hmac_secret, created_at
+             FROM inbound_sources ORDER BY created_at DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| {
+            let ch: String = r.get(2)?;
+            let sec: String = r.get(5)?;
+            Ok(InboundSource {
+                id: r.get(0)?,
+                tenant_id: r.get(1)?,
+                endpoint_url: format!("{}/api/v1/ingest/{}", base_url.trim_end_matches('/'), ch),
+                channel: ch,
+                label: r.get(3)?,
+                enabled: r.get::<_, i64>(4)? != 0,
+                secret_hint: mask_secret(&sec),
+                created_at: r.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for item in rows {
+        out.push(item.map_err(|e| e.to_string())?);
+    }
+    Ok(out)
+}
+
+pub fn toggle_source(conn: &Connection, id: &str, enabled: bool) -> Result<(), String> {
+    conn.execute(
+        "UPDATE inbound_sources SET enabled = ?1 WHERE id = ?2",
+        params![if enabled { 1 } else { 0 }, id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn rotate_source_secret(conn: &Connection, id: &str) -> Result<String, String> {
+    let secret = new_secret();
+    conn.execute(
+        "UPDATE inbound_sources SET hmac_secret = ?1 WHERE id = ?2",
+        params![secret, id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(mask_secret(&secret))
+}
+
+pub fn delete_source(conn: &Connection, id: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM inbound_sources WHERE id = ?1", params![id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub fn channel_endpoints(base_url: &str) -> Value {
     let list: Vec<Value> = SUPPORTED_CHANNELS
         .iter()
@@ -638,5 +1070,62 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].job_id, ev.job_id);
         assert_eq!(list[0].tenant_id, "acme");
+    }
+
+    #[test]
+    fn preserves_custom_channel_normalizes_new_platforms_and_manages_sources() {
+        let (custom, _) = parse_platform_payload(
+            Some("My-ERP Service"),
+            &json!({ "tenant_id": "beta", "message": "Sync invoice #442" }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(custom.channel, "my-erp-service");
+
+        let (gh, _) = parse_platform_payload(
+            Some("github"),
+            &json!({
+                "repository": { "full_name": "acme/api" },
+                "issue": { "number": 42, "title": "Refund button 502", "body": "Customers see 502" },
+                "sender": { "login": "alice" }
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(gh.channel, "github");
+        assert_eq!(gh.thread_id.as_deref(), Some("#42"));
+
+        let (pd, _) = parse_platform_payload(
+            Some("pagerduty"),
+            &json!({ "incident": { "id": "PD99", "title": "Payment DB down" } }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(pd.priority, "P0");
+
+        let dir = tempdir().unwrap();
+        let conn = open_db(&dir.path().join("inbound_events.db")).unwrap();
+        let src = save_source(
+            &conn,
+            SaveInboundSourceInput {
+                tenant_id: "acme".to_string(),
+                channel: "freshdesk".to_string(),
+                label: "Acme Freshdesk EU".to_string(),
+            },
+            "http://127.0.0.1:8787",
+        )
+        .unwrap();
+        assert_eq!(src.channel, "freshdesk");
+        assert!(src.secret_hint.contains("••••"));
+        assert!(src.endpoint_url.ends_with("/api/v1/ingest/freshdesk"));
+
+        toggle_source(&conn, &src.id, false).unwrap();
+        let list = list_sources(&conn, "http://127.0.0.1:8787").unwrap();
+        assert!(!list[0].enabled);
+
+        let rotated = rotate_source_secret(&conn, &src.id).unwrap();
+        assert!(rotated.contains("••••"));
+        delete_source(&conn, &src.id).unwrap();
+        assert!(list_sources(&conn, "http://127.0.0.1:8787").unwrap().is_empty());
     }
 }
