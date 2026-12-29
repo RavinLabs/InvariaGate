@@ -117,7 +117,8 @@ if (!fiApiKey || !fiSecretKey) {
 async function runExport() {
   const provider = fiCore.register({
     projectName,
-    projectType: fiCore.ProjectType.OBSERVE
+    projectType: fiCore.ProjectType.OBSERVE,
+    batch: true
   }) as {
     getTracer?: (name: string, version?: string) => TracerLike;
     forceFlush?: () => Promise<void>;
