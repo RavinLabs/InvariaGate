@@ -296,38 +296,38 @@ export function QueueControlCenter({
         </div>
       </div>
 
-      {/* 2. 4 Real-Time KPIs */}
+      {/* 2. 4 Real-Time KPIs (consistent height, single-line labels) */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="glass-card rounded-2xl px-3.5 py-2.5">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
+        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
+          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
             Waiting
           </div>
-          <div className="mt-0.5 font-mono text-xl font-bold text-primary">
+          <div className="mt-1 font-mono text-xl font-bold text-primary">
             {waitingJobs.length}
           </div>
         </div>
-        <div className="glass-card rounded-2xl px-3.5 py-2.5">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
+        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
+          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
             Running
           </div>
-          <div className="mt-0.5 font-mono text-xl font-bold text-accent">
+          <div className="mt-1 font-mono text-xl font-bold text-accent">
             {activeWorkers.length}
             <span className="text-sm font-medium text-muted">/{maxWorkers}</span>
           </div>
         </div>
-        <div className="glass-card rounded-2xl px-3.5 py-2.5">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
-            Verified Done
+        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
+          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
+            Verified
           </div>
-          <div className="mt-0.5 font-mono text-xl font-bold text-verified">
+          <div className="mt-1 font-mono text-xl font-bold text-verified">
             {doneCount}
           </div>
         </div>
-        <div className="glass-card rounded-2xl px-3.5 py-2.5">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
-            Held / Blocked
+        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
+          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
+            Pending HITL
           </div>
-          <div className="mt-0.5 font-mono text-xl font-bold text-blocked">
+          <div className="mt-1 font-mono text-xl font-bold text-blocked">
             {pendingHitl.length}
           </div>
         </div>
@@ -336,7 +336,7 @@ export function QueueControlCenter({
       {/* 3. 3-Column Live Board: Waiting Queue | Parallel Workers | Done & Held */}
       <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
         {/* Left: Waiting Queue */}
-        <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-4">
+        <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-3">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
             <span>Queue</span>
             <span className="font-mono text-primary">{waitingJobs.length}</span>
@@ -385,7 +385,7 @@ export function QueueControlCenter({
         </div>
 
         {/* Center: Live Parallel Workers */}
-        <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-5">
+        <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-6">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
             <span className="flex items-center gap-1.5">
               <Cpu className="h-3 w-3 text-accent" /> Workers
@@ -442,21 +442,21 @@ export function QueueControlCenter({
                             : "bg-muted/35"
                       }`}
                     />
-                    <span className="truncate font-medium text-primary">
+                    <span className="truncate whitespace-nowrap font-medium text-primary">
                       {active
                         ? active.job.title
                         : last
                           ? last.title
-                          : `Worker #${slotNum} · Idle`}
+                          : `Worker #${slotNum}`}
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-mono text-[9px] text-muted">
+                    <span className="whitespace-nowrap font-mono text-[9px] text-muted">
                       {active
-                        ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s · ${active.provider}`
+                        ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s`
                         : last
                           ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
-                          : activeProvider || "ready"}
+                          : "Idle"}
                     </span>
                     {active && (
                       <button
@@ -489,15 +489,15 @@ export function QueueControlCenter({
             </div>
           </div>
           <div className="glass-card flex flex-1 flex-col justify-between rounded-2xl p-3">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-mismatch">
-              <XCircle className="h-3.5 w-3.5" /> Blocked / Failed
+            <div className="flex items-center gap-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-mismatch">
+              <XCircle className="h-3.5 w-3.5 shrink-0" /> Blocked
             </div>
-            <div className="flex items-baseline justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-1">
               <span className="font-mono text-2xl font-bold text-mismatch">
                 {failedCount}
               </span>
               <span
-                className={`font-mono text-[9px] font-semibold ${
+                className={`whitespace-nowrap font-mono text-[9px] font-semibold ${
                   ledgerStatus?.valid !== false ? "text-verified" : "text-mismatch"
                 }`}
               >
