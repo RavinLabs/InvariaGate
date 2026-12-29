@@ -1118,7 +1118,11 @@ fn save_inbound_source(
     input: ingest::SaveInboundSourceInput,
 ) -> Result<ingest::InboundSource, String> {
     let conn = ingest::open_db(&data_dir().join("inbound_events.db"))?;
-    ingest::save_source(&conn, input, &format!("http://{}", stream_server::STREAM_ADDR))
+    ingest::save_source(
+        &conn,
+        input,
+        &format!("http://{}", stream_server::STREAM_ADDR),
+    )
 }
 
 #[tauri::command]

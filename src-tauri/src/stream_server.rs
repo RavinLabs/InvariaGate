@@ -301,7 +301,10 @@ async fn ingest_recent_handler(State(state): State<StreamState>) -> Json<Value> 
 }
 
 async fn ingest_endpoints_handler() -> Json<Value> {
-    Json(crate::ingest::channel_endpoints(&format!("http://{}", STREAM_ADDR)))
+    Json(crate::ingest::channel_endpoints(&format!(
+        "http://{}",
+        STREAM_ADDR
+    )))
 }
 
 async fn ingest_common(

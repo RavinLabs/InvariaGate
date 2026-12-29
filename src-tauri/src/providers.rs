@@ -663,10 +663,8 @@ pub async fn run_provider_streaming(
                 } else {
                     json!({})
                 };
-                let tool_call_prop = parse_tool_call_proposal(
-                    &synthetic_msg,
-                    &fallback_proposal.idempotency_key,
-                );
+                let tool_call_prop =
+                    parse_tool_call_proposal(&synthetic_msg, &fallback_proposal.idempotency_key);
                 let text_source = if !content_acc.is_empty() {
                     content_acc.as_str()
                 } else {
@@ -701,7 +699,14 @@ pub async fn run_provider_streaming(
             }
             Err(e) => {
                 let err_msg = format!("ERROR: NVIDIA NIM request failed: {}", e);
-                emit_ev("turn.error", None, None, Some("error"), Some(&err_msg), None);
+                emit_ev(
+                    "turn.error",
+                    None,
+                    None,
+                    Some("error"),
+                    Some(&err_msg),
+                    None,
+                );
                 return ProviderResult {
                     provider_name: "nvidia-nim".to_string(),
                     model_name: format!("{} (network-error)", model),

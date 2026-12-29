@@ -231,7 +231,11 @@ pub fn parse_platform_payload(
             let tid = ticket
                 .get("id")
                 .map(|v| v.to_string().trim_matches('"').to_string())
-                .or_else(|| body.get("thread_id").and_then(|v| v.as_str()).map(|s| s.to_string()));
+                .or_else(|| {
+                    body.get("thread_id")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                });
             let requester = ticket.get("requester").or_else(|| body.get("sender"));
             let sender = InboundSender {
                 customer_id: requester
@@ -276,7 +280,11 @@ pub fn parse_platform_payload(
                 .get("id")
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
-                .or_else(|| body.get("thread_id").and_then(|v| v.as_str()).map(|s| s.to_string()));
+                .or_else(|| {
+                    body.get("thread_id")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                });
             let author = item
                 .get("source")
                 .and_then(|s| s.get("author"))
@@ -305,7 +313,13 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "slack" => {
             let ev = body.get("event").unwrap_or(body);
@@ -346,10 +360,20 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "email" => {
-            let subject = body.get("subject").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let subject = body
+                .get("subject")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
             let text = body
                 .get("text")
                 .or_else(|| body.get("body"))
@@ -397,11 +421,23 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "stripe" => {
-            let ev_type = body.get("type").and_then(|v| v.as_str()).unwrap_or("stripe.event");
-            let obj = body.get("data").and_then(|d| d.get("object")).unwrap_or(body);
+            let ev_type = body
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("stripe.event");
+            let obj = body
+                .get("data")
+                .and_then(|d| d.get("object"))
+                .unwrap_or(body);
             let obj_id = obj.get("id").and_then(|v| v.as_str()).unwrap_or("unknown");
             let amount = obj.get("amount").and_then(|v| v.as_i64());
             let msg = body
@@ -409,11 +445,19 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| match amount {
-                    Some(c) => format!("Stripe {} on {} (${:.2})", ev_type, obj_id, c as f64 / 100.0),
+                    Some(c) => format!(
+                        "Stripe {} on {} (${:.2})",
+                        ev_type,
+                        obj_id,
+                        c as f64 / 100.0
+                    ),
                     None => format!("Stripe {} on {}", ev_type, obj_id),
                 });
             let sender = InboundSender {
-                customer_id: obj.get("customer").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                customer_id: obj
+                    .get("customer")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 email: obj
                     .get("receipt_email")
                     .or_else(|| obj.get("billing_details").and_then(|b| b.get("email")))
@@ -467,7 +511,13 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, order_id, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                order_id,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "github" => {
             let issue = body.get("issue").or_else(|| body.get("pull_request"));
@@ -522,12 +572,21 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "linear" => {
             let data = body.get("data").unwrap_or(body);
             let title = data.get("title").and_then(|v| v.as_str()).unwrap_or("");
-            let desc = data.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let desc = data
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let msg = body
                 .get("message")
                 .and_then(|v| v.as_str())
@@ -547,7 +606,10 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string());
             let sender = InboundSender {
-                customer_id: data.get("creatorId").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                customer_id: data
+                    .get("creatorId")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 email: None,
                 name: None,
                 verified_user: true,
@@ -558,13 +620,22 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "jira" => {
             let issue = body.get("issue").unwrap_or(body);
             let fields = issue.get("fields").unwrap_or(issue);
             let summary = fields.get("summary").and_then(|v| v.as_str()).unwrap_or("");
-            let desc = fields.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let desc = fields
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let msg = body
                 .get("message")
                 .and_then(|v| v.as_str())
@@ -578,7 +649,10 @@ pub fn parse_platform_payload(
                 })
                 .trim()
                 .to_string();
-            let tid = issue.get("key").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let tid = issue
+                .get("key")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
             let reporter = fields.get("reporter");
             let sender = InboundSender {
                 customer_id: reporter
@@ -600,7 +674,13 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "teams" => {
             let msg = body
@@ -633,7 +713,13 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "whatsapp" => {
             let msg = body
@@ -671,7 +757,13 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "hubspot" => {
             let ev_type = body
@@ -710,9 +802,19 @@ pub fn parse_platform_payload(
             let tenant = body
                 .get("portalId")
                 .map(|v| v.to_string())
-                .or_else(|| body.get("tenant_id").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                .or_else(|| {
+                    body.get("tenant_id")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                })
                 .unwrap_or_else(|| "default".to_string());
-            (tenant, obj_id, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                obj_id,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
         "pagerduty" => {
             let inc = body.get("incident").unwrap_or(body);
@@ -780,12 +882,20 @@ pub fn parse_platform_payload(
                 .and_then(|v| v.as_str())
                 .unwrap_or("default")
                 .to_string();
-            (tenant, tid, sender, msg, body.get("priority").and_then(|v| v.as_str()))
+            (
+                tenant,
+                tid,
+                sender,
+                msg,
+                body.get("priority").and_then(|v| v.as_str()),
+            )
         }
     };
 
     if message.is_empty() {
-        return Err("Incoming payload must include a non-empty message/text/description.".to_string());
+        return Err(
+            "Incoming payload must include a non-empty message/text/description.".to_string(),
+        );
     }
 
     let priority = normalize_priority(raw_priority, &message, &ch);
@@ -896,7 +1006,11 @@ pub fn save_source(
 ) -> Result<InboundSource, String> {
     let channel = normalize_channel(&input.channel);
     let tenant_id = input.tenant_id.trim();
-    let tenant = if tenant_id.is_empty() { "default" } else { tenant_id };
+    let tenant = if tenant_id.is_empty() {
+        "default"
+    } else {
+        tenant_id
+    };
     let label = input.label.trim();
     let lbl = if label.is_empty() {
         format!("{} ({})", channel, tenant)
@@ -919,7 +1033,11 @@ pub fn save_source(
         label: lbl,
         enabled: true,
         secret_hint: mask_secret(&secret),
-        endpoint_url: format!("{}/api/v1/ingest/{}", base_url.trim_end_matches('/'), channel),
+        endpoint_url: format!(
+            "{}/api/v1/ingest/{}",
+            base_url.trim_end_matches('/'),
+            channel
+        ),
         created_at,
     })
 }
@@ -1126,6 +1244,8 @@ mod tests {
         let rotated = rotate_source_secret(&conn, &src.id).unwrap();
         assert!(rotated.contains("••••"));
         delete_source(&conn, &src.id).unwrap();
-        assert!(list_sources(&conn, "http://127.0.0.1:8787").unwrap().is_empty());
+        assert!(list_sources(&conn, "http://127.0.0.1:8787")
+            .unwrap()
+            .is_empty());
     }
 }

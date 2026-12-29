@@ -375,7 +375,11 @@ fn run_single_subagent(
         }
         other => json!({ "agent": other, "status": "error", "error": "unknown subagent" }),
     };
-    (agent_id.to_string(), payload, t0.elapsed().as_millis() as u64)
+    (
+        agent_id.to_string(),
+        payload,
+        t0.elapsed().as_millis() as u64,
+    )
 }
 
 fn execute_readonly_tool(
@@ -586,7 +590,11 @@ pub async fn run_autonomous_worker(
     let api_key = std::env::var("NVIDIA_API_KEY").unwrap_or_default();
     let model = model_override
         .filter(|m| !m.trim().is_empty())
-        .or_else(|| std::env::var("NVIDIA_MODEL").ok().filter(|m| !m.trim().is_empty()))
+        .or_else(|| {
+            std::env::var("NVIDIA_MODEL")
+                .ok()
+                .filter(|m| !m.trim().is_empty())
+        })
         .unwrap_or_else(|| "meta/llama-3.1-70b-instruct".to_string());
 
     let mut start_ev = base_event(
@@ -1169,13 +1177,23 @@ mod tests {
         assert_eq!(v1["status"], "ok");
         assert!(v1["table_counts"]["orders"].as_i64().unwrap() > 0);
 
-        let (id2, v2, _) =
-            run_single_subagent("security_auditor", &db_path, &ledger_path, dir.path(), &policy);
+        let (id2, v2, _) = run_single_subagent(
+            "security_auditor",
+            &db_path,
+            &ledger_path,
+            dir.path(),
+            &policy,
+        );
         assert_eq!(id2, "security_auditor");
         assert_eq!(v2["ledger_valid"], true);
 
-        let (id3, v3, _) =
-            run_single_subagent("policy_checker", &db_path, &ledger_path, dir.path(), &policy);
+        let (id3, v3, _) = run_single_subagent(
+            "policy_checker",
+            &db_path,
+            &ledger_path,
+            dir.path(),
+            &policy,
+        );
         assert_eq!(id3, "policy_checker");
         assert_eq!(v3["status"], "ok");
     }
