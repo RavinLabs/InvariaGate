@@ -637,10 +637,10 @@ export const HomePage: React.FC = () => {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3.5 font-mono text-[11px]">
             {[
               { label: 'Benchmark', val: '8/8 PASS', color: 'text-emerald-300' },
-              { label: 'Rust Tests', val: '39/39 + 4 E2E', color: 'text-cyan-300' },
+              { label: 'Rust Tests', val: '50/50 + 4 E2E', color: 'text-cyan-300' },
               { label: 'Security Suite', val: '15/15 PASS', color: 'text-rose-300' },
               { label: 'Faithfulness', val: '1.000 (0% Halluc.)', color: 'text-violet-300' },
-              { label: 'Desktop Pages', val: '6 Live + Copilot', color: 'text-amber-300' },
+              { label: 'Desktop Pages', val: '7 Live + MCP', color: 'text-amber-300' },
             ].map((stat) => (
               <div key={stat.label} className="inline-flex items-center gap-2">
                 <CheckCircle2 className={`h-3.5 w-3.5 ${stat.color}`} />
@@ -653,6 +653,128 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 7. MINIMAL EDITORIAL DIRECTORY (Explore Deeper — Hairline Links, Zero Cards) */}
+      {/* 6B. MCP MARKETPLACE & HUMAN VS AUTONOMOUS DECISION FLOW */}
+      <section className="mx-auto max-w-7xl px-4 pb-6 pt-10 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-white/12 bg-white/[0.03] p-6 backdrop-blur-xl sm:p-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-300">
+                <Zap className="h-3 w-3" />
+                MCP Marketplace · @composio/core
+              </span>
+              <h2 className="mt-3 text-2xl font-extrabold tracking-[-0.02em] text-white sm:text-3xl">
+                1,000+ Connected Apps.{' '}
+                <span className="text-gradient-accent">Autonomous by Default, Paused on Risk.</span>
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-400">
+                Connect Gmail, Outlook, Slack, GitHub, Notion, Calendar, Linear, Zendesk, or local
+                MCP <code className="text-cyan-300">stdio</code> servers once. Every autonomous
+                Worker discovers tools dynamically and knows exactly when to act vs when to wait
+                for a human.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Link
+                to="/docs"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+              >
+                Read MCP Guide
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                to="/faq"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-white/30 hover:text-white"
+              >
+                FAQ &amp; Q&amp;A
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-7 grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-5">
+              <div className="flex items-center justify-between">
+                <div className="inline-flex items-center gap-2 text-sm font-bold text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Without Human Approval (Auto-Run)
+                </div>
+                <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-200">
+                  LOW RISK
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-300">
+                Runs end-to-end with zero friction when Guard Gateway returns <code className="text-emerald-300">ALLOW</code>:
+              </p>
+              <ul className="mt-3 space-y-2 text-xs text-slate-200">
+                {[
+                  'Read & summarize personal or business emails (Gmail / Outlook)',
+                  'Discover schemas via MCP tools/list & query read-only records',
+                  'Inspect GitHub PRs, Linear issues, Calendar availability & Notion docs',
+                  'Draft grounded replies & log SHA-256 receipts automatically',
+                ].map((line) => (
+                  <li key={line} className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-5">
+              <div className="flex items-center justify-between">
+                <div className="inline-flex items-center gap-2 text-sm font-bold text-amber-300">
+                  <ShieldAlert className="h-4 w-4" />
+                  With Human Approval (HITL Pause)
+                </div>
+                <span className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
+                  HIGH RISK
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-300">
+                Worker pauses idle in <code className="text-amber-300">hitl_queue</code> until a human clicks Approve or Reject:
+              </p>
+              <ul className="mt-3 space-y-2 text-xs text-slate-200">
+                {[
+                  'Sending external emails, Slack posts, or customer-facing mutations',
+                  'Refunds/credits over cap, deletes, or critical database updates',
+                  'Unverified senders, prompt-injection text, SSRF, or leaked secrets',
+                  'Silent API failures where DB read-back does not match expected state',
+                ].map((line) => (
+                  <li key={line} className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {[
+              'Gmail (Composio)',
+              'Outlook (Composio)',
+              'Slack',
+              'GitHub',
+              'Notion',
+              'Google Calendar',
+              'Linear',
+              'Zendesk',
+              'MCP stdio: Filesystem',
+              'MCP stdio: Memory',
+              'MCP stdio: Fetch',
+              'MCP stdio: Postgres',
+            ].map((label) => (
+              <span
+                key={label}
+                className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 font-mono text-[11px] text-slate-300"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="mx-auto max-w-7xl px-4 pb-8 pt-12 sm:px-6 lg:px-8">
         <div className="border-t border-white/12 pt-10">
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">

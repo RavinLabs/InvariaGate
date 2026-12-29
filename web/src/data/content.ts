@@ -577,6 +577,38 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       'The upcoming Enterprise Assurance tier will add custom invariant authoring workflows, SSO/RBAC governance, multi-cluster sidecar deployments, native OAuth plugins for Zendesk/Stripe/Shopify, dedicated SLA support, and managed compliance exports.',
   },
+  {
+    id: 'faq-mcp-why',
+    category: 'Integrations',
+    tag: 'MCP + Composio',
+    question: 'Why does InvariaGate include MCP Marketplace and @composio/core?',
+    answer:
+      'Instead of building brittle one-off REST/OAuth wrappers for every app, InvariaGate standardizes on Model Context Protocol (stdio, http, sse) and the official @composio/core SDK (1,000+ toolkits). Workers discover real tools with tools/list, run tools/call, and keep every call protected underneath by our zero-LLM Security Gateway and HITL approval queue.',
+  },
+  {
+    id: 'faq-mcp-human-vs-auto',
+    category: 'Architecture & Safety',
+    tag: 'Autonomy vs HITL',
+    question: 'When does a Worker run autonomously vs pause for human approval?',
+    answer:
+      'Autonomy by default, pause only on risk. Low-risk actions (reading emails, searching records, summarizing, classifying, drafting replies, and safe stdio/Composio lookups) run instantly with zero asking. High-risk actions (refunds over cap, sending external emails, deleting or mutating critical records, unverified senders, prompt injection, or failed DB read-back) automatically enqueue into hitl_queue and hold the Worker idle until a human approves or rejects.',
+  },
+  {
+    id: 'faq-personal-email',
+    category: 'Product & B2B',
+    tag: 'Email & Any Task',
+    question: 'Can InvariaGate handle personal emails like Gmail or Outlook as well as business ops?',
+    answer:
+      'Yes. InvariaGate is domain-agnostic. You can connect Gmail or Outlook via Composio in the MCP Marketplace (or forward via webhooks with our 14 built-in normalizers + custom slugs). The same autonomous Worker handles personal emails, calendars, invoices, DevOps alerts, HR requests, and customer support without hardcoded templates.',
+  },
+  {
+    id: 'faq-mcp-stdio',
+    category: 'Integrations',
+    tag: 'Local Offline',
+    question: 'Does MCP work offline without a Composio API key?',
+    answer:
+      'Yes. Local MCP stdio servers (filesystem, memory, fetch, postgres, or any custom npx/uvx/python/node command) run directly on your machine over JSON-RPC 2.0 stdin/stdout with zero external API keys. Paste COMPOSIO_API_KEY in Settings -> Providers -> MCP Providers whenever you want to unlock all 1,000+ live cloud toolkits.',
+  },
 ];
 
 export const DOC_ITEMS: DocSectionItem[] = [
@@ -903,7 +935,7 @@ npm install && npm run build && npm run tauri dev`,
       { label: 'Security Probes', value: '15/15 PASS', tone: 'emerald' },
       { label: 'HMAC p95', value: '16.7 us', tone: 'cyan' },
       { label: 'Typed Tools', value: '22', tone: 'blue' },
-      { label: 'Rust Unit Tests', value: '39/39', tone: 'emerald' },
+      { label: 'Rust Unit Tests', value: '50/50', tone: 'emerald' },
     ],
     diagramSteps: [
       { label: 'Kill Switch', sub: 'Global/Tool/Tenant', status: 'GUARD' },
@@ -963,6 +995,43 @@ npm install && npm run build && npm run tauri dev`,
       ['ReplyChannelsPanel', 'In-UI Zendesk / Intercom / Slack / Email config', 'reply_channels.json (masked)'],
       ['CloudStoragePanel', 'AWS S3 / R2 / MinIO & Google Drive v3 uploads', 'Pure-Rust SigV4 + Drive v3'],
       ['OpenUiChatPanel', 'Tracked Case Copilot visual chat (conv_* IDs)', '@openuidev/react-lang'],
+    ],
+  },
+  {
+    id: 'mcp-marketplace-composio',
+    group: 'Operations & Security',
+    title: 'MCP Marketplace, Composio & Guarded Workers',
+    fileRef: 'docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md',
+    readTime: '4 min',
+    badge: '1,000+ Apps',
+    summary:
+      'Connect 1,000+ live Composio toolkits (Gmail, Outlook, Slack, GitHub, Notion, Calendar, Linear, Zendesk) plus local MCP stdio servers under one zero-trust safety gate.',
+    keyPoints: [
+      'Official @composio/core (0.36.0) SDK with cursor-paginated sync (up to 3,000 toolkits) and lazy logos',
+      'Real MCP stdio JSON-RPC 2.0 handshake (initialize -> notifications/initialized -> tools/list / tools/call)',
+      'Settings -> Providers sliding toggle cleanly separates LLM Providers and MCP Providers (COMPOSIO_API_KEY)',
+      'Autonomous Workers receive enabled MCP servers in their prompt and pause idle in hitl_queue on risky/mutating calls',
+    ],
+    metrics: [
+      { label: 'Composio Catalog', value: '1,000+', tone: 'emerald' },
+      { label: 'Transports', value: 'stdio/http/sse', tone: 'cyan' },
+      { label: 'IPC Commands', value: '8', tone: 'blue' },
+      { label: 'Risk Mode', value: 'Pause on Risk', tone: 'emerald' },
+    ],
+    diagramSteps: [
+      { label: 'MCP Registry', sub: 'Composio + stdio', status: 'SYNC' },
+      { label: 'Worker Prompt', sub: 'Live server list', status: 'AWARE' },
+      { label: 'tools/list', sub: 'Schema discovery', status: 'PLAN' },
+      { label: 'Guard Gateway', sub: 'Risk / INJ check', status: 'GUARD' },
+      { label: 'Execute / HITL', sub: 'Auto or pause idle', status: 'VERIFY' },
+    ],
+    tableHeaders: ['Use Case', 'MCP Server', 'Without Human (Auto)', 'With Human (HITL Pause)'],
+    tableRows: [
+      ['Personal Email', 'gmail / outlook', 'Read, summarize, classify, draft', 'Sending external emails / attachments'],
+      ['Support Ops', 'zendesk / slack', 'Lookup history, check policy, draft', 'Refunds over cap / unverified closes'],
+      ['Engineering', 'github / linear', 'Inspect PRs, issues, CI runs', 'Creating / mutating prod tickets'],
+      ['Scheduling', 'googlecalendar / notion', 'Check availability, read docs', 'External invites / critical edits'],
+      ['Local Tools', 'stdio filesystem / memory', 'Read-only inspect & SELECT schema', 'Writes, deletes, destructive cmds'],
     ],
   },
 ];
