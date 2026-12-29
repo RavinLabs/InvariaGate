@@ -31,13 +31,11 @@ jobs:
           manifest-file: .release-please-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Checkout repository for release assets & changelog
+      - name: Checkout repository for release assets & changelog (SHA-256)
         if: steps.rp.outputs.release_created == 'true'
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          git clone --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
 
       - name: Save per-version changelog/<tag>.md and push [skip ci]
         if: steps.rp.outputs.release_created == 'true'
