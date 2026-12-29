@@ -213,6 +213,24 @@ export const api = {
   rotateInboundSourceSecret: (id: string) =>
     invoke<string>("rotate_inbound_source_secret", { id }),
   deleteInboundSource: (id: string) => invoke<void>("delete_inbound_source", { id }),
+  mcpGetConfig: () => invoke<McpConfigMasked>("mcp_get_config"),
+  mcpSaveConfig: (params: {
+    composio_api_key?: string;
+    composio_user_id?: string;
+    composio_base_url?: string;
+  }) =>
+    invoke<McpConfigMasked>("mcp_save_config", {
+      composioApiKey: params.composio_api_key ?? null,
+      composioUserId: params.composio_user_id ?? null,
+      composioBaseUrl: params.composio_base_url ?? null,
+    }),
+  mcpListServers: () => invoke<McpServerEntry[]>("mcp_list_servers"),
+  mcpAddServer: (input: McpServerInput) => invoke<McpServerEntry>("mcp_add_server", { input }),
+  mcpToggleServer: (id: string, enabled: boolean) =>
+    invoke<McpServerEntry>("mcp_toggle_server", { id, enabled }),
+  mcpDeleteServer: (id: string) => invoke<number>("mcp_delete_server", { id }),
+  mcpTestServer: (id: string) => invoke<McpTestResult>("mcp_test_server", { id }),
+  mcpFetchComposioCatalog: () => invoke<ComposioCatalogResponse>("mcp_fetch_composio_catalog"),
   openuiCaseChat: (params: {
     conversationId: string;
     traceId?: string | null;
@@ -815,4 +833,78 @@ export interface InboundSource {
   secret_hint: string;
   endpoint_url: string;
   created_at: string;
+}
+
+export interface McpConfigMasked {
+  composio_configured: boolean;
+  composio_api_key_masked: string;
+  composio_user_id: string;
+  composio_base_url: string;
+  updated_at: string;
+}
+
+export interface McpServerEntry {
+  id: string;
+  name: string;
+  slug: string;
+  transport: "stdio" | "http" | "sse" | string;
+  source: "composio" | "mcp_stdio" | "custom" | string;
+  category: string;
+  description: string;
+  command: string;
+  args: string[];
+  url: string;
+  env: Record<string, string>;
+  enabled: boolean;
+  status: "untested" | "online" | "error" | "needs_key" | string;
+  last_latency_ms?: number | null;
+  last_message?: string | null;
+  last_checked_at?: string | null;
+  server_info?: string | null;
+  created_at: string;
+}
+
+export interface McpServerInput {
+  name: string;
+  slug?: string;
+  transport: "stdio" | "http" | "sse" | string;
+  source?: string;
+  category?: string;
+  description?: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+  env?: Record<string, string>;
+}
+
+export interface McpTestResult {
+  id: string;
+  ok: boolean;
+  status: string;
+  latency_ms: number;
+  server_info?: string | null;
+  message: string;
+  checked_at: string;
+}
+
+export interface ComposioToolkitItem {
+  slug: string;
+  name: string;
+  description: string;
+  category: string;
+  transport: string;
+  source: string;
+  command: string;
+  args: string[];
+  url: string;
+  logo?: string | null;
+  tools_count?: number | null;
+  live_from_api: boolean;
+}
+
+export interface ComposioCatalogResponse {
+  live_connected: boolean;
+  source_note: string;
+  total: number;
+  items: ComposioToolkitItem[];
 }

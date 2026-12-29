@@ -28,7 +28,8 @@ import {
   Workflow,
   Wrench,
   X,
-  XCircle
+  XCircle,
+  Zap
 } from "lucide-react";
 import { api, type InboundEvent } from "./api";
 import { AnimatedSelect } from "./components/AnimatedSelect";
@@ -40,6 +41,7 @@ import { InboundGatewayPanel } from "./components/InboundGatewayPanel";
 import { LiveInboxRail } from "./components/LiveInboxRail";
 import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
+import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
@@ -139,6 +141,7 @@ export default function App() {
   const [healthOpen, setHealthOpen] = useState(false);
   const [workflowsOpen, setWorkflowsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
     "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
@@ -803,6 +806,7 @@ export default function App() {
                   setHealthOpen(false);
                   setWorkflowsOpen(false);
                   setToolsOpen(false);
+                  setMcpOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -827,10 +831,11 @@ export default function App() {
                     setHealthOpen(false);
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
+                    setMcpOpen(false);
                     setScenariosPaneOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen
+                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen
                       ? "border border-accent/35 bg-accent/10 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -852,6 +857,7 @@ export default function App() {
                     setHealthOpen(false);
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
+                    setMcpOpen(false);
                     setHistoryOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -875,6 +881,7 @@ export default function App() {
                     setHistoryOpen(false);
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
+                    setMcpOpen(false);
                     setHealthOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -932,6 +939,30 @@ export default function App() {
                   </span>
                   <span className="rounded-md border border-subtle bg-canvas/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
                     22
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(false);
+                    setHealthOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(false);
+                    setMcpOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && mcpOpen
+                      ? "border border-accent/40 bg-accent/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Zap className="h-3.5 w-3.5 text-accent" />
+                    <span>MCP Marketplace</span>
+                  </span>
+                  <span className="rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">
+                    SDK
                   </span>
                 </button>
               </div>
@@ -1023,7 +1054,7 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && (
+            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && (
               <button
                 type="button"
                 onClick={() => setScenariosPaneOpen((v) => !v)}
@@ -1049,9 +1080,11 @@ export default function App() {
                       ? "Multi-Domain Custom Workflows"
                       : toolsOpen
                         ? "Typed Agent Tools Explorer (22)"
-                        : selected
-                          ? selected.title
-                          : "Queue Control Center"}
+                        : mcpOpen
+                          ? "MCP Marketplace & Composio SDK"
+                          : selected
+                            ? selected.title
+                            : "Queue Control Center"}
             </h1>
           </div>
 
@@ -1171,6 +1204,8 @@ export default function App() {
             <WorkflowsPage onToast={pushToast} />
           ) : !settingsOpen && toolsOpen ? (
             <ToolsExplorerPage onToast={pushToast} />
+          ) : !settingsOpen && mcpOpen ? (
+            <McpMarketplacePage onToast={pushToast} />
           ) : settingsOpen ? (
             <motion.div
               key="inline-settings"

@@ -9,6 +9,7 @@ pub mod guard_gateway;
 pub mod ingest;
 pub mod integrations;
 pub mod ledger;
+pub mod mcp_registry;
 pub mod models;
 pub mod monitor;
 pub mod outbound_reply;
@@ -1235,6 +1236,57 @@ async fn test_db_connection(id: String) -> db_connectors::DbTestResult {
 }
 
 #[tauri::command]
+fn mcp_get_config() -> mcp_registry::McpConfigMasked {
+    mcp_registry::get_config_masked(&data_dir())
+}
+
+#[tauri::command]
+fn mcp_save_config(
+    composio_api_key: Option<String>,
+    composio_user_id: Option<String>,
+    composio_base_url: Option<String>,
+) -> Result<mcp_registry::McpConfigMasked, String> {
+    mcp_registry::save_config(
+        &data_dir(),
+        composio_api_key,
+        composio_user_id,
+        composio_base_url,
+    )
+}
+
+#[tauri::command]
+fn mcp_list_servers() -> Vec<mcp_registry::McpServerEntry> {
+    mcp_registry::list_servers(&data_dir())
+}
+
+#[tauri::command]
+fn mcp_add_server(
+    input: mcp_registry::McpServerInput,
+) -> Result<mcp_registry::McpServerEntry, String> {
+    mcp_registry::add_server(&data_dir(), input)
+}
+
+#[tauri::command]
+fn mcp_toggle_server(id: String, enabled: bool) -> Result<mcp_registry::McpServerEntry, String> {
+    mcp_registry::toggle_server(&data_dir(), &id, enabled)
+}
+
+#[tauri::command]
+fn mcp_delete_server(id: String) -> Result<usize, String> {
+    mcp_registry::delete_server(&data_dir(), &id)
+}
+
+#[tauri::command]
+async fn mcp_test_server(id: String) -> Result<mcp_registry::McpTestResult, String> {
+    mcp_registry::test_server(&data_dir(), &id).await
+}
+
+#[tauri::command]
+async fn mcp_fetch_composio_catalog() -> mcp_registry::ComposioCatalogResponse {
+    mcp_registry::fetch_composio_catalog(&data_dir()).await
+}
+
+#[tauri::command]
 fn pty_list_shells() -> Vec<terminal::ShellInfo> {
     terminal::detect_shells()
 }
@@ -1363,6 +1415,14 @@ pub fn run() {
             delete_db_connection,
             set_active_db_connection,
             test_db_connection,
+            mcp_get_config,
+            mcp_save_config,
+            mcp_list_servers,
+            mcp_add_server,
+            mcp_toggle_server,
+            mcp_delete_server,
+            mcp_test_server,
+            mcp_fetch_composio_catalog,
             pty_list_shells,
             pty_spawn,
             pty_write,
