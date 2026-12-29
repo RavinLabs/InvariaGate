@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   CheckCircle2,
@@ -55,6 +55,10 @@ export function McpMarketplacePage({ onToast }: Props) {
   const [customCategory, setCustomCategory] = useState("Custom");
   const [addingCustom, setAddingCustom] = useState(false);
 
+  // Keep onToast in a ref so parent re-renders never re-trigger loadAll() and blink the page.
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -68,11 +72,15 @@ export function McpMarketplacePage({ onToast }: Props) {
       setServers(srvs);
       setCatalog(cat);
     } catch (err) {
-      onToast("error", "MCP load failed", err instanceof Error ? err.message : String(err));
+      onToastRef.current(
+        "error",
+        "MCP load failed",
+        err instanceof Error ? err.message : String(err)
+      );
     } finally {
       setLoading(false);
     }
-  }, [onToast]);
+  }, []);
 
   useEffect(() => {
     void loadAll();
@@ -540,7 +548,7 @@ export function McpMarketplacePage({ onToast }: Props) {
           </div>
         </div>
 
-        {loading ? (
+        {loading && !catalog ? (
           <div className="text-xs text-muted py-6 text-center">Loading marketplace...</div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-4">
