@@ -95,10 +95,17 @@ InvariaGate is **B2B enterprise and developer infrastructure**, NOT a consumer c
 | **Any Custom Domain (`workflows.rs`)** | HR, Healthcare, Logistics, Internal Ops via generic rules (`lte`, `gte`, `eq`, `neq`, `not_in`) persisted in `workflows.db` |
 | **Personal & Business Email (`ingest.rs` + MCP)** | Inbound webhooks (14 normalizers + custom slugs) or **Gmail / Outlook via Composio MCP Marketplace** (`@composio/core`), screened autonomously with pause-only-on-risk HITL approval |
 
-### MCP Marketplace, `@composio/core` & Autonomous Workers
-- **1,000+ Live Composio Toolkits + MCP `stdio`:** Paginated sync from `backend.composio.dev/api/v3/toolkits` with real logos, search, filters (`All` / `Composio` / `MCP stdio` / `HTTP / SSE`), and **Show more** pagination (`src-tauri/src/mcp_registry.rs`, `src/components/McpMarketplacePage.tsx`).
-- **Settings -> Providers Sliding Toggle:** Clean Framer Motion **`LLM Providers` / `MCP Providers`** switch hosting both LLM key setup and `COMPOSIO_API_KEY` configuration (`src/components/McpProvidersPanel.tsx`).
-- **Live Callable MCP Tools Inside Workers:** Every autonomous Worker receives the live list of enabled MCP servers in its system prompt and can invoke `mcp_list_servers`, `mcp_list_server_tools`, and `mcp_call_tool` (plus `inbox_list_recent`, `reply_list_channels`, `workflow_list_runs`, and `reply_compose_and_dispatch`). Mutating or high-risk MCP calls automatically pause into `hitl_queue` and hold the Worker idle until human approval.
+### Why MCP & Composio? (Business & Personal Use Cases)
+
+Without **MCP + `@composio/core`**, every AI agent has to write and maintain brittle one-off OAuth/REST connectors for each app. By standardizing on **MCP (`stdio`, `http`, `sse`) + Composio v3**, InvariaGate gives autonomous Workers access to **1,000+ real apps and local tools** under one zero-trust safety gate:
+
+- **Personal Email & Life Ops:** Connect **Gmail** or **Outlook** (Composio) and **Google Calendar** to read, summarize, classify, and draft replies autonomously, while pausing before sending sensitive/external emails.
+- **Business Support & Revenue:** Connect **Zendesk**, **Intercom**, **Slack**, and **Notion** so Workers look up records, check policies, and draft grounded replies without exceeding financial caps or closing unverified tickets.
+- **Engineering & DevOps:** Connect **GitHub** and **Linear** to triage issues, review PRs, and inspect CI runs, pausing on mutating actions.
+- **Offline Local Tooling (`stdio`):** Run local MCP JSON-RPC servers (`filesystem`, `memory`, `fetch`, `postgres`) completely offline without external API keys.
+- **Settings -> Providers Sliding Toggle:** Clean Framer Motion **`LLM Providers` / `MCP Providers`** switch hosting both LLM keys and `COMPOSIO_API_KEY` (`src/components/McpProvidersPanel.tsx`).
+- **Live Callable MCP Tools Inside Workers:** Every Worker receives the live list of enabled MCP servers in its system prompt and dynamically invokes `mcp_list_servers`, `mcp_list_server_tools`, and `mcp_call_tool` (plus `inbox_list_recent`, `reply_list_channels`, `workflow_list_runs`, and `reply_compose_and_dispatch`). Mutating or high-risk MCP calls automatically enqueue into `hitl_queue` and keep the Worker idle until human approval.
+- **Full Technical Reference:** See [docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md](docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md) and [docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md](docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md).
 
 ---
 

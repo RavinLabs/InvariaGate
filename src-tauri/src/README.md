@@ -5,8 +5,9 @@ Contains the pure Rust backend modules compiled into the **Tauri v2** desktop bi
 ```text
 src-tauri/src/
 ├── main.rs            # Binary entry point -> invariagate_lib::run()
-├── lib.rs             # Tauri IPC commands (incl. openui_case_chat, run_autonomous_worker, inbound sources), AppState, and unit tests (45/45)
-├── agent_orchestrator.rs # Real multi-round streaming LLM worker loop, parallel subagents (tokio::join!), and live agent:stream events
+├── lib.rs             # Tauri IPC commands (incl. openui_case_chat, run_autonomous_worker, inbound sources, MCP registry), AppState, and unit tests (50/50)
+├── agent_orchestrator.rs # Domain-agnostic 10-round streaming LLM worker loop, parallel subagents (tokio::join!), email/workflow/MCP tools, and live agent:stream events
+├── mcp_registry.rs    # Composio v3 API pagination (1,000+ toolkits), MCP stdio JSON-RPC 2.0 (initialize, tools/list, tools/call), HTTP/SSE probes, and Worker MCP prompt context
 ├── copilot_agent.rs   # Right-drawer OpenUI Case Copilot multi-step tool-calling loop with reasoning_content streaming
 ├── worker_control.rs  # Worker interrupt flags and SQLite checkpoints (worker_checkpoints.db)
 ├── ingest.rs          # Multi-platform inbound webhook normalizer (14 built-in + unlimited custom slugs) and inbound_sources registry
@@ -41,4 +42,4 @@ src-tauri/src/
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-See [docs/backend/RUST-CORE-REFERENCE.md](../../docs/backend/RUST-CORE-REFERENCE.md), [docs/backend/TOOLS-CATALOG.md](../../docs/backend/TOOLS-CATALOG.md), and [docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md](../../docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md).
+See [docs/backend/RUST-CORE-REFERENCE.md](../../docs/backend/RUST-CORE-REFERENCE.md), [docs/backend/TOOLS-CATALOG.md](../../docs/backend/TOOLS-CATALOG.md), [docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md](../../docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md), and [docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md](../../docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md).

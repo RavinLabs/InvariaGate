@@ -6,7 +6,7 @@ React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the 
 
 | Path | Responsibility |
 | --- | --- |
-| `App.tsx` | Floating rounded-square 3-panel shell (6 clean nav pages: Queue & Workers, Case History, System Health LIVE, Workflows, Tools 22, Settings + Right Drawer) |
+| `App.tsx` | Floating rounded-square 3-panel shell (7 clean nav pages: Queue & Workers, Case History, System Health LIVE, Workflows, Tools 22, MCP Marketplace, Settings with LLM/MCP Providers sliding toggle + Right Drawer) |
 | `api.ts` | Typed wrappers around all Tauri IPC `invoke()` commands |
 | `types.ts` | TypeScript interfaces mirroring `src-tauri/src/models.rs` |
 | `index.css` | Dual-theme Liquid Glass tokens, animations, and scrollbar styles |
@@ -32,6 +32,8 @@ React 19 + TypeScript + Tailwind CSS + Framer Motion frontend embedded into the 
 | `components/SystemHealthPage.tsx` | Real-time SSE (`EventSource`, zero polling) dashboard with SVG readiness donut ring, guard counter bars, and 8-service status grid |
 | `components/WorkflowsPage.tsx` | Multi-domain custom workflows runner (Finance, DevOps, HR, Healthcare) with dynamic rules builder (`lte/gte/eq/neq/not_in`) and `workflows.db` history |
 | `components/ToolsExplorerPage.tsx` | Searchable, filterable live viewer of all 22 typed Rust tools with identity/guard badges and copyable JSON schemas |
+| `components/McpMarketplacePage.tsx` | Searchable MCP Marketplace (`All` / `Composio` / `MCP stdio` / `HTTP / SSE`) with lazy logos, Show more pagination (48/page for 1,000+ toolkits), custom server form, and live `Test` handshake |
+| `components/McpProvidersPanel.tsx` | Settings -> Providers -> MCP Providers panel managing masked `COMPOSIO_API_KEY`, User ID, Base URL, and live catalog sync |
 | `components/OpenUiChatPanel.tsx` | Right-drawer Case Copilot Chat powered by `@openuidev/react-lang` with quick case picker, tracked `conv_*` session IDs, and smooth visual rendering |
 | `components/ProviderSetupPanel.tsx` | Connected LLM provider inventory, live model discovery, local CLI detection, and ChatGPT login |
 | `components/ComposerModelPicker.tsx` | Top-header model picker with search, favorites, and animated `None / Thinking` toggle |
