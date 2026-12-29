@@ -145,6 +145,7 @@ export default function App() {
   >("providers");
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalSpansSignal, setTerminalSpansSignal] = useState(0);
+  const [hitlFilterTraceId, setHitlFilterTraceId] = useState<string | null>(null);
   const [killSwitchActive, setKillSwitchActive] = useState(false);
 
   useEffect(() => {
@@ -1447,7 +1448,8 @@ export default function App() {
                   .catch(() => {});
               }
             }}
-            onOpenApprovalQueue={() => {
+            onOpenApprovalQueue={(traceId) => {
+              setHitlFilterTraceId(traceId ?? null);
               openDrawerTab("hitl");
             }}
             onResolveHitl={(id, decision, reviewerNote) => {
@@ -1623,7 +1625,7 @@ export default function App() {
                           sub: "SHA-256 tamper-evident receipts",
                           badge: `#${ledgerStatus?.total_records ?? 0}`,
                           icon: FileLock2,
-                          iconClass: "bg-emerald-500/12 border-emerald-500/25 text-emerald-400"
+                          iconClass: "bg-verified/12 border-verified/35 text-verified"
                         }
                       ] as const
                     ).map((card) => {
@@ -1655,22 +1657,68 @@ export default function App() {
 
               {activeTab === "hitl" && (
                 <div className="space-y-2.5">
-                  {hitl.length === 0 ? (
-                    <div className="glass-card rounded-xl p-3 text-muted">
-                      No pending escalations.
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle/80 bg-elevated/55 px-2.5 py-1.5 text-[10px]">
+                    <span className="font-mono font-semibold text-primary">
+                      {hitlFilterTraceId
+                        ? `Filtered: ${hitlFilterTraceId}`
+                        : `${hitl.length} pending in DB`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {hitlFilterTraceId && (
+                        <button
+                          type="button"
+                          onClick={() => setHitlFilterTraceId(null)}
+                          className="rounded-md border border-subtle bg-panel px-2 py-0.5 font-mono text-[9px] text-primary transition hover:border-accent"
+                        >
+                          Show All ({hitl.length})
+                        </button>
+                      )}
+                      {hitl.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void api
+                              .clearTraces()
+                              .then(() => {
+                                setHitlFilterTraceId(null);
+                                pushToast("info", "Cleared old approvals & traces");
+                                return refreshAll();
+                              })
+                              .catch((e) => pushToast("error", "Clear failed", String(e)));
+                          }}
+                          className="rounded-md border border-mismatch/35 bg-mismatch/10 px-2 py-0.5 font-mono text-[9px] font-semibold text-mismatch transition hover:bg-mismatch/20"
+                        >
+                          Clear All
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    hitl.map((item) => (
+                  </div>
+
+                  {(() => {
+                    const visible = hitlFilterTraceId
+                      ? hitl.filter((h) => h.trace_id === hitlFilterTraceId)
+                      : hitl;
+                    if (visible.length === 0) {
+                      return (
+                        <div className="glass-card rounded-xl p-3 text-muted">
+                          {hitlFilterTraceId
+                            ? "No pending approval for this trace."
+                            : "No pending escalations."}
+                        </div>
+                      );
+                    }
+                    return visible.map((item) => (
                       <HitlInspectorCard
                         key={item.id}
                         item={item}
                         compact
+                        defaultExpanded={Boolean(hitlFilterTraceId)}
                         onResolve={(id, decision, note) =>
                           void handleHitl(id, decision, note)
                         }
                       />
-                    ))
-                  )}
+                    ));
+                  })()}
                 </div>
               )}
 
