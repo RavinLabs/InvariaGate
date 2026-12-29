@@ -43,8 +43,33 @@
     box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
+@keyframes ig-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ig-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--text-muted)) 0%,
+    rgb(var(--text-primary)) 45%,
+    rgb(var(--accent-orange)) 55%,
+    rgb(var(--text-muted)) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ig-shimmer 2.1s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ig-live-dot {
+  .ig-live-dot,
+  .ig-shimmer-text {
     animation: none;
   }
   * {

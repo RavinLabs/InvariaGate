@@ -27,12 +27,21 @@ const baseRun: RunResult = {
 };
 
 describe("OpenUI Lang InvariaGate library", () => {
-  it("registers all 5 custom OpenUI components", () => {
+  it("registers all 14 custom OpenUI components", () => {
     expect(invariaGateLibrary.root).toBe("ProofStack");
     expect(Object.keys(invariaGateLibrary.components).sort()).toEqual([
+      "ActionVerdict",
+      "CodeSnippet",
+      "DataTable",
+      "FactList",
+      "HeroBanner",
+      "InsightList",
+      "MetricGrid",
       "PolicyRuleCard",
       "ProofStack",
       "ReceiptCard",
+      "ResponseStack",
+      "SectionCard",
       "StateComparisonCard",
       "VerdictBanner"
     ]);

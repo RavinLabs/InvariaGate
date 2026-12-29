@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { listen } from "@tauri-apps/api/event";
 import { Renderer } from "@openuidev/react-lang";
 import {
   AlertCircle,
@@ -8,14 +9,16 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Hash,
+  Loader2,
   Plus,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Wrench
 } from "lucide-react";
-import { api, type CopilotStep } from "../api";
+import { api, type CopilotStep, type CopilotStreamEvent } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import type { TraceSummary } from "../types";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -31,15 +34,30 @@ interface Props {
 
 interface ChatMessage {
   id: string;
+  turnId?: string;
   role: "user" | "assistant";
   text?: string;
   thinking?: string;
   thinkingMs?: number;
+  narrations?: string[];
   steps?: CopilotStep[];
   openuiLang?: string;
   error?: string;
+  durationMs?: number;
   traceId?: string | null;
   createdAt: string;
+}
+
+interface LiveTurn {
+  turnId: string;
+  startedAtMs: number;
+  thinking: string;
+  thinkingDone: boolean;
+  thinkingMs: number;
+  narrations: Array<{ text: string; timestamp: string }>;
+  steps: CopilotStep[];
+  openuiLang: string;
+  error?: string;
 }
 
 interface ChatSession {
@@ -67,6 +85,207 @@ function loadSessions(): ChatSession[] {
   }
 }
 
+function fmtTime(iso?: string) {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+function fmtDuration(ms: number) {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+/** Lightweight inline markdown renderer STRICTLY for thinking text & tool detail areas. */
+function MiniMarkdown({ text }: { text: string }) {
+  const lines = text.split("\n");
+  const renderInline = (line: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return (
+          <strong key={i} className="font-semibold text-primary">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith("`") && part.endsWith("`")) {
+        return (
+          <code key={i} className="rounded bg-elevated px-1 py-0.5 font-mono text-[9.5px] text-accent">
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return <span key={i}>{part}</span>;
+    });
+  };
+
+  return (
+    <div className="space-y-1 text-[10px] leading-relaxed text-muted">
+      {lines.map((raw, idx) => {
+        const t = raw.trim();
+        if (!t) return <div key={idx} className="h-1" />;
+        if (t.startsWith("- ") || t.startsWith("* ")) {
+          return (
+            <div key={idx} className="flex gap-1.5 pl-1">
+              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent/70" />
+              <span>{renderInline(t.slice(2))}</span>
+            </div>
+          );
+        }
+        if (t.startsWith("#")) {
+          const clean = t.replace(/^#+\s*/, "");
+          return (
+            <div key={idx} className="pt-0.5 font-semibold text-primary">
+              {clean}
+            </div>
+          );
+        }
+        return <div key={idx}>{renderInline(raw)}</div>;
+      })}
+    </div>
+  );
+}
+
+/** Client-side fallback so even legacy saved messages render via OpenUI Lang (never raw markdown). */
+function fallbackToOpenUiLang(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.split("\n").some((l) => l.trim().startsWith("root =") || l.trim().startsWith("root="))) {
+    return trimmed;
+  }
+  const bullets: Array<{ title: string; detail: string; tone: string }> = [];
+  const prose: string[] = [];
+  for (const line of trimmed.split("\n")) {
+    const t = line.trim();
+    if (!t) continue;
+    if (t.startsWith("- ") || t.startsWith("* ") || t.startsWith("• ")) {
+      const clean = t.slice(2).replace(/\*\*/g, "").trim();
+      const idx = clean.indexOf(":");
+      if (idx > 0) {
+        bullets.push({
+          title: clean.slice(0, idx).trim(),
+          detail: clean.slice(idx + 1).trim(),
+          tone: /valid|pass|disabled|ok/i.test(clean) ? "verified" : /block|fail|tamper/i.test(clean) ? "blocked" : "info"
+        });
+      } else {
+        bullets.push({ title: "Note", detail: clean, tone: "info" });
+      }
+    } else {
+      prose.push(t.replace(/\*\*/g, ""));
+    }
+  }
+  const title = prose[0] && prose[0].length <= 80 ? prose.shift()! : "InvariaGate Summary";
+  const sub = prose.join(" ");
+  const tone = /block|tamper|fail/i.test(trimmed) ? "blocked" : /valid|pass|verified/i.test(trimmed) ? "verified" : "info";
+  const lines = [
+    `hero = HeroBanner(${JSON.stringify(title)}, ${JSON.stringify(sub)}, ${JSON.stringify(tone)}, "OPENUI")`
+  ];
+  const children = ["hero"];
+  if (bullets.length > 0) {
+    children.push("items");
+    lines.push(`items = InsightList(${JSON.stringify(bullets)})`);
+  }
+  lines.unshift(`root = ResponseStack([${children.join(", ")}])`);
+  return lines.join("\n");
+}
+
+function getVerb(step: CopilotStep): string {
+  if (step.status === "running") {
+    return step.verb_active || "Running";
+  }
+  return step.verb_done || "Ran";
+}
+
+function ToolTimelineRow({
+  step,
+  rowKey,
+  expanded,
+  onToggle,
+  nowMs
+}: {
+  step: CopilotStep;
+  rowKey: string;
+  expanded: boolean;
+  onToggle: (key: string) => void;
+  nowMs: number;
+}) {
+  const isRunning = step.status === "running";
+  const liveMs = isRunning && step.started_at
+    ? Math.max(0, nowMs - new Date(step.started_at).getTime())
+    : step.latency_ms;
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16 }}
+    >
+      <button
+        type="button"
+        onClick={() => onToggle(rowKey)}
+        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left font-mono text-[10px] transition ${
+          isRunning
+            ? "border-accent/45 bg-accent/5"
+            : step.status === "error"
+              ? "border-blocked/40 bg-blocked/5 hover:border-blocked/60"
+              : "border-subtle/70 bg-panel/70 hover:border-accent/40"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 truncate text-primary">
+          {isRunning ? (
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-accent" />
+          ) : step.status === "ok" ? (
+            <CheckCircle2 className="h-3 w-3 shrink-0 text-verified" />
+          ) : (
+            <AlertCircle className="h-3 w-3 shrink-0 text-blocked" />
+          )}
+          <span className={isRunning ? "ig-shimmer-text font-semibold" : "text-muted"}>
+            {getVerb(step)}
+          </span>
+          <span className="truncate font-semibold">{step.title}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 text-[9px] text-muted">
+          {step.started_at && (
+            <span className="hidden opacity-75 sm:inline">{fmtTime(step.started_at)}</span>
+          )}
+          <span className={isRunning ? "font-semibold text-accent" : ""}>
+            {fmtDuration(liveMs)}
+          </span>
+          {expanded ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="overflow-hidden"
+          >
+            <div className="mt-1 space-y-1.5 rounded-lg border border-subtle/80 bg-canvas/80 p-2">
+              {step.args_preview && step.args_preview !== "{}" && (
+                <div className="font-mono text-[9px] text-muted">
+                  <span className="font-semibold text-primary">args:</span> {step.args_preview}
+                </div>
+              )}
+              <pre className="max-h-40 overflow-auto rounded-md border border-slate-700/80 bg-slate-900 p-2 font-mono text-[9px] leading-relaxed text-slate-100">
+                {step.detail || (isRunning ? "Waiting for tool result..." : "No output")}
+              </pre>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
 export function OpenUiChatPanel({
   traces,
   activeProvider,
@@ -92,15 +311,25 @@ export function OpenUiChatPanel({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [toolBusy, setToolBusy] = useState<string | null>(null);
-  const [toolCount, setToolCount] = useState<number>(22);
-  const [streamPreview, setStreamPreview] = useState<Record<string, string>>({});
+  const [toolCount, setToolCount] = useState<number>(12);
+  const [liveTurn, setLiveTurn] = useState<LiveTurn | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const activeSession = sessions.find((s) => s.id === activeId) || sessions[0];
+  const activeIdRef = useRef(activeSession?.id || "");
+  activeIdRef.current = activeSession?.id || "";
 
   const toggleExpand = (key: string) =>
     setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
 
-  const activeSession = sessions.find((s) => s.id === activeId) || sessions[0];
+  // Live working timer tick while streaming
+  useEffect(() => {
+    if (!sending && !liveTurn) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 100);
+    return () => window.clearInterval(id);
+  }, [sending, liveTurn]);
 
   useEffect(() => {
     api
@@ -119,31 +348,109 @@ export function OpenUiChatPanel({
     }
   }, [sessions]);
 
+  // Real-time Tauri streaming event listener (thinking, narration, tool lifecycle, OpenUI Lang tokens)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<CopilotStreamEvent>("copilot:stream", (evt) => {
+      const p = evt.payload;
+      if (!p || p.conversation_id !== activeIdRef.current) return;
+
+      setLiveTurn((prev) => {
+        if (p.event === "turn_started") {
+          return {
+            turnId: p.turn_id,
+            startedAtMs: Date.now(),
+            thinking: "",
+            thinkingDone: false,
+            thinkingMs: 0,
+            narrations: [],
+            steps: [],
+            openuiLang: ""
+          };
+        }
+        const cur: LiveTurn =
+          prev && prev.turnId === p.turn_id
+            ? { ...prev, steps: [...prev.steps], narrations: [...prev.narrations] }
+            : {
+                turnId: p.turn_id,
+                startedAtMs: Date.now(),
+                thinking: "",
+                thinkingDone: false,
+                thinkingMs: 0,
+                narrations: [],
+                steps: [],
+                openuiLang: ""
+              };
+
+        if (p.event === "thinking_delta" && p.delta) {
+          cur.thinking += p.delta;
+          cur.thinkingMs = p.elapsed_ms ?? Date.now() - cur.startedAtMs;
+        } else if (p.event === "thinking_done") {
+          cur.thinkingDone = true;
+          cur.thinkingMs = p.elapsed_ms ?? cur.thinkingMs;
+        } else if (p.event === "narration" && p.text) {
+          cur.narrations.push({ text: p.text, timestamp: p.timestamp });
+        } else if (p.event === "tool_start" && p.tool_name) {
+          cur.steps.push({
+            kind: "tool",
+            call_id: p.call_id || p.tool_name,
+            title: p.tool_name,
+            verb_active: p.verb_active || "Running",
+            verb_done: p.verb_done || "Ran",
+            status: "running",
+            started_at: p.timestamp,
+            latency_ms: 0,
+            args_preview: p.args_preview || "{}",
+            detail: ""
+          });
+        } else if (p.event === "tool_done" && p.tool_name) {
+          const idx = cur.steps.findIndex(
+            (s) => (p.call_id && s.call_id === p.call_id) || (s.title === p.tool_name && s.status === "running")
+          );
+          if (idx >= 0) {
+            cur.steps[idx] = {
+              ...cur.steps[idx],
+              status: p.status || "ok",
+              ended_at: p.timestamp,
+              latency_ms: p.latency_ms ?? 0,
+              detail: p.detail ?? cur.steps[idx].detail
+            };
+          }
+        } else if (p.event === "openui_delta") {
+          if (p.openui_lang) {
+            cur.openuiLang = p.openui_lang;
+          } else if (p.delta) {
+            cur.openuiLang += p.delta;
+          }
+        } else if (p.event === "turn_error" && p.error) {
+          cur.error = p.error;
+        }
+        return cur;
+      });
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  // Auto-scroll smoothly as tokens stream in
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [activeSession?.messages.length, sending, streamPreview]);
-
-  // Progressive visual reveal when LLM returns OpenUI Lang (smooth token-by-token render)
-  const revealOpenUi = (msgId: string, full: string) => {
-    const lines = full.split("\n");
-    let i = 1;
-    const step = () => {
-      setStreamPreview((prev) => ({ ...prev, [msgId]: lines.slice(0, i).join("\n") }));
-      if (i < lines.length) {
-        i += 1;
-        window.setTimeout(step, 45);
-      } else {
-        setStreamPreview((prev) => {
-          const copy = { ...prev };
-          delete copy[msgId];
-          return copy;
-        });
-      }
-    };
-    step();
-  };
+  }, [
+    activeSession?.messages.length,
+    sending,
+    liveTurn?.thinking.length,
+    liveTurn?.steps.length,
+    liveTurn?.narrations.length,
+    liveTurn?.openuiLang.length
+  ]);
 
   const newSession = () => {
     const s: ChatSession = {
@@ -155,6 +462,7 @@ export function OpenUiChatPanel({
     };
     setSessions((prev) => [s, ...prev]);
     setActiveId(s.id);
+    setLiveTurn(null);
   };
 
   const setSessionCase = (traceId: string) => {
@@ -169,29 +477,67 @@ export function OpenUiChatPanel({
     );
   };
 
-  const runLiveTool = async (toolName: "ledger_verify_chain" | "security_regression_run" | "kill_switch_status") => {
+  const runLiveTool = async (
+    toolName: "ledger_verify_chain" | "security_regression_run" | "kill_switch_status"
+  ) => {
     if (!activeSession || toolBusy || sending) return;
     setToolBusy(toolName);
+    const startedAt = new Date().toISOString();
+    const t0 = performance.now();
     try {
       let summary = "";
+      let detail = "";
       let ok = true;
+      let verbActive = "Running";
+      let verbDone = "Ran";
       if (toolName === "ledger_verify_chain") {
+        verbActive = "Verifying";
+        verbDone = "Verified";
         const v = await api.verifyLedger();
         ok = v.valid;
-        summary = `Ledger chain: ${v.valid ? "VALID" : "TAMPERED"} (${v.total_records} receipts)`;
+        summary = `Ledger chain is ${v.valid ? "VALID" : "TAMPERED"} (${v.total_records} receipts)`;
+        detail = JSON.stringify(v, null, 2);
       } else if (toolName === "security_regression_run") {
+        verbActive = "Probing";
+        verbDone = "Probed";
         const r = await api.runSecurityRegression();
         ok = r.all_passed;
-        summary = `Security suite: ${r.passed}/${r.total_probes} probes PASS (avg ${r.avg_latency_us.toFixed(0)}us, p95 ${r.p95_latency_us}us)`;
+        summary = `${r.passed}/${r.total_probes} probes PASS (avg ${r.avg_latency_us.toFixed(0)}µs, p95 ${r.p95_latency_us}µs)`;
+        detail = JSON.stringify(r, null, 2);
       } else {
+        verbActive = "Checking";
+        verbDone = "Checked";
         const g = await api.getGuardStatus();
         ok = !g.kill_switch.global_enabled;
-        summary = `Kill switch: ${g.kill_switch.global_enabled ? "ENGAGED" : "ARMED"} · ${g.counters.total_evaluations} evals · ${g.counters.denied_count} denied`;
+        summary = `Kill switch ${g.kill_switch.global_enabled ? "ENGAGED" : "ARMED"} · ${g.counters.total_evaluations} evals · ${g.counters.denied_count} denied`;
+        detail = JSON.stringify(g, null, 2);
       }
+      const ms = Math.round(performance.now() - t0);
+      const openuiLang = [
+        `root = ResponseStack([hero, verdict])`,
+        `hero = HeroBanner(${JSON.stringify(toolName)}, ${JSON.stringify(summary)}, ${JSON.stringify(ok ? "verified" : "blocked")}, ${JSON.stringify(ok ? "PASS" : "ALERT")})`,
+        `verdict = ActionVerdict(${JSON.stringify(toolName)}, ${JSON.stringify(ok ? "ALLOW" : "DENY")}, ${JSON.stringify(`Completed in ${ms}ms`)})`
+      ].join("\n");
+
       const toolMsg: ChatMessage = {
         id: `m_${Date.now()}_t`,
         role: "assistant",
-        text: `${ok ? "PASS" : "ALERT"} · [${toolName}] ${summary}`,
+        steps: [
+          {
+            kind: "tool",
+            title: toolName,
+            verb_active: verbActive,
+            verb_done: verbDone,
+            status: ok ? "ok" : "error",
+            started_at: startedAt,
+            ended_at: new Date().toISOString(),
+            latency_ms: ms,
+            args_preview: "{}",
+            detail
+          }
+        ],
+        openuiLang,
+        durationMs: ms,
         traceId: activeSession.traceId,
         createdAt: new Date().toISOString()
       };
@@ -237,6 +583,17 @@ export function OpenUiChatPanel({
     );
 
     setSending(true);
+    setLiveTurn({
+      turnId: "pending",
+      startedAtMs: Date.now(),
+      thinking: "",
+      thinkingDone: false,
+      thinkingMs: 0,
+      narrations: [],
+      steps: [],
+      openuiLang: ""
+    });
+
     try {
       const res = await api.openuiCaseChat({
         conversationId: activeSession.id,
@@ -247,15 +604,18 @@ export function OpenUiChatPanel({
       });
 
       const assistantId = `m_${Date.now()}_a`;
+      const finalOpenUi = res.openui_lang || (res.answer_text ? fallbackToOpenUiLang(res.answer_text) : undefined);
       const assistantMsg: ChatMessage = {
         id: assistantId,
+        turnId: res.turn_id,
         role: "assistant",
-        text: res.answer_text || undefined,
         thinking: res.thinking || undefined,
         thinkingMs: res.thinking_ms ?? 0,
+        narrations: res.narrations || [],
         steps: res.steps || [],
-        openuiLang: res.openui_lang || undefined,
+        openuiLang: finalOpenUi,
         error: res.error || undefined,
+        durationMs: res.duration_ms ?? 0,
         traceId: activeSession.traceId,
         createdAt: new Date().toISOString()
       };
@@ -272,14 +632,13 @@ export function OpenUiChatPanel({
         )
       );
 
-      if (res.openui_lang) {
-        revealOpenUi(assistantId, res.openui_lang);
-      } else if (res.error) {
+      if (res.error) {
         onToast("error", "OpenUI Chat", res.error);
       }
     } catch (err) {
       onToast("error", "OpenUI Chat Error", String(err));
     } finally {
+      setLiveTurn(null);
       setSending(false);
     }
   };
@@ -321,7 +680,6 @@ export function OpenUiChatPanel({
           </div>
         </div>
 
-        {/* Quick Case Picker (Rounded-square Framer Motion AnimatedSelect) */}
         <AnimatedSelect
           value={activeSession?.traceId || ""}
           direction="down"
@@ -340,12 +698,11 @@ export function OpenUiChatPanel({
         />
       </div>
 
-      {/* Conversation Stream (Visual OpenUI Rendering Only — No Raw JSON) */}
+      {/* Live Streaming OpenUI Conversation Stream */}
       <div
         ref={scrollRef}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {/* If latest run emitted real OpenUI Lang and chat is empty, render it cleanly */}
         {activeSession?.messages.length === 0 && initialOpenUiLang && (
           <div className="rounded-xl border border-subtle bg-panel/60 p-2.5">
             <div className="mb-1.5 flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-muted">
@@ -355,19 +712,19 @@ export function OpenUiChatPanel({
           </div>
         )}
 
-        {activeSession?.messages.length === 0 && !initialOpenUiLang && (
+        {activeSession?.messages.length === 0 && !initialOpenUiLang && !sending && (
           <div className="space-y-3 rounded-2xl border border-dashed border-subtle bg-panel/40 p-4 text-center">
             <div className="text-[11px] font-medium text-primary">
-              Case Copilot Ready
+              InvariaGate Agentic OpenUI Ready
             </div>
             <div className="text-[10px] leading-relaxed text-muted">
-              Pick a case above, run a live Rust tool, or ask a question. Answers render smoothly as visual OpenUI cards (zero raw JSON).
+              Real-time thinking stream, live tool execution timeline, SQL &amp; terminal guard tools, and animated OpenUI Lang output (no raw markdown answers).
             </div>
             <div className="flex flex-wrap justify-center gap-1.5 pt-1">
               {[
-                "Why was this case held?",
-                "Summarize DB read-back",
-                "Verify policy & receipt"
+                "Check system health & ledger",
+                "List tables and recent traces",
+                "Test terminal guard on rm -rf /"
               ].map((prompt) => (
                 <button
                   key={prompt}
@@ -382,159 +739,204 @@ export function OpenUiChatPanel({
           </div>
         )}
 
-        {activeSession?.messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={
-              msg.role === "user"
-                ? "ml-6 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] text-primary"
-                : "space-y-1.5"
-            }
-          >
-            {msg.role === "user" ? (
-              <div>
-                <div>{msg.text}</div>
-                {msg.traceId && (
-                  <div className="mt-1 font-mono text-[9px] text-muted">
-                    case: {msg.traceId.slice(0, 12)}
+        {activeSession?.messages.map((msg) => {
+          const openuiPayload = msg.openuiLang || (msg.text ? fallbackToOpenUiLang(msg.text) : undefined);
+          return (
+            <motion.div
+              key={msg.id}
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18 }}
+              className={
+                msg.role === "user"
+                  ? "ml-6 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] text-primary"
+                  : "space-y-2"
+              }
+            >
+              {msg.role === "user" ? (
+                <div>
+                  <div>{msg.text}</div>
+                  <div className="mt-1 flex items-center gap-2 font-mono text-[9px] text-muted">
+                    <span>{fmtTime(msg.createdAt)}</span>
+                    {msg.traceId && <span>· case: {msg.traceId.slice(0, 12)}</span>}
                   </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {/* Vertical Agentic Thinking + Tool Activity Timeline */}
-                {(msg.thinking || (msg.steps && msg.steps.length > 0)) && (
-                  <div className="ml-1 space-y-1.5 border-l-2 border-subtle pl-3">
-                    {msg.thinking && (
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => toggleExpand(`${msg.id}-thought`)}
-                          className="flex items-center gap-1.5 font-mono text-[10px] font-medium text-muted transition hover:text-primary"
-                        >
-                          <Brain className="h-3 w-3 text-accent" />
-                          <span>
-                            Thought {((msg.thinkingMs ?? 0) / 1000).toFixed(1)}s
-                          </span>
-                          {expandedKeys[`${msg.id}-thought`] ? (
-                            <ChevronDown className="h-3 w-3" />
-                          ) : (
-                            <ChevronRight className="h-3 w-3" />
-                          )}
-                        </button>
-                        <AnimatePresence initial={false}>
-                          {expandedKeys[`${msg.id}-thought`] && (
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: "auto", opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.18 }}
-                              className="overflow-hidden"
-                            >
-                              <div className="mt-1 rounded-lg border border-subtle/60 bg-canvas/70 p-2 text-[10px] leading-relaxed text-muted">
-                                {msg.thinking}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    )}
-
-                    {msg.steps?.map((st, idx) => {
-                      const k = `${msg.id}-step-${idx}`;
-                      const isOpen = Boolean(expandedKeys[k]);
-                      return (
-                        <div key={k}>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {/* Vertical Runtime Activity Timeline: Thinking + Narrations + Tools */}
+                  {(msg.thinking || (msg.narrations && msg.narrations.length > 0) || (msg.steps && msg.steps.length > 0)) && (
+                    <div className="ml-1 space-y-1.5 border-l-2 border-subtle pl-3">
+                      {msg.thinking && (
+                        <div>
                           <button
                             type="button"
-                            onClick={() => toggleExpand(k)}
-                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-subtle/70 bg-panel/70 px-2.5 py-1 text-left font-mono text-[10px] transition hover:border-accent/40"
+                            onClick={() => toggleExpand(`${msg.id}-thought`)}
+                            className="flex items-center gap-1.5 font-mono text-[10px] font-medium text-muted transition hover:text-primary"
                           >
-                            <span className="flex items-center gap-1.5 truncate text-primary">
-                              {st.status === "ok" ? (
-                                <CheckCircle2 className="h-3 w-3 shrink-0 text-verified" />
-                              ) : (
-                                <AlertCircle className="h-3 w-3 shrink-0 text-blocked" />
-                              )}
-                              <span className="text-muted">Tool</span>
-                              <span className="font-semibold">{st.title}</span>
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1 text-[9px] text-muted">
-                              {st.latency_ms}ms
-                              {isOpen ? (
-                                <ChevronDown className="h-2.5 w-2.5" />
-                              ) : (
-                                <ChevronRight className="h-2.5 w-2.5" />
-                              )}
-                            </span>
+                            <Brain className="h-3 w-3 text-accent" />
+                            <span>Thought {fmtDuration(msg.thinkingMs ?? 0)}</span>
+                            {expandedKeys[`${msg.id}-thought`] ? (
+                              <ChevronDown className="h-3 w-3" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3" />
+                            )}
                           </button>
                           <AnimatePresence initial={false}>
-                            {isOpen && (
+                            {expandedKeys[`${msg.id}-thought`] && (
                               <motion.div
                                 initial={{ height: 0, opacity: 0 }}
                                 animate={{ height: "auto", opacity: 1 }}
                                 exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.18 }}
+                                transition={{ duration: 0.16 }}
                                 className="overflow-hidden"
                               >
-                                <pre className="mt-1 max-h-40 overflow-auto rounded-lg border border-slate-700 bg-slate-900 p-2 font-mono text-[9px] text-slate-100">
-                                  {st.detail}
-                                </pre>
+                                <div className="mt-1 rounded-lg border border-subtle/60 bg-canvas/75 p-2.5">
+                                  <MiniMarkdown text={msg.thinking} />
+                                </div>
                               </motion.div>
                             )}
                           </AnimatePresence>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      )}
 
-                {/* OpenUI Visual Card (when emitted) */}
-                {msg.openuiLang && (
-                  <div className="rounded-xl border border-subtle bg-panel/70 p-2.5">
-                    <Renderer
-                      library={invariaGateLibrary}
-                      response={streamPreview[msg.id] ?? msg.openuiLang}
-                    />
-                  </div>
-                )}
+                      {msg.narrations?.map((narr, nIdx) => (
+                        <div key={`${msg.id}-narr-${nIdx}`} className="text-[10px] italic text-muted">
+                          {narr}
+                        </div>
+                      ))}
 
-                {/* Natural Answer Text (always clear, never empty box) */}
-                {msg.text && (
-                  <div className="rounded-xl border border-subtle bg-panel/80 px-3 py-2 text-[11px] leading-relaxed text-primary whitespace-pre-wrap">
-                    {msg.text}
-                  </div>
-                )}
+                      {msg.steps?.map((st, idx) => (
+                        <ToolTimelineRow
+                          key={`${msg.id}-step-${idx}`}
+                          step={st}
+                          rowKey={`${msg.id}-step-${idx}`}
+                          expanded={Boolean(expandedKeys[`${msg.id}-step-${idx}`])}
+                          onToggle={toggleExpand}
+                          nowMs={nowMs}
+                        />
+                      ))}
+                    </div>
+                  )}
 
-                {/* Honest Error Card */}
-                {msg.error && (
-                  <div className="flex items-start gap-2 rounded-xl border border-blocked/40 bg-blocked/10 p-2.5 text-[10px] text-primary">
-                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blocked" />
-                    <span>{msg.error}</span>
-                  </div>
-                )}
+                  {/* OpenUI Lang Renderer Output (ZERO raw markdown renderer) */}
+                  {openuiPayload && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22 }}
+                      className="rounded-xl border border-subtle bg-panel/75 p-2.5"
+                    >
+                      <Renderer library={invariaGateLibrary} response={openuiPayload} />
+                      {msg.durationMs !== undefined && msg.durationMs > 0 && (
+                        <div className="mt-2 flex items-center justify-between border-t border-subtle/60 pt-1.5 font-mono text-[9px] text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <Sparkles className="h-2.5 w-2.5 text-accent" /> OpenUI Lang
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-2.5 w-2.5" /> {fmtDuration(msg.durationMs)}
+                          </span>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
 
-                {!msg.openuiLang && !msg.text && !msg.error && (
-                  <div className="rounded-xl border border-subtle bg-panel/60 px-3 py-2 text-[10px] text-muted">
-                    Completed with no text output. Try selecting a different model in the header picker.
-                  </div>
+                  {msg.error && (
+                    <div className="flex items-start gap-2 rounded-xl border border-blocked/40 bg-blocked/10 p-2.5 text-[10px] text-primary">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blocked" />
+                      <span>{msg.error}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </motion.div>
+          );
+        })}
+
+        {/* LIVE STREAMING TURN (Real-time Thinking, Narrations, Active Tools, Live OpenUI Lang!) */}
+        {sending && liveTurn && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="space-y-2"
+          >
+            <div className="ml-1 space-y-1.5 border-l-2 border-accent/50 pl-3">
+              {/* Live Thinking Header with Shimmer + Working Timer + Markdown Body */}
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] font-medium">
+                  <Brain className="h-3 w-3 animate-pulse text-accent" />
+                  {liveTurn.thinkingDone ? (
+                    <span className="text-muted">Thought {fmtDuration(liveTurn.thinkingMs)}</span>
+                  ) : (
+                    <span className="ig-shimmer-text font-semibold">
+                      Thinking... {fmtDuration(nowMs - liveTurn.startedAtMs)}
+                    </span>
+                  )}
+                </div>
+                {liveTurn.thinking && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="max-h-40 overflow-y-auto rounded-lg border border-accent/25 bg-canvas/80 p-2"
+                  >
+                    <MiniMarkdown text={liveTurn.thinking} />
+                  </motion.div>
                 )}
               </div>
-            )}
-          </div>
-        ))}
 
-        {sending && (
-          <div className="flex items-center gap-2 rounded-xl border border-subtle bg-panel/50 px-3 py-2 font-mono text-[10px] text-muted">
-            <Sparkles className="h-3.5 w-3.5 animate-pulse text-accent" />
-            Generating visual response via {activeModel || activeProvider}...
-          </div>
+              {/* Live Narrations */}
+              {liveTurn.narrations.map((n, idx) => (
+                <motion.div
+                  key={`live-narr-${idx}`}
+                  initial={{ opacity: 0, x: -4 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  className="flex items-center justify-between gap-2 text-[10px] italic text-muted"
+                >
+                  <span>{n.text}</span>
+                  <span className="shrink-0 font-mono text-[8.5px] opacity-70">
+                    {fmtTime(n.timestamp)}
+                  </span>
+                </motion.div>
+              ))}
+
+              {/* Live Tool Call Rows */}
+              {liveTurn.steps.map((st, idx) => (
+                <ToolTimelineRow
+                  key={`live-step-${idx}`}
+                  step={st}
+                  rowKey={`live-step-${idx}`}
+                  expanded={Boolean(expandedKeys[`live-step-${idx}`])}
+                  onToggle={toggleExpand}
+                  nowMs={nowMs}
+                />
+              ))}
+            </div>
+
+            {/* Live OpenUI Lang Progressive Render */}
+            {liveTurn.openuiLang &&
+              liveTurn.openuiLang.includes("root =") && (
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="rounded-xl border border-accent/35 bg-panel/80 p-2.5"
+                >
+                  <Renderer library={invariaGateLibrary} response={liveTurn.openuiLang} />
+                </motion.div>
+              )}
+
+            {!liveTurn.thinking && liveTurn.steps.length === 0 && !liveTurn.openuiLang && (
+              <div className="flex items-center gap-2 rounded-xl border border-subtle bg-panel/60 px-3 py-2 font-mono text-[10px]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                <span className="ig-shimmer-text font-medium">
+                  Connecting to {activeModel || activeProvider}... {fmtDuration(nowMs - liveTurn.startedAtMs)}
+                </span>
+              </div>
+            )}
+          </motion.div>
         )}
       </div>
 
-      {/* Premium Studio Chat Composer with Live Tool Chips & Animated Grid Send Button */}
+      {/* Composer */}
       <div className="shrink-0 space-y-2 rounded-2xl border border-subtle bg-panel/90 p-2.5 shadow-sm transition-shadow focus-within:border-accent/60 focus-within:shadow-[0_0_0_3px_rgba(249,115,22,0.12)]">
-        {/* Live Rust Tool Action Strip */}
         <div className="flex flex-wrap items-center gap-1.5 px-0.5">
           <button
             type="button"
@@ -544,7 +946,7 @@ export function OpenUiChatPanel({
             title="Run live SHA-256 audit chain verification"
           >
             <ShieldCheck className="h-2.5 w-2.5 text-verified" />
-            {toolBusy === "ledger_verify_chain" ? "Checking..." : "Verify Chain"}
+            {toolBusy === "ledger_verify_chain" ? "Verifying..." : "Verify Chain"}
           </button>
           <button
             type="button"
@@ -564,14 +966,13 @@ export function OpenUiChatPanel({
             title="Inspect live kill switch and guard counters"
           >
             <Wrench className="h-2.5 w-2.5 text-muted" />
-            {toolBusy === "kill_switch_status" ? "Reading..." : "Guard"}
+            {toolBusy === "kill_switch_status" ? "Checking..." : "Guard"}
           </button>
           <span className="ml-auto rounded-md border border-subtle bg-elevated/70 px-1.5 py-0.5 font-mono text-[9px] text-muted">
             {toolCount} tools
           </span>
         </div>
 
-        {/* Input Row */}
         <div className="flex items-end gap-2">
           <textarea
             value={draft}
@@ -586,15 +987,14 @@ export function OpenUiChatPanel({
             placeholder={
               activeSession?.traceId
                 ? `Ask Copilot about case ${activeSession.traceId.slice(0, 10)}...`
-                : "Ask about any case, policy, or live tool..."
+                : "Ask about any case, SQL table, terminal guard, or live tool..."
             }
             className="min-h-[44px] flex-1 resize-none rounded-xl border border-subtle/80 bg-canvas px-3 py-2 text-[11px] leading-relaxed text-primary placeholder:text-muted focus:border-accent/60 focus:outline-none"
           />
 
-          {/* Send / Animated 3x3 Streaming Dot-Grid Button */}
           <button
             type="button"
-            disabled={sending || (!draft.trim() && !sending)}
+            disabled={sending || !draft.trim()}
             onClick={() => void sendMessage()}
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
               sending
@@ -604,7 +1004,7 @@ export function OpenUiChatPanel({
                   : "border border-subtle bg-elevated text-muted"
             }`}
             aria-label={sending ? "Streaming OpenUI response" : "Send message"}
-            title={sending ? "Streaming visual OpenUI..." : "Send (Enter)"}
+            title={sending ? "Streaming live OpenUI..." : "Send (Enter)"}
           >
             <AnimatePresence mode="wait" initial={false}>
               {sending || toolBusy ? (
@@ -646,13 +1046,16 @@ export function OpenUiChatPanel({
           </button>
         </div>
 
-        {/* Footer Telemetry Line (clears corner floating icon cleanly) */}
         <div className="flex items-center justify-between gap-2 px-0.5 pr-6 font-mono text-[9px] text-muted">
           <span className="truncate">
             {activeProvider} · {activeModel || "default"}
             {activeSession?.traceId ? ` · #${activeSession.traceId.slice(0, 8)}` : ""}
           </span>
-          <span className="shrink-0">{sending ? "Streaming..." : "↵ Send"}</span>
+          <span className="shrink-0">
+            {sending && liveTurn
+              ? `Live ${fmtDuration(nowMs - liveTurn.startedAtMs)}`
+              : "↵ Send"}
+          </span>
         </div>
       </div>
     </div>
