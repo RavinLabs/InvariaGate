@@ -184,6 +184,10 @@ async function runExport() {
           "invariagate.policy_rule_id": row.policy_rule_id ?? "NONE",
           "invariagate.allowed": allowed
         });
+        span.setStatus?.({
+          code: allowed ? 1 : 2,
+          message: allowed ? "ALLOW" : `BLOCKED:${row.policy_rule_id ?? "S0"}`
+        });
         span.end();
       });
 
@@ -194,6 +198,11 @@ async function runExport() {
           "input.value": `execute_action(${row.scenario_id}, chaos=${row.chaos_mode})`,
           "output.value": `chaos_mode=${row.chaos_mode} baseline=${row.baseline_verdict}`,
           "invariagate.chaos_mode": row.chaos_mode
+        });
+        const chaosHit = row.chaos_mode !== "NONE";
+        span.setStatus?.({
+          code: chaosHit ? 2 : 1,
+          message: chaosHit ? `CHAOS:${row.chaos_mode}` : "OK"
         });
         span.end();
       });
@@ -206,6 +215,11 @@ async function runExport() {
           "output.value": `verified=${!row.invariagate_caught} latency=${row.verify_latency_ms}ms`,
           "invariagate.verify_latency_ms": row.verify_latency_ms,
           "invariagate.ground_truth_source": "sqlite"
+        });
+        const readbackMismatch = row.invariagate_verdict === "SILENT_SUCCESS_BLOCKED";
+        span.setStatus?.({
+          code: readbackMismatch ? 2 : 1,
+          message: readbackMismatch ? "READBACK_MISMATCH" : "VERIFIED"
         });
         span.end();
       });
