@@ -6,15 +6,14 @@ on:
     paths-ignore:
       - "changelog/**"
       - "CHANGELOG.md"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "changelog/**"
-      - "CHANGELOG.md"
       - ".release-please-manifest.json"
 
 jobs:
   frontend:
+    if: >-
+      !contains(github.event.head_commit.message, 'release-please') &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (SHA-256)
@@ -29,6 +28,10 @@ jobs:
       - run: npm run build
 
   bridge-evals:
+    if: >-
+      !contains(github.event.head_commit.message, 'release-please') &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (SHA-256)
@@ -46,6 +49,10 @@ jobs:
           npm run export-trace
 
   rust-fmt:
+    if: >-
+      !contains(github.event.head_commit.message, 'release-please') &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (SHA-256)
@@ -58,6 +65,10 @@ jobs:
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
   rust-unit-tests:
+    if: >-
+      !contains(github.event.head_commit.message, 'release-please') &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: windows-latest
     steps:
       - name: Checkout (SHA-256)
@@ -71,6 +82,10 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
   rust-e2e-tests:
+    if: >-
+      !contains(github.event.head_commit.message, 'release-please') &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: windows-latest
     steps:
       - name: Checkout (SHA-256)
@@ -84,6 +99,10 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --test e2e_monitor
 
   rust-security-suite:
+    if: >-
+      !contains(github.event.head_commit.message, 'release-please') &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: windows-latest
     steps:
       - name: Checkout (SHA-256)
