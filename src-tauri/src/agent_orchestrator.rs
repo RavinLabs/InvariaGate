@@ -107,6 +107,9 @@ fn verb_pair(tool: &str) -> (&'static str, &'static str) {
         "reply_list_channels" => ("Checking", "Checked"),
         "workflow_list_runs" => ("Scanning", "Scanned"),
         "reply_compose_and_dispatch" => ("Replying", "Replied"),
+        "mcp_list_servers" => ("Listing", "Listed"),
+        "mcp_list_server_tools" => ("Discovering", "Discovered"),
+        "mcp_call_tool" => ("Calling", "Called"),
         _ => ("Running", "Ran"),
     }
 }
@@ -352,6 +355,45 @@ fn tool_definitions() -> Value {
                         "summary": { "type": "string", "description": "Short summary of what was resolved or drafted." }
                     },
                     "required": ["message"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "mcp_list_servers",
+                "description": "List all MCP servers currently registered in InvariaGate (Composio toolkits, local MCP stdio, HTTP/SSE), showing which are enabled and online.",
+                "parameters": { "type": "object", "properties": {}, "required": [] }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "mcp_list_server_tools",
+                "description": "Discover the exact callable tool names and JSON input schemas exposed by an enabled MCP server (`stdio` JSON-RPC tools/list or Composio/HTTP).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "server": { "type": "string", "description": "Server slug, name, or id from mcp_list_servers (e.g. gmail, slack, stdio-filesystem)." }
+                    },
+                    "required": ["server"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "mcp_call_tool",
+                "description": "Call any tool on an enabled MCP server (Composio app or local MCP stdio). Automatically screened by the Security Gateway. Mutating/high-risk calls pause into Human Approval and keep the Worker idle until approved.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "server": { "type": "string", "description": "Enabled MCP server slug, name, or id." },
+                        "tool_name": { "type": "string", "description": "Exact tool name discovered via mcp_list_server_tools." },
+                        "arguments": { "type": "object", "description": "JSON arguments matching the tool schema." },
+                        "mutates_state": { "type": "boolean", "description": "True if this tool sends emails/messages, edits/deletes data, spends money, or triggers external side effects." }
+                    },
+                    "required": ["server", "tool_name"]
                 }
             }
         }
@@ -667,6 +709,18 @@ fn execute_readonly_tool(
                 Err(e) => ("error".to_string(), json!({ "error": e })),
             }
         }
+        "mcp_list_servers" => {
+            let servers = crate::mcp_registry::list_servers(data_dir);
+            let enabled_count = servers.iter().filter(|s| s.enabled).count();
+            (
+                "ok".to_string(),
+                json!({
+                    "total": servers.len(),
+                    "enabled": enabled_count,
+                    "servers": servers
+                }),
+            )
+        }
         _ => (
             "error".to_string(),
             json!({ "error": format!("Unknown tool: {}", name) }),
@@ -755,8 +809,10 @@ pub async fn run_autonomous_worker(
         .unwrap_or_default();
 
     let tools = tool_definitions();
+    let mcp_context = crate::mcp_registry::build_worker_mcp_context(data_dir);
+    let system_prompt = format!("{}\n\n{}", SYSTEM_PROMPT, mcp_context);
     let mut messages: Vec<Value> = vec![
-        json!({ "role": "system", "content": SYSTEM_PROMPT }),
+        json!({ "role": "system", "content": system_prompt }),
         json!({ "role": "user", "content": user_request }),
     ];
 
@@ -1181,6 +1237,137 @@ pub async fn run_autonomous_worker(
                         )
                     }
                     Err(e) => ("error".to_string(), json!({ "error": e.message })),
+                }
+            } else if tc.name == "mcp_list_server_tools" {
+                let server_ref = args
+                    .get("server")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                match crate::mcp_registry::list_server_tools(data_dir, server_ref).await {
+                    Ok(v) => ("ok".to_string(), v),
+                    Err(e) => ("error".to_string(), json!({ "error": e })),
+                }
+            } else if tc.name == "mcp_call_tool" {
+                let server_ref = args
+                    .get("server")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let mcp_tool = args
+                    .get("tool_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let mcp_args = args.get("arguments").cloned().unwrap_or(json!({}));
+                let lower_tool = mcp_tool.to_lowercase();
+                let risky_name = [
+                    "delete", "remove", "send", "reply", "post", "create", "update", "write",
+                    "transfer", "refund", "charge", "pay", "drop", "exec", "close",
+                ]
+                .iter()
+                .any(|kw| lower_tool.contains(kw));
+                let mutates = args
+                    .get("mutates_state")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(risky_name);
+
+                let guard_res = guard_gateway::evaluate_guard(
+                    data_dir,
+                    &GuardEvaluateInput {
+                        tool_name: format!("mcp.{}.{}", server_ref, mcp_tool),
+                        tenant_id: "default".to_string(),
+                        payload_text: format!("{} {}", mcp_tool, mcp_args),
+                        target_url: None,
+                        mutates_state: mutates,
+                        require_evidence: false,
+                        evidence: None,
+                        max_calls_per_minute: Some(60),
+                        bypass_rate_limit: false,
+                    },
+                );
+                let requires_hitl =
+                    mutates || !matches!(guard_res.decision, guard_gateway::GuardDecision::Allow);
+
+                if requires_hitl {
+                    let trace_id = last_trace_id.clone().unwrap_or_else(|| {
+                        format!("mcp_{}", &Uuid::new_v4().simple().to_string()[..8])
+                    });
+                    let reason_code =
+                        if matches!(guard_res.decision, guard_gateway::GuardDecision::Deny) {
+                            "MCP_GUARD_BLOCKED"
+                        } else {
+                            "MCP_MUTATION_APPROVAL_REQUIRED"
+                        };
+                    let severity =
+                        if matches!(guard_res.decision, guard_gateway::GuardDecision::Deny) {
+                            "S0"
+                        } else {
+                            "S1"
+                        };
+                    let proposed = json!({
+                        "action_type": format!("mcp.{}.{}", server_ref, mcp_tool),
+                        "target_id": server_ref,
+                        "params": mcp_args,
+                        "claimed_summary": format!("Call MCP tool '{}' on server '{}'", mcp_tool, server_ref)
+                    });
+                    if let Ok(db) = Database::open(db_path) {
+                        let _ = db.enqueue_hitl(
+                            &trace_id,
+                            Some(&server_ref),
+                            reason_code,
+                            severity,
+                            &proposed,
+                            &json!({ "server": server_ref, "tool_name": mcp_tool, "status": "awaiting_human_approval" }),
+                            None,
+                            Some(reason_code),
+                        );
+                    }
+                    last_verdict = Some("HELD_FOR_MCP_APPROVAL".to_string());
+                    last_trace_id = Some(trace_id.clone());
+                    paused_for_hitl = true;
+                    let mut hp = base_event(
+                        "hitl.pause",
+                        &job_id,
+                        slot,
+                        "primary_orchestrator",
+                        AgentMode::Primary,
+                        Some(call_id.clone()),
+                    );
+                    hp.status = Some("paused".to_string());
+                    hp.verdict = Some("HELD_FOR_MCP_APPROVAL".to_string());
+                    hp.trace_id = Some(trace_id.clone());
+                    hp.detail = Some(format!(
+                        "Paused before calling MCP tool `{}` on `{}`. Worker stays idle until human approves or rejects in Approval Queue.",
+                        mcp_tool, server_ref
+                    ));
+                    emit(app, tx, &mut events_log, hp);
+                    (
+                        "blocked".to_string(),
+                        json!({
+                            "paused_for_hitl": true,
+                            "verdict": "HELD_FOR_MCP_APPROVAL",
+                            "trace_id": trace_id,
+                            "server": server_ref,
+                            "tool_name": mcp_tool,
+                            "guard_decision": guard_res,
+                            "message": "Paused for Human Approval before executing MCP tool. Worker is idle until approved."
+                        }),
+                    )
+                } else {
+                    match crate::mcp_registry::call_server_tool(
+                        data_dir,
+                        &server_ref,
+                        &mcp_tool,
+                        mcp_args,
+                    )
+                    .await
+                    {
+                        Ok(v) => ("ok".to_string(), v),
+                        Err(e) => ("error".to_string(), json!({ "error": e })),
+                    }
                 }
             } else if tc.name == "reply_compose_and_dispatch" {
                 let message = args

@@ -857,6 +857,317 @@ pub async fn fetch_composio_catalog(data_dir: &Path) -> ComposioCatalogResponse 
     }
 }
 
+/// Builds a concise live summary of currently enabled MCP servers for the autonomous Worker's system prompt.
+pub fn build_worker_mcp_context(data_dir: &Path) -> String {
+    let enabled: Vec<McpServerEntry> = list_servers(data_dir)
+        .into_iter()
+        .filter(|s| s.enabled)
+        .collect();
+    if enabled.is_empty() {
+        return "Connected MCP servers: NONE currently enabled. Users can add/enable Composio or MCP stdio servers in MCP Marketplace.".to_string();
+    }
+    let mut lines = vec![format!(
+        "Connected & enabled MCP servers ({}):",
+        enabled.len()
+    )];
+    for s in enabled.iter().take(30) {
+        lines.push(format!(
+            "- slug=`{}` name=\"{}\" transport=`{}` source=`{}` status=`{}`",
+            s.slug, s.name, s.transport, s.source, s.status
+        ));
+    }
+    lines.push(
+        "Use `mcp_list_server_tools` to discover exact tool names & schemas before calling `mcp_call_tool`. Read-only/safe calls run autonomously; mutating or high-risk calls pause for Human Approval automatically.".to_string(),
+    );
+    lines.join("\n")
+}
+
+fn find_enabled_server(data_dir: &Path, server_ref: &str) -> Result<McpServerEntry, String> {
+    let needle = server_ref.trim().to_lowercase();
+    let servers = list_servers(data_dir);
+    let srv = servers
+        .into_iter()
+        .find(|s| {
+            s.id.to_lowercase() == needle
+                || s.slug.to_lowercase() == needle
+                || s.name.to_lowercase() == needle
+        })
+        .ok_or_else(|| format!("MCP server '{}' not found in registry", server_ref))?;
+    if !srv.enabled {
+        return Err(format!("MCP server '{}' is currently disabled", srv.name));
+    }
+    Ok(srv)
+}
+
+async fn stdio_jsonrpc_exchange(
+    srv: &McpServerEntry,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    let mut cmd = Command::new(&srv.command);
+    cmd.args(&srv.args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    for (k, v) in &srv.env {
+        cmd.env(k, v);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to launch MCP stdio '{}': {}", srv.command, e))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Could not open stdin for MCP stdio process".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Could not open stdout for MCP stdio process".to_string())?;
+    let mut reader = BufReader::new(stdout).lines();
+
+    let init_req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "InvariaGate", "version": "0.5.2" }
+        }
+    });
+    stdin
+        .write_all(format!("{}\n", init_req).as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    stdin.flush().await.map_err(|e| e.to_string())?;
+
+    // Wait for initialize response (id=1)
+    let _ = tokio::time::timeout(Duration::from_secs(6), reader.next_line())
+        .await
+        .map_err(|_| "Timed out waiting for MCP initialize response".to_string())?
+        .map_err(|e| e.to_string())?;
+
+    // Send initialized notification
+    let initialized = json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+    });
+    let _ = stdin
+        .write_all(format!("{}\n", initialized).as_bytes())
+        .await;
+    let _ = stdin.flush().await;
+
+    // Send requested method (id=2)
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": method,
+        "params": params
+    });
+    stdin
+        .write_all(format!("{}\n", req).as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    stdin.flush().await.map_err(|e| e.to_string())?;
+
+    let mut result_val = Err("MCP stdio process exited before responding".to_string());
+    for _ in 0..8 {
+        match tokio::time::timeout(Duration::from_secs(8), reader.next_line()).await {
+            Ok(Ok(Some(line))) => {
+                if let Ok(parsed) = serde_json::from_str::<Value>(&line) {
+                    if parsed.get("id").and_then(|v| v.as_i64()) == Some(2) {
+                        if let Some(err) = parsed.get("error") {
+                            result_val = Err(format!("MCP error: {}", err));
+                        } else {
+                            result_val = Ok(parsed.get("result").cloned().unwrap_or(json!({})));
+                        }
+                        break;
+                    }
+                }
+            }
+            Ok(Ok(None)) => break,
+            Ok(Err(e)) => {
+                result_val = Err(format!("MCP stdout read error: {}", e));
+                break;
+            }
+            Err(_) => {
+                result_val = Err(format!("Timed out waiting for MCP '{}'", method));
+                break;
+            }
+        }
+    }
+
+    let _ = child.kill().await;
+    result_val
+}
+
+/// Discovers real tool names & schemas from an enabled MCP server (`stdio` JSON-RPC or Composio/HTTP).
+pub async fn list_server_tools(data_dir: &Path, server_ref: &str) -> Result<Value, String> {
+    let srv = find_enabled_server(data_dir, server_ref)?;
+    if srv.transport == "stdio" {
+        let res = stdio_jsonrpc_exchange(&srv, "tools/list", json!({})).await?;
+        let tools = res.get("tools").cloned().unwrap_or_else(|| json!([]));
+        return Ok(json!({
+            "server": srv.slug,
+            "name": srv.name,
+            "transport": "stdio",
+            "tools": tools
+        }));
+    }
+
+    let cfg = load_config(data_dir);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_default();
+
+    if srv.source == "composio" {
+        if cfg.composio_api_key.trim().is_empty() {
+            return Err(
+                "COMPOSIO_API_KEY is not configured in Settings -> Providers -> MCP".to_string(),
+            );
+        }
+        let base = cfg.composio_base_url.trim_end_matches('/');
+        let url = format!("{}/api/v3/tools?toolkit_slug={}&limit=40", base, srv.slug);
+        let resp = client
+            .get(&url)
+            .header("x-api-key", cfg.composio_api_key.trim())
+            .send()
+            .await
+            .map_err(|e| format!("Composio tools request failed: {}", e))?;
+        let code = resp.status().as_u16();
+        if !resp.status().is_success() {
+            return Err(format!("Composio tools endpoint returned HTTP {}", code));
+        }
+        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let tools = body["items"].as_array().cloned().unwrap_or_default();
+        let compact: Vec<Value> = tools
+            .into_iter()
+            .map(|t| {
+                json!({
+                    "name": t["slug"].as_str().or_else(|| t["name"].as_str()).unwrap_or(""),
+                    "description": t["description"].as_str().unwrap_or(""),
+                    "inputSchema": t["input_parameters"].clone()
+                })
+            })
+            .collect();
+        return Ok(json!({
+            "server": srv.slug,
+            "name": srv.name,
+            "transport": "composio",
+            "count": compact.len(),
+            "tools": compact
+        }));
+    }
+
+    // Generic HTTP/SSE MCP endpoint: try JSON-RPC tools/list
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {}
+    });
+    let resp = client
+        .post(&srv.url)
+        .json(&req)
+        .send()
+        .await
+        .map_err(|e| format!("HTTP MCP tools/list failed: {}", e))?;
+    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(json!({
+        "server": srv.slug,
+        "name": srv.name,
+        "transport": srv.transport,
+        "tools": body["result"]["tools"].clone()
+    }))
+}
+
+/// Executes a real tool call on an enabled MCP server (`stdio` JSON-RPC or Composio/HTTP).
+pub async fn call_server_tool(
+    data_dir: &Path,
+    server_ref: &str,
+    tool_name: &str,
+    arguments: Value,
+) -> Result<Value, String> {
+    let srv = find_enabled_server(data_dir, server_ref)?;
+    if srv.transport == "stdio" {
+        let res = stdio_jsonrpc_exchange(
+            &srv,
+            "tools/call",
+            json!({ "name": tool_name, "arguments": arguments }),
+        )
+        .await?;
+        return Ok(json!({
+            "server": srv.slug,
+            "tool": tool_name,
+            "transport": "stdio",
+            "result": res
+        }));
+    }
+
+    let cfg = load_config(data_dir);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap_or_default();
+
+    if srv.source == "composio" {
+        if cfg.composio_api_key.trim().is_empty() {
+            return Err(
+                "COMPOSIO_API_KEY is not configured in Settings -> Providers -> MCP".to_string(),
+            );
+        }
+        let base = cfg.composio_base_url.trim_end_matches('/');
+        let url = format!("{}/api/v3/tools/execute/{}", base, tool_name);
+        let resp = client
+            .post(&url)
+            .header("x-api-key", cfg.composio_api_key.trim())
+            .json(&json!({
+                "user_id": cfg.composio_user_id,
+                "arguments": arguments
+            }))
+            .send()
+            .await
+            .map_err(|e| format!("Composio tool execute failed: {}", e))?;
+        let code = resp.status().as_u16();
+        let body: Value = resp
+            .json()
+            .await
+            .unwrap_or_else(|_| json!({ "status": code }));
+        if !(200..300).contains(&code) {
+            return Err(format!("Composio execute returned HTTP {}: {}", code, body));
+        }
+        return Ok(json!({
+            "server": srv.slug,
+            "tool": tool_name,
+            "transport": "composio",
+            "result": body
+        }));
+    }
+
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": { "name": tool_name, "arguments": arguments }
+    });
+    let resp = client
+        .post(&srv.url)
+        .json(&req)
+        .send()
+        .await
+        .map_err(|e| format!("HTTP MCP tools/call failed: {}", e))?;
+    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(json!({
+        "server": srv.slug,
+        "tool": tool_name,
+        "transport": srv.transport,
+        "result": body["result"].clone()
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -935,5 +1246,52 @@ mod tests {
         let items = builtin_marketplace_catalog();
         assert!(items.iter().any(|i| i.source == "composio"));
         assert!(items.iter().any(|i| i.transport == "stdio"));
+    }
+
+    #[test]
+    fn worker_mcp_context_reflects_enabled_servers_only() {
+        let dir = tempdir().unwrap();
+        let empty_ctx = build_worker_mcp_context(dir.path());
+        assert!(empty_ctx.contains("NONE"));
+
+        let s1 = add_server(
+            dir.path(),
+            McpServerInput {
+                name: "Gmail (Composio)".into(),
+                slug: "gmail".into(),
+                transport: "http".into(),
+                source: "composio".into(),
+                category: "Email".into(),
+                description: "Email".into(),
+                command: String::new(),
+                args: vec![],
+                url: "https://backend.composio.dev/api/v3/toolkits/gmail".into(),
+                env: BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        let s2 = add_server(
+            dir.path(),
+            McpServerInput {
+                name: "Memory (MCP stdio)".into(),
+                slug: "stdio-memory".into(),
+                transport: "stdio".into(),
+                source: "mcp_stdio".into(),
+                category: "Local".into(),
+                description: "Memory".into(),
+                command: "npx".into(),
+                args: vec!["-y".into(), "@modelcontextprotocol/server-memory".into()],
+                url: String::new(),
+                env: BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        toggle_server(dir.path(), &s2.id, false).unwrap();
+
+        let ctx = build_worker_mcp_context(dir.path());
+        assert!(ctx.contains("gmail"));
+        assert!(!ctx.contains("stdio-memory"));
+        assert!(find_enabled_server(dir.path(), &s1.slug).is_ok());
+        assert!(find_enabled_server(dir.path(), &s2.slug).is_err());
     }
 }
