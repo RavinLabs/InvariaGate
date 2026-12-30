@@ -65,17 +65,31 @@ pub fn request_interrupt(
     job_id: &str,
     reason: &str,
 ) -> Result<WorkerCheckpoint, String> {
+    let jid = job_id.trim().to_string();
     if let Ok(mut set) = interrupted_jobs().lock() {
-        set.insert(job_id.trim().to_string());
+        set.insert(jid.clone());
     }
+    let existing = get_checkpoint(conn, &jid).ok().flatten();
+    let preserved_state = existing
+        .as_ref()
+        .map(|cp| cp.state_json.clone())
+        .filter(|s| !s.trim().is_empty() && s.trim() != "{}")
+        .unwrap_or_else(empty_obj);
+    let preserved_stage = existing
+        .as_ref()
+        .map(|cp| cp.stage.clone())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "interrupted".to_string());
+    let preserved_trace = existing.and_then(|cp| cp.trace_id);
+
     save_checkpoint(
         conn,
         WorkerCheckpointInput {
-            job_id: job_id.trim().to_string(),
-            trace_id: None,
-            stage: "interrupted".to_string(),
+            job_id: jid,
+            trace_id: preserved_trace,
+            stage: preserved_stage,
             status: "INTERRUPTED".to_string(),
-            state_json: "{}".to_string(),
+            state_json: preserved_state,
             note: if reason.trim().is_empty() {
                 "Operator interrupted active worker job".to_string()
             } else {
@@ -83,6 +97,36 @@ pub fn request_interrupt(
             },
         },
     )
+}
+
+pub fn get_checkpoint(conn: &Connection, job_id: &str) -> Result<Option<WorkerCheckpoint>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT job_id, trace_id, stage, status, state_json, note, updated_at
+             FROM worker_checkpoints
+             WHERE job_id = ?1
+             LIMIT 1",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let mut rows = stmt
+        .query_map(params![job_id.trim()], |row| {
+            Ok(WorkerCheckpoint {
+                job_id: row.get(0)?,
+                trace_id: row.get(1)?,
+                stage: row.get(2)?,
+                status: row.get(3)?,
+                state_json: row.get(4)?,
+                note: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    match rows.next() {
+        Some(r) => Ok(Some(r.map_err(|e| e.to_string())?)),
+        None => Ok(None),
+    }
 }
 
 pub fn clear_interrupt(job_id: &str) {

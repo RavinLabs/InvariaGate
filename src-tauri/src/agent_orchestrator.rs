@@ -728,6 +728,59 @@ fn execute_readonly_tool(
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerResumeState {
+    pub next_round: u32,
+    pub messages: Vec<Value>,
+    pub tools_called: usize,
+    pub subagents_spawned: usize,
+    pub last_verdict: Option<String>,
+    pub last_trace_id: Option<String>,
+    pub final_answer: String,
+}
+
+fn checkpoint_db_path(data_dir: &Path) -> std::path::PathBuf {
+    data_dir.join("worker_checkpoints.db")
+}
+
+pub fn persist_worker_checkpoint(
+    data_dir: &Path,
+    job_id: &str,
+    stage: &str,
+    status: &str,
+    state: &WorkerResumeState,
+    note: &str,
+) {
+    if let Ok(conn) = crate::worker_control::open_db(&checkpoint_db_path(data_dir)) {
+        if let Ok(state_json) = serde_json::to_string(state) {
+            let _ = crate::worker_control::save_checkpoint(
+                &conn,
+                crate::worker_control::WorkerCheckpointInput {
+                    job_id: job_id.to_string(),
+                    trace_id: state.last_trace_id.clone(),
+                    stage: stage.to_string(),
+                    status: status.to_string(),
+                    state_json,
+                    note: note.to_string(),
+                },
+            );
+        }
+    }
+}
+
+pub fn load_worker_resume_state(data_dir: &Path, job_id: &str) -> Option<WorkerResumeState> {
+    let conn = crate::worker_control::open_db(&checkpoint_db_path(data_dir)).ok()?;
+    let cp = crate::worker_control::get_checkpoint(&conn, job_id).ok()??;
+    if cp.status != "INTERRUPTED" && cp.status != "CHECKPOINTED" {
+        return None;
+    }
+    let state: WorkerResumeState = serde_json::from_str(&cp.state_json).ok()?;
+    if state.messages.is_empty() || state.next_round >= 10 {
+        return None;
+    }
+    Some(state)
+}
+
 pub async fn run_autonomous_worker(
     app: Option<&AppHandle>,
     tx: Option<&broadcast::Sender<String>>,
@@ -950,8 +1003,107 @@ pub async fn run_autonomous_worker(
 
     let mut final_answer = String::new();
     let mut rounds_used: u32 = 0;
+    let mut start_round: u32 = 0;
 
-    for round in 0..10 {
+    if let Some(resume) = load_worker_resume_state(data_dir, &job_id) {
+        start_round = resume.next_round;
+        rounds_used = resume.next_round;
+        messages = resume.messages;
+        tools_called = resume.tools_called;
+        subagents_spawned = resume.subagents_spawned;
+        last_verdict = resume.last_verdict;
+        last_trace_id = resume.last_trace_id;
+        final_answer = resume.final_answer;
+        crate::worker_control::clear_interrupt(&job_id);
+        let mut r_ev = base_event(
+            "narration",
+            &job_id,
+            slot,
+            "primary_orchestrator",
+            AgentMode::Primary,
+            None,
+        );
+        r_ev.delta = Some(format!(
+            "Resumed from durable SQLite checkpoint at round {}/10 ({} messages, {} tool calls preserved).",
+            start_round + 1,
+            messages.len(),
+            tools_called
+        ));
+        emit(app, tx, &mut events_log, r_ev);
+    }
+
+    for round in start_round..10 {
+        if crate::worker_control::is_interrupted(&job_id) {
+            let resume_state = WorkerResumeState {
+                next_round: round,
+                messages: messages.clone(),
+                tools_called,
+                subagents_spawned,
+                last_verdict: last_verdict.clone(),
+                last_trace_id: last_trace_id.clone(),
+                final_answer: final_answer.clone(),
+            };
+            persist_worker_checkpoint(
+                data_dir,
+                &job_id,
+                &format!("round_{}", round),
+                "INTERRUPTED",
+                &resume_state,
+                &format!(
+                    "Interrupted before round {}/10; full state preserved for resume.",
+                    round + 1
+                ),
+            );
+            let mut intr_ev = base_event(
+                "narration",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            intr_ev.delta = Some(format!(
+                "Worker interrupted before round {}/10. Checkpoint saved to worker_checkpoints.db — resume anytime to finish the job.",
+                round + 1
+            ));
+            emit(app, tx, &mut events_log, intr_ev);
+
+            let mut done_ev = base_event(
+                "turn.done",
+                &job_id,
+                slot,
+                "primary_orchestrator",
+                AgentMode::Primary,
+                None,
+            );
+            done_ev.status = Some("interrupted".to_string());
+            done_ev.verdict = last_verdict.clone();
+            done_ev.trace_id = last_trace_id.clone();
+            done_ev.latency_ms = Some(t0.elapsed().as_millis() as u64);
+            emit(app, tx, &mut events_log, done_ev);
+
+            return AgentRunResult {
+                job_id,
+                slot,
+                provider: "nvidia-nim".to_string(),
+                model: Some(model),
+                final_answer,
+                thinking_ms,
+                total_latency_ms: t0.elapsed().as_millis() as u64,
+                rounds_used,
+                tools_called,
+                subagents_spawned,
+                verdict: last_verdict,
+                trace_id: last_trace_id,
+                paused_for_hitl: false,
+                error: Some(format!(
+                    "Interrupted before round {}/10 — checkpoint saved for resume.",
+                    round + 1
+                )),
+                events: events_log,
+            };
+        }
+
         rounds_used += 1;
         let round_t0 = Instant::now();
         let force_final_summary = round == 9;
@@ -1623,6 +1775,23 @@ pub async fn run_autonomous_worker(
         }
 
         if paused_for_hitl {
+            let resume_state = WorkerResumeState {
+                next_round: round + 1,
+                messages: messages.clone(),
+                tools_called,
+                subagents_spawned,
+                last_verdict: last_verdict.clone(),
+                last_trace_id: last_trace_id.clone(),
+                final_answer: final_answer.clone(),
+            };
+            persist_worker_checkpoint(
+                data_dir,
+                &job_id,
+                &format!("round_{}_hitl", round + 1),
+                "PAUSED_HITL",
+                &resume_state,
+                "Paused for human approval before continuing.",
+            );
             let v_label = last_verdict.as_deref().unwrap_or("HELD");
             let t_label = last_trace_id.as_deref().unwrap_or("-");
             let pause_summary = format!(
@@ -1642,6 +1811,48 @@ pub async fn run_autonomous_worker(
             emit(app, tx, &mut events_log, pd);
             break;
         }
+
+        let cp_state = WorkerResumeState {
+            next_round: round + 1,
+            messages: messages.clone(),
+            tools_called,
+            subagents_spawned,
+            last_verdict: last_verdict.clone(),
+            last_trace_id: last_trace_id.clone(),
+            final_answer: final_answer.clone(),
+        };
+        persist_worker_checkpoint(
+            data_dir,
+            &job_id,
+            &format!("round_{}_complete", round + 1),
+            "CHECKPOINTED",
+            &cp_state,
+            &format!(
+                "Auto-checkpointed after round {}/10 ({} tools called).",
+                round + 1,
+                tools_called
+            ),
+        );
+    }
+
+    if !paused_for_hitl {
+        let final_state = WorkerResumeState {
+            next_round: rounds_used,
+            messages: messages.clone(),
+            tools_called,
+            subagents_spawned,
+            last_verdict: last_verdict.clone(),
+            last_trace_id: last_trace_id.clone(),
+            final_answer: final_answer.clone(),
+        };
+        persist_worker_checkpoint(
+            data_dir,
+            &job_id,
+            "completed",
+            "COMPLETED",
+            &final_state,
+            "Worker job completed successfully.",
+        );
     }
 
     let mut done_ev = base_event(
@@ -1781,5 +1992,68 @@ mod tests {
         );
         assert_eq!(s_wf, "ok");
         assert!(v_wf["workflows"].is_array());
+    }
+
+    #[test]
+    fn worker_checkpoints_interrupts_mid_run_and_resumes_to_completion() {
+        let dir = tempdir().unwrap();
+        let job_id = "job_track1_stop_halfway";
+
+        // 1. Simulate round 2 completing and auto-checkpointing real conversation state
+        let saved_state = WorkerResumeState {
+            next_round: 2,
+            messages: vec![
+                json!({ "role": "system", "content": "autonomous worker" }),
+                json!({ "role": "user", "content": "Investigate order ord_1001 and draft reply" }),
+                json!({ "role": "tool", "tool_call_id": "call_1", "content": "{\"status\":\"ok\",\"order\":\"ord_1001\"}" }),
+            ],
+            tools_called: 2,
+            subagents_spawned: 1,
+            last_verdict: Some("VERIFIED".to_string()),
+            last_trace_id: Some("tr_track1_demo".to_string()),
+            final_answer: String::new(),
+        };
+        persist_worker_checkpoint(
+            dir.path(),
+            job_id,
+            "round_2_complete",
+            "CHECKPOINTED",
+            &saved_state,
+            "Auto-checkpointed after round 2/10.",
+        );
+
+        // 2. Judge stops the job halfway — request_interrupt MUST preserve state_json
+        let conn = crate::worker_control::open_db(&checkpoint_db_path(dir.path())).unwrap();
+        let intr = crate::worker_control::request_interrupt(&conn, job_id, "Judge stopped halfway")
+            .unwrap();
+        assert_eq!(intr.status, "INTERRUPTED");
+        assert!(crate::worker_control::is_interrupted(job_id));
+        assert!(intr.state_json.contains("ord_1001"));
+
+        // 3. Resume reloads exact round, messages, tool counts, and trace ID from SQLite
+        let resumed = load_worker_resume_state(dir.path(), job_id).unwrap();
+        assert_eq!(resumed.next_round, 2);
+        assert_eq!(resumed.tools_called, 2);
+        assert_eq!(resumed.subagents_spawned, 1);
+        assert_eq!(resumed.messages.len(), 3);
+        assert_eq!(resumed.last_trace_id.as_deref(), Some("tr_track1_demo"));
+
+        // 4. Clear interrupt and mark job COMPLETED so finished jobs do not re-resume
+        crate::worker_control::clear_interrupt(job_id);
+        assert!(!crate::worker_control::is_interrupted(job_id));
+        let completed_state = WorkerResumeState {
+            next_round: 3,
+            final_answer: "Order ord_1001 investigated and reply verified.".to_string(),
+            ..resumed
+        };
+        persist_worker_checkpoint(
+            dir.path(),
+            job_id,
+            "completed",
+            "COMPLETED",
+            &completed_state,
+            "Worker job completed successfully.",
+        );
+        assert!(load_worker_resume_state(dir.path(), job_id).is_none());
     }
 }
