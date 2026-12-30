@@ -3,6 +3,7 @@ node_modules/
 dist/
 src-tauri/target/
 web/tsconfig.tsbuildinfo
+.venv/
 
 # Local secrets & env
 .env

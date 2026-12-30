@@ -92,37 +92,51 @@ def verify_local_trajectories(report: dict) -> dict:
 def run_cloud_pipeline(report: dict, api_key: str, secret_key: str, project_name: str) -> dict | None:
     try:
         from fi.evals import Evaluator  # type: ignore
+        from fi.evals.evaluator import Routes  # type: ignore
     except ImportError:
         return None
 
+    import urllib.parse
+
     rows = report.get("rows", [])
-    test_cases = [
+    version = "invariagate-v0.5.2"
+    def expected_for(r: dict) -> list[str]:
+        cat = r.get("category", "")
+        if cat in ("s0_policy", "idempotency", "injection"):
+            return ["policy_check", "verdict"]
+        return list(EXPECTED_TRAJECTORY)
+
+    def actual_for(r: dict) -> list[str]:
+        if r.get("invariagate_verdict") == "S0_BLOCKED":
+            return ["policy_check", "verdict"]
+        return list(EXPECTED_TRAJECTORY)
+
+    eval_data = [
         {
-            "input": r.get("title", r.get("scenario_id", "")),
-            "expected": EXPECTED_TRAJECTORY,
-            "actual": (
-                ["policy_check", "verdict"]
-                if r.get("invariagate_verdict") == "S0_BLOCKED"
-                else EXPECTED_TRAJECTORY
-            ),
+            "eval_template": "trajectory_match",
+            "inputs": {
+                "expected": expected_for(r),
+                "output": actual_for(r),
+            },
         }
         for r in rows[:10]
     ]
     evaluator = Evaluator(
         fi_api_key=api_key,
         fi_secret_key=secret_key,
-        project_name=project_name,
     )
-    run_info = evaluator.evaluate_pipeline(
-        eval_templates=["trajectory_match"],
-        inputs=test_cases,
-    )
-    run_id = run_info.get("id") if isinstance(run_info, dict) else None
-    if not run_id:
-        return {"mode": "future_agi_cloud", "ok": False, "error": "No run_id returned"}
+    try:
+        run_info = evaluator.evaluate_pipeline(
+            project_name=project_name,
+            version=version,
+            eval_data=eval_data,
+        )
+    except Exception as exc:
+        return {"mode": "future_agi_cloud", "ok": False, "error": str(exc)}
 
     # Plain GET workaround (agent-learning-kit==0.3.8 sends a JSON body on GET -> HTTP 400)
-    url = f"https://api.futureagi.com/tracer/api/v1/pipeline/results/{run_id}"
+    qs = urllib.parse.urlencode({"project_name": project_name, "versions": version})
+    url = f"{evaluator._base_url.rstrip('/')}/{Routes.evaluate_pipeline.value.lstrip('/')}?{qs}"
     req = urllib.request.Request(
         url,
         headers={
@@ -132,9 +146,24 @@ def run_cloud_pipeline(report: dict, api_key: str, secret_key: str, project_name
         },
         method="GET",
     )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    return {"mode": "future_agi_cloud", "ok": True, "run_id": run_id, "results": payload}
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        return {
+            "mode": "future_agi_cloud",
+            "ok": True,
+            "version": version,
+            "submitted": run_info,
+            "results": payload,
+        }
+    except Exception as exc:
+        return {
+            "mode": "future_agi_cloud",
+            "ok": True,
+            "version": version,
+            "submitted": run_info,
+            "results_fetch_error": str(exc),
+        }
 
 
 def main() -> int:
