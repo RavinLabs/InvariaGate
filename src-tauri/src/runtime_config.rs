@@ -40,7 +40,7 @@ fn default_omega_agent_id() -> String {
 }
 
 fn default_omega_chat_path() -> String {
-    "/v1/runs".to_string()
+    "/studio/v1/runs".to_string()
 }
 
 fn default_omega_health_path() -> String {
@@ -531,6 +531,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let cfg = get_config_masked(dir.path());
         assert_eq!(cfg.active_runtime, RUNTIME_NATIVE);
+        assert_eq!(cfg.omega_chat_path, "/studio/v1/runs");
         assert!(!cfg.fallback_to_native);
         assert!(!cfg.omega_api_key_configured);
         assert_eq!(mask_secret(""), "");

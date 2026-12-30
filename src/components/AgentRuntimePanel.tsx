@@ -33,7 +33,7 @@ export function AgentRuntimePanel({ onToast }: Props) {
   const [omegaUrl, setOmegaUrl] = useState("");
   const [omegaApiKey, setOmegaApiKey] = useState("");
   const [omegaAgentId, setOmegaAgentId] = useState("invariagate-worker");
-  const [omegaChatPath, setOmegaChatPath] = useState("/v1/runs");
+  const [omegaChatPath, setOmegaChatPath] = useState("/studio/v1/runs");
   const [omegaHealthPath, setOmegaHealthPath] = useState("/health");
   const [omegaTimeout, setOmegaTimeout] = useState(60);
   const [fallbackToNative, setFallbackToNative] = useState(false);
@@ -43,7 +43,7 @@ export function AgentRuntimePanel({ onToast }: Props) {
     setActiveRuntime(cfg.active_runtime === "omega" ? "omega" : "invariagate_native");
     setOmegaUrl(cfg.omega_base_url || "");
     setOmegaAgentId(cfg.omega_agent_id || "invariagate-worker");
-    setOmegaChatPath(cfg.omega_chat_path || "/v1/runs");
+    setOmegaChatPath(cfg.omega_chat_path || "/studio/v1/runs");
     setOmegaHealthPath(cfg.omega_health_path || "/health");
     setOmegaTimeout(cfg.omega_timeout_secs || 60);
     setFallbackToNative(Boolean(cfg.fallback_to_native));
@@ -78,7 +78,7 @@ export function AgentRuntimePanel({ onToast }: Props) {
         omega_base_url: omegaUrl.trim(),
         omega_api_key: omegaApiKey.trim() || undefined,
         omega_agent_id: omegaAgentId.trim() || "invariagate-worker",
-        omega_chat_path: omegaChatPath.trim() || "/v1/runs",
+        omega_chat_path: omegaChatPath.trim() || "/studio/v1/runs",
         omega_health_path: omegaHealthPath.trim() || "/health",
         omega_timeout_secs: Math.max(5, Math.min(300, Number(omegaTimeout) || 60)),
         fallback_to_native: fallbackToNative,
@@ -122,7 +122,7 @@ export function AgentRuntimePanel({ onToast }: Props) {
         omega_base_url: omegaUrl.trim(),
         omega_api_key: omegaApiKey.trim() || undefined,
         omega_agent_id: omegaAgentId.trim() || "invariagate-worker",
-        omega_chat_path: omegaChatPath.trim() || "/v1/runs",
+        omega_chat_path: omegaChatPath.trim() || "/studio/v1/runs",
         omega_health_path: omegaHealthPath.trim() || "/health",
         omega_timeout_secs: Math.max(5, Math.min(300, Number(omegaTimeout) || 60)),
         fallback_to_native: fallbackToNative,
@@ -388,7 +388,7 @@ export function AgentRuntimePanel({ onToast }: Props) {
               type="text"
               value={omegaChatPath}
               onChange={(e) => setOmegaChatPath(e.target.value)}
-              placeholder="/v1/runs"
+              placeholder="/studio/v1/runs"
               className="w-full rounded-xl border border-subtle bg-canvas px-3 py-2 font-mono text-xs text-primary focus:border-accent focus:outline-none"
             />
           </label>
@@ -447,6 +447,14 @@ export function AgentRuntimePanel({ onToast }: Props) {
             )}
           </div>
         )}
+
+        {/* Real Omega 1.17.1 Quick Start */}
+        <div className="mt-3 rounded-xl border border-subtle bg-elevated/40 px-3.5 py-2.5 text-[11px] text-muted">
+          <span className="font-semibold text-primary">Start local Omega server:</span>{" "}
+          <code className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-primary">
+            omega serve --project ../omega-agent --port 4100 --token-file ../omega-agent/serve-token --create-token-file
+          </code>
+        </div>
 
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
