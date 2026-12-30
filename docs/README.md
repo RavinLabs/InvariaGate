@@ -26,6 +26,7 @@ flowchart LR
 - [CRYPTOGRAPHIC-LEDGER.md](architecture/CRYPTOGRAPHIC-LEDGER.md) - SHA-256 hash-chained `audit-ledger.jsonl` construction, tamper-detection proof, and verification algorithm.
 - [CAPABILITY-AND-GAP-MATRIX.md](architecture/CAPABILITY-AND-GAP-MATRIX.md) - Honest comparison vs Datadog, NeMo Guardrails, LangSmith/Future AGI, and Postman, plus explicit MVP limitations.
 - [HEADLESS-PROXY-AND-SDK.md](architecture/HEADLESS-PROXY-AND-SDK.md) - Headless HTTP sidecar (`POST /api/v1/verify-action`), zero-dependency TypeScript SDK (`sdk/`), and CI/CD reliability gate (`ci-gate.ts`).
+- [OMEGA-VS-INVARIAGATE.md](architecture/OMEGA-VS-INVARIAGATE.md) - Honest side-by-side architecture comparison between Future AGI Omega and InvariaGate (runtime, crash recovery, memory, triggers, MCP, safety proofs, HITL, evals).
 
 ### 2. Backend (`docs/backend/`)
 - [RUST-CORE-REFERENCE.md](backend/RUST-CORE-REFERENCE.md) - Module-by-module guide to `src-tauri/src/`, Tauri IPC command registry, concurrency, and error model.

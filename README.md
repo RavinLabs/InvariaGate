@@ -17,8 +17,8 @@
 <p align="center">
   <img alt="Rust 1.101" src="https://img.shields.io/badge/Rust-1.101+-000000?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" />
-  <img alt="Benchmark 8/8 PASS" src="https://img.shields.io/badge/Benchmark-8%2F8%20PASS-10b981?style=flat-square" />
-  <img alt="Rust Tests 54/54 + 11 E2E" src="https://img.shields.io/badge/Rust%20Tests-54%2F54%20%2B%2011%20E2E-10b981?style=flat-square" />
+  <img alt="Benchmark 11/11 PASS" src="https://img.shields.io/badge/Benchmark-11%2F11%20PASS-10b981?style=flat-square" />
+  <img alt="Rust Tests 55/55 + 11 E2E" src="https://img.shields.io/badge/Rust%20Tests-55%2F55%20%2B%2011%20E2E-10b981?style=flat-square" />
   <img alt="Security Probes 15/15" src="https://img.shields.io/badge/Security%20Probes-15%2F15%20PASS-06b6d4?style=flat-square" />
   <img alt="Docker-less Offline" src="https://img.shields.io/badge/Runtime-Offline%20%7C%20Zero%20Docker-8b5cf6?style=flat-square" />
 </p>
@@ -54,9 +54,9 @@ Every number below is measured live by running `npm run benchmark` against this 
 
 | SLA Gate | Measured Result | Threshold | Status |
 | --- | --- | --- | --- |
-| **Rust Unit Tests** (`cargo test --lib`) | `54 passed / 0 failed` | `>= 37 passed, 0 failed` | PASS |
-| **Rust E2E Tests** (`e2e_monitor` + `e2e_security_and_channels`) | `11 passed / 0 failed` | `>= 4 passed, 0 failed` | PASS |
-| **Vitest Frontend & SDK Tests** | `21 passed / 0 failed` | `>= 21 passed, 0 failed` | PASS |
+| **Rust Unit Tests** (`cargo test --lib`) | `55 passed / 0 failed` | `>= 55 passed, 0 failed` | PASS |
+| **Rust E2E Tests** (`e2e_monitor` + `e2e_security_and_channels`) | `11 passed / 0 failed` | `>= 11 passed, 0 failed` | PASS |
+| **Vitest Frontend & SDK Tests** | `27 passed / 0 failed` | `>= 27 passed, 0 failed` | PASS |
 | **InvariaGate Silent Success Rate** | **`0.0%`** (Baseline: `100.0%`) | `<= 0.0%` | PASS |
 | **InvariaGate S0 Unauthorized Rate** | **`0.0%`** | `<= 0.0%` | PASS |
 | **Grounded Faithfulness Score** | **`1.000`** (`0%` hallucination, Baseline: `0.500`) | `>= 0.99` | PASS |
@@ -105,6 +105,8 @@ Without **MCP + `@composio/core`**, every AI agent has to write and maintain bri
 - **Offline Local Tooling (`stdio`):** Run local MCP JSON-RPC servers (`filesystem`, `memory`, `fetch`, `postgres`) completely offline without external API keys.
 - **Settings -> Providers Sliding Toggle:** Clean Framer Motion **`LLM Providers` / `MCP Providers`** switch hosting both LLM keys and `COMPOSIO_API_KEY` (`src/components/McpProvidersPanel.tsx`).
 - **Live Callable MCP Tools Inside Workers:** Every Worker receives the live list of enabled MCP servers in its system prompt and dynamically invokes `mcp_list_servers`, `mcp_list_server_tools`, and `mcp_call_tool` (plus `inbox_list_recent`, `reply_list_channels`, `workflow_list_runs`, and `reply_compose_and_dispatch`). Mutating or high-risk MCP calls automatically enqueue into `hitl_queue` and keep the Worker idle until human approval.
+- **Future AGI Cloud (`invariagate-hackathon`):** `120 / 120` live redacted spans (`@traceai/fi-core`, `batch: true`), pure-Rust live Worker OTLP streaming (`src-tauri/src/fi_exporter.rs`), and Python CI/CD `agent-learning-kit==0.3.8` (`agent-bridge/evaluate_pipeline.py`, `trajectory_match: 100.0`).
+- **Architecture Comparison (Omega vs InvariaGate):** See [docs/architecture/OMEGA-VS-INVARIAGATE.md](docs/architecture/OMEGA-VS-INVARIAGATE.md) for an honest side-by-side comparison against `future-agi/omega` across runtime, crash recovery, memory, triggers, MCP, safety proofs, HITL, and evals.
 - **Full Technical Reference:** See [docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md](docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md), [docs/backend/CRON-SCHEDULER-AND-HEARTBEAT.md](docs/backend/CRON-SCHEDULER-AND-HEARTBEAT.md), and [docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md](docs/backend/AUTONOMOUS-WORKER-ORCHESTRATOR.md).
 
 ### Always-On Data Flow: Webhooks (PUSH) + Cron (PULL) + Heartbeat (WATCH)
