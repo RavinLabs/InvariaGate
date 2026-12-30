@@ -11,9 +11,6 @@ const BUILTIN_OMEGA_PORT: u16 = 4100;
 
 struct ManagedOmega {
     child: Option<Child>,
-    port: u16,
-    project_dir: PathBuf,
-    started_at: String,
     binary_path: String,
 }
 
@@ -179,16 +176,13 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
             .map_err(|_| "omega process mutex poisoned".to_string())?;
         *guard = Some(ManagedOmega {
             child: Some(child),
-            port: BUILTIN_OMEGA_PORT,
-            project_dir: proj.clone(),
-            started_at: Utc::now().to_rfc3339(),
             binary_path: bin_path.to_string_lossy().to_string(),
         });
     }
 
-    // Give Omega a brief moment to write serve-token and bind /health
+    // Wait for Omega to write serve-token (up to ~12s on Windows cold start)
     let mut token = String::new();
-    for _ in 0..16 {
+    for _ in 0..48 {
         if let Ok(t) = fs::read_to_string(&token_file) {
             let trimmed = t.trim().to_string();
             if !trimmed.is_empty() {
@@ -628,25 +622,49 @@ pub async fn probe_omega(data_dir: &Path) -> RuntimeProbeResult {
     }
 }
 
+fn resolve_effective_api_key(data_dir: &Path, cfg: &RuntimeConfig) -> String {
+    let is_local_builtin = cfg.omega_base_url.contains("127.0.0.1:4100")
+        || cfg.omega_base_url.contains("localhost:4100");
+    if is_local_builtin {
+        let token_file = builtin_project_dir(data_dir).join("serve-token");
+        if let Ok(t) = fs::read_to_string(&token_file) {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    cfg.omega_api_key.trim().to_string()
+}
+
 fn extract_text(val: &Value) -> Option<String> {
     for key in [
         "final_answer",
         "output",
+        "result",
         "answer",
         "content",
         "text",
         "message",
     ] {
-        if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
-            let trimmed = s.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
+        if let Some(v) = val.get(key) {
+            if let Some(s) = v.as_str() {
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_string());
+                }
+            } else if v.is_object() {
+                if let Some(s) = extract_text(v) {
+                    return Some(s);
+                }
             }
         }
     }
-    if let Some(data) = val.get("data") {
-        if let Some(s) = extract_text(data) {
-            return Some(s);
+    for nested in ["data", "outputs", "state"] {
+        if let Some(data) = val.get(nested) {
+            if let Some(s) = extract_text(data) {
+                return Some(s);
+            }
         }
     }
     None
@@ -678,22 +696,42 @@ pub async fn run_omega_turn(
         .build()
         .map_err(|e| format!("Failed to build Omega HTTP client: {}", e))?;
 
-    let body = json!({
-        "agent_id": cfg.omega_agent_id,
-        "role": role,
-        "session_id": session_id,
-        "prompt": prompt,
-        "context": context,
-        "safety_contract": {
-            "guard_gateway": "invariagate_rust_reference_monitor",
-            "requires_hitl_for_high_risk": true,
-            "db_readback_enforced": true
-        }
-    });
+    // Match real Omega 1.17.1 StudioEntryRunRequest schema (additionalProperties: false, required: ["input"])
+    let body = if cfg.omega_chat_path.starts_with("/studio/v1") {
+        json!({
+            "input": prompt,
+            "sessionId": session_id,
+            "metadata": {
+                "role": role,
+                "agent_id": cfg.omega_agent_id,
+                "source": "invariagate",
+                "context": context,
+                "safety_contract": {
+                    "guard_gateway": "invariagate_rust_reference_monitor",
+                    "requires_hitl_for_high_risk": true,
+                    "db_readback_enforced": true
+                }
+            }
+        })
+    } else {
+        json!({
+            "agent_id": cfg.omega_agent_id,
+            "role": role,
+            "session_id": session_id,
+            "prompt": prompt,
+            "context": context,
+            "safety_contract": {
+                "guard_gateway": "invariagate_rust_reference_monitor",
+                "requires_hitl_for_high_risk": true,
+                "db_readback_enforced": true
+            }
+        })
+    };
 
     let mut req = client.post(&endpoint).json(&body);
-    if !cfg.omega_api_key.trim().is_empty() {
-        req = req.bearer_auth(cfg.omega_api_key.trim());
+    let effective_key = resolve_effective_api_key(data_dir, &cfg);
+    if !effective_key.is_empty() {
+        req = req.bearer_auth(&effective_key);
     }
 
     let t0 = Instant::now();
