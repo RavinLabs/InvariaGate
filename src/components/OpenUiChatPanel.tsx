@@ -6,17 +6,21 @@ import {
   AlertCircle,
   ArrowUp,
   Brain,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   Hash,
   Loader2,
+  Pencil,
   Plus,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Wrench
+  Trash2,
+  Wrench,
+  X
 } from "lucide-react";
 import { api, type CopilotStep, type CopilotStreamEvent } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
@@ -308,6 +312,63 @@ export function OpenUiChatPanel({
     ];
   });
   const [activeId, setActiveId] = useState<string>(() => sessions[0]?.id || "");
+  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const sessionMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!sessionMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (sessionMenuRef.current && !sessionMenuRef.current.contains(e.target as Node)) {
+        setSessionMenuOpen(false);
+        setEditingSessionId(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSessionMenuOpen(false);
+        setEditingSessionId(null);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [sessionMenuOpen]);
+
+  const renameSession = (id: string, nextTitle: string) => {
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    setSessions((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, title: trimmed } : s))
+    );
+    setEditingSessionId(null);
+  };
+
+  const deleteSession = (id: string) => {
+    setSessions((prev) => {
+      const remaining = prev.filter((s) => s.id !== id);
+      if (remaining.length === 0) {
+        const fresh: ChatSession = {
+          id: makeConvId(),
+          title: "New Case Chat",
+          traceId: null,
+          messages: [],
+          updatedAt: new Date().toISOString()
+        };
+        setActiveId(fresh.id);
+        return [fresh];
+      }
+      if (activeIdRef.current === id) {
+        setActiveId(remaining[0].id);
+      }
+      return remaining;
+    });
+    if (editingSessionId === id) setEditingSessionId(null);
+  };
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [toolBusy, setToolBusy] = useState<string | null>(null);
@@ -656,18 +717,133 @@ export function OpenUiChatPanel({
             {activeSession?.id}
           </span>
           <div className="flex shrink-0 items-center gap-1">
-            {sessions.length > 1 && (
-              <AnimatedSelect
-                value={activeSession?.id || ""}
-                direction="down"
-                align="right"
-                title="Switch conversation session"
-                onChange={(val) => setActiveId(val)}
-                options={sessions.map((s) => ({
-                  value: s.id,
-                  label: s.title
-                }))}
-              />
+            {sessions.length > 0 && (
+              <div ref={sessionMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionMenuOpen((v) => !v);
+                    setEditingSessionId(null);
+                  }}
+                  title="Switch, rename, or delete conversation sessions"
+                  className="inline-flex max-w-[180px] items-center gap-1.5 rounded-md border border-subtle bg-elevated px-2 py-0.5 text-[10px] font-medium text-primary transition hover:border-accent/50"
+                >
+                  <span className="truncate">{activeSession?.title || "Sessions"}</span>
+                  <ChevronDown className="h-3 w-3 shrink-0 text-muted" />
+                </button>
+                <AnimatePresence>
+                  {sessionMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      transition={{ duration: 0.12 }}
+                      className="absolute right-0 z-50 mt-1.5 w-64 overflow-hidden rounded-xl border border-subtle bg-panel p-1.5 shadow-xl"
+                    >
+                      <div className="max-h-64 space-y-0.5 overflow-y-auto">
+                        {sessions.map((s) => {
+                          const isCurrent = s.id === activeSession?.id;
+                          const isEditing = editingSessionId === s.id;
+                          return (
+                            <div
+                              key={s.id}
+                              className={`group flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] transition ${
+                                isCurrent
+                                  ? "bg-accent/12 text-accent"
+                                  : "text-primary hover:bg-elevated"
+                              }`}
+                            >
+                              {isEditing ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    renameSession(s.id, editingTitle);
+                                  }}
+                                  className="flex min-w-0 flex-1 items-center gap-1"
+                                >
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={editingTitle}
+                                    onChange={(e) => setEditingTitle(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Escape") {
+                                        e.stopPropagation();
+                                        setEditingSessionId(null);
+                                      }
+                                    }}
+                                    className="min-w-0 flex-1 rounded border border-accent/50 bg-canvas px-1.5 py-0.5 text-[11px] text-primary focus:outline-none"
+                                  />
+                                  <button
+                                    type="submit"
+                                    title="Save name"
+                                    className="rounded p-0.5 text-verified hover:bg-verified/15"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingSessionId(null)}
+                                    title="Cancel"
+                                    className="rounded p-0.5 text-muted hover:bg-canvas hover:text-primary"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </form>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveId(s.id);
+                                      setSessionMenuOpen(false);
+                                    }}
+                                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                  >
+                                    <span className="truncate font-medium">
+                                      {s.title}
+                                    </span>
+                                    {isCurrent && (
+                                      <Check className="h-3 w-3 shrink-0 text-accent" />
+                                    )}
+                                  </button>
+                                  <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition group-hover:opacity-100">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingSessionId(s.id);
+                                        setEditingTitle(s.title);
+                                      }}
+                                      title="Rename session"
+                                      aria-label={`Rename ${s.title}`}
+                                      className="rounded p-1 text-muted hover:bg-canvas hover:text-primary"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        deleteSession(s.id);
+                                      }}
+                                      title="Delete session"
+                                      aria-label={`Delete ${s.title}`}
+                                      className="rounded p-1 text-muted hover:bg-blocked/15 hover:text-blocked"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             )}
             <button
               type="button"
