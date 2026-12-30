@@ -628,6 +628,124 @@ export const ArchitecturePage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* 6. Honest Architecture Comparison: Future AGI Omega vs InvariaGate */}
+      <section className="mt-20 border-t border-white/12 pt-14">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="font-mono text-xs text-emerald-300">
+              6. End-to-End Comparison · Honest &amp; Complementary
+            </div>
+            <h3 className="mt-1 text-2xl font-bold text-white">
+              Future AGI Omega vs InvariaGate
+            </h3>
+            <p className="mt-2 max-w-2xl text-sm text-slate-400">
+              Omega excels at durable multi-day execution and long-horizon memory. InvariaGate
+              focuses on deterministic Rust verification, zero-trust security gates, DB read-back
+              proof, and visual HITL approval, wired live into Future AGI Cloud.
+            </p>
+          </div>
+          <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+            Track 3 · Future AGI Evals
+          </span>
+        </div>
+
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-white/12 bg-white/[0.02] backdrop-blur-xl">
+          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-white/12 bg-white/[0.03] font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                <th className="px-5 py-3.5">Layer</th>
+                <th className="px-5 py-3.5">Future AGI Omega</th>
+                <th className="px-5 py-3.5">InvariaGate (Rust + Tauri v2)</th>
+                <th className="px-5 py-3.5">Strength</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.07] text-slate-300">
+              {[
+                {
+                  layer: 'Core Runtime',
+                  omega: 'TypeScript (Node.js) server framework + Python client',
+                  ig: 'Pure Rust native offline-first binary + Axum HTTP/SSE sidecar (0 Docker)',
+                  edge: 'InvariaGate (0.059 ms)',
+                  tone: 'text-emerald-300',
+                },
+                {
+                  layer: 'Primary Mission',
+                  omega: 'Long-running proactive agent teams (hours/days/weeks)',
+                  ig: 'Zero-trust runtime verification & Anderson Reference Monitor',
+                  edge: 'Complementary',
+                  tone: 'text-cyan-300',
+                },
+                {
+                  layer: 'Crash Recovery',
+                  omega: 'Full durable workflow recovery across server restarts',
+                  ig: 'SQLite checkpoints, HITL pause/auto-resume & MCP replay (not mid-token OS kill recovery)',
+                  edge: 'Omega',
+                  tone: 'text-violet-300',
+                },
+                {
+                  layer: 'Long-Horizon Memory',
+                  omega: 'Native Omega Memory layer (pluggable stores, 10M+ tokens, forget)',
+                  ig: 'SQLite trace/inbound/workflow history + optional MCP stdio memory server',
+                  edge: 'Omega',
+                  tone: 'text-violet-300',
+                },
+                {
+                  layer: 'Proactive Triggers',
+                  omega: 'Webhooks, schedules, Slack & WhatsApp events',
+                  ig: '14 webhook normalizers + custom slugs, Cron (scheduler.db) & 15s Heartbeat',
+                  edge: 'Tie (Both live)',
+                  tone: 'text-cyan-300',
+                },
+                {
+                  layer: 'MCP Ecosystem',
+                  omega: 'Virtual MCP router with prompt-token optimization',
+                  ig: '@composio/core (1,000+ toolkits) + stdio JSON-RPC (60s cache) + HITL replay',
+                  edge: 'InvariaGate (GUI + HITL)',
+                  tone: 'text-emerald-300',
+                },
+                {
+                  layer: 'Safety & Proof',
+                  omega: 'Verified execution checks + spend ledger',
+                  ig: 'Zero-LLM guard_gateway, DB read-back (0.0% silent success), HMAC/Ed25519, SHA-256 ledger',
+                  edge: 'InvariaGate',
+                  tone: 'text-emerald-300',
+                },
+                {
+                  layer: 'Human-in-the-Loop',
+                  omega: 'Code-level workflow controls',
+                  ig: 'Visual Approval Queue with Before / Expected / Actual (DB) diff & auto-resume',
+                  edge: 'InvariaGate',
+                  tone: 'text-emerald-300',
+                },
+                {
+                  layer: 'Future AGI Evals',
+                  omega: 'Native ecosystem integration',
+                  ig: '@traceai/fi-core (120 spans) + agent-learning-kit==0.3.8 (trajectory_match: 100.0) + fi_exporter.rs',
+                  edge: 'Both strong',
+                  tone: 'text-cyan-300',
+                },
+                {
+                  layer: 'Operator UI',
+                  omega: 'Developer SDK / server framework',
+                  ig: 'Dual-theme desktop Mission Control (7 live pages, PTY dock, OpenUI Copilot) + docs site',
+                  edge: 'InvariaGate',
+                  tone: 'text-emerald-300',
+                },
+              ].map((row) => (
+                <tr key={row.layer} className="transition hover:bg-white/[0.025]">
+                  <td className="px-5 py-3.5 font-semibold text-white whitespace-nowrap">{row.layer}</td>
+                  <td className="px-5 py-3.5 text-slate-400">{row.omega}</td>
+                  <td className="px-5 py-3.5 text-slate-200">{row.ig}</td>
+                  <td className={`px-5 py-3.5 font-mono text-[11px] font-semibold whitespace-nowrap ${row.tone}`}>
+                    {row.edge}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 };
