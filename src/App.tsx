@@ -1297,15 +1297,17 @@ export default function App() {
               }}
             />
           ) : !settingsOpen && openGroundOpen ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
-              <OpenUiChatPanel
-                traces={traces}
-                activeProvider={provider || "offline-demo"}
-                activeModel={activeModel}
-                initialOpenUiLang={runResult?.openui_lang}
-                initialTraceId={runResult?.trace_id}
-                onToast={pushToast}
-              />
+            <div className="flex min-h-0 flex-1 justify-center overflow-hidden p-4">
+              <div className="flex min-h-0 w-full max-w-[794px] flex-1 flex-col overflow-hidden">
+                <OpenUiChatPanel
+                  traces={traces}
+                  activeProvider={provider || "offline-demo"}
+                  activeModel={activeModel}
+                  initialOpenUiLang={runResult?.openui_lang}
+                  initialTraceId={runResult?.trace_id}
+                  onToast={pushToast}
+                />
+              </div>
             </div>
           ) : settingsOpen ? (
             <motion.div
