@@ -1,11 +1,19 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+const STDIO_TOOLS_CACHE_TTL: Duration = Duration::from_secs(60);
+
+fn stdio_tools_cache() -> &'static Mutex<HashMap<String, (Instant, Value)>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Value)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use uuid::Uuid;
@@ -1007,14 +1015,26 @@ async fn stdio_jsonrpc_exchange(
 pub async fn list_server_tools(data_dir: &Path, server_ref: &str) -> Result<Value, String> {
     let srv = find_enabled_server(data_dir, server_ref)?;
     if srv.transport == "stdio" {
+        let cache_key = format!("{}|{}|{}", srv.id, srv.command, srv.args.join(" "));
+        if let Ok(guard) = stdio_tools_cache().lock() {
+            if let Some((ts, cached)) = guard.get(&cache_key) {
+                if ts.elapsed() < STDIO_TOOLS_CACHE_TTL {
+                    return Ok(cached.clone());
+                }
+            }
+        }
         let res = stdio_jsonrpc_exchange(&srv, "tools/list", json!({})).await?;
         let tools = res.get("tools").cloned().unwrap_or_else(|| json!([]));
-        return Ok(json!({
+        let payload = json!({
             "server": srv.slug,
             "name": srv.name,
             "transport": "stdio",
             "tools": tools
-        }));
+        });
+        if let Ok(mut guard) = stdio_tools_cache().lock() {
+            guard.insert(cache_key, (Instant::now(), payload.clone()));
+        }
+        return Ok(payload);
     }
 
     let cfg = load_config(data_dir);

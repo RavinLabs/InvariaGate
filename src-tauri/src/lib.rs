@@ -87,9 +87,13 @@ fn list_scenarios() -> Vec<Scenario> {
     monitor::load_default_scenarios()
 }
 
+fn lock_err() -> AppError {
+    AppError::new("LOCK_POISONED", "internal state mutex was poisoned")
+}
+
 #[tauri::command]
 fn get_state_snapshot(state: State<'_, AppState>) -> Result<StateSnapshot, AppError> {
-    state.db.lock().unwrap().snapshot()
+    state.db.lock().map_err(|_| lock_err())?.snapshot()
 }
 
 #[tauri::command]
@@ -106,7 +110,7 @@ fn reset_seed_state(state: State<'_, AppState>) -> Result<StateSnapshot, AppErro
 
 #[tauri::command]
 fn clear_traces(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.db.lock().unwrap().clear_traces()?;
+    state.db.lock().map_err(|_| lock_err())?.clear_traces()?;
     stream_server::publish_event(
         &state.event_tx,
         "traces_cleared",
@@ -351,7 +355,11 @@ fn list_hitl_queue(
     state: State<'_, AppState>,
     status: Option<String>,
 ) -> Result<Vec<HitlItem>, AppError> {
-    state.db.lock().unwrap().list_hitl(status.as_deref())
+    state
+        .db
+        .lock()
+        .map_err(|_| lock_err())?
+        .list_hitl(status.as_deref())
 }
 
 #[tauri::command]
@@ -361,17 +369,41 @@ fn resolve_hitl_item(
     decision: String,
     reviewer_note: Option<String>,
 ) -> Result<HitlItem, AppError> {
-    let item = state
-        .db
-        .lock()
-        .unwrap()
-        .resolve_hitl(&id, &decision, reviewer_note.as_deref())?;
+    let item = state.db.lock().map_err(|_| lock_err())?.resolve_hitl(
+        &id,
+        &decision,
+        reviewer_note.as_deref(),
+    )?;
     stream_server::publish_event(
         &state.event_tx,
         "hitl_resolved",
         &serde_json::json!({ "id": item.id, "decision": decision, "status": item.status }),
     );
     let dir = data_dir();
+    let replay_tx = state.event_tx.clone();
+    let mcp_replay = if decision == "approve" {
+        let proposed_val: serde_json::Value =
+            serde_json::from_str(&item.proposed_json).unwrap_or_default();
+        let action_type = proposed_val
+            .get("action_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if let Some(rest) = action_type.strip_prefix("mcp.") {
+            if let Some((srv_ref, tool_name)) = rest.split_once('.') {
+                let params = proposed_val
+                    .get("params")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!({}));
+                Some((srv_ref.to_string(), tool_name.to_string(), params))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let ev = match decision.as_str() {
         "approve" => "HITL_APPROVED",
         "reject" => "HITL_REJECTED",
@@ -394,16 +426,38 @@ fn resolve_hitl_item(
     let use_llm = decision == "approve";
     std::thread::spawn(move || {
         if let Ok(rt) = tokio::runtime::Runtime::new() {
-            rt.block_on(outbound_reply::compose_and_dispatch(
-                &dir,
-                &outbound_reply::ReplyDispatchRequest {
-                    facts,
-                    preferred_channel: Some("webhook".to_string()),
-                    custom_message: None,
-                    use_llm_draft: use_llm,
-                    event_type: Some(ev),
-                },
-            ));
+            rt.block_on(async move {
+                if let Some((srv_ref, tool_name, params)) = mcp_replay {
+                    let res =
+                        mcp_registry::call_server_tool(&dir, &srv_ref, &tool_name, params).await;
+                    let ok = res.is_ok();
+                    let detail = match res {
+                        Ok(v) => v,
+                        Err(e) => serde_json::json!({ "error": e }),
+                    };
+                    stream_server::publish_event(
+                        &replay_tx,
+                        "mcp_replayed",
+                        &serde_json::json!({
+                            "server": srv_ref,
+                            "tool": tool_name,
+                            "ok": ok,
+                            "detail": detail
+                        }),
+                    );
+                }
+                outbound_reply::compose_and_dispatch(
+                    &dir,
+                    &outbound_reply::ReplyDispatchRequest {
+                        facts,
+                        preferred_channel: Some("webhook".to_string()),
+                        custom_message: None,
+                        use_llm_draft: use_llm,
+                        event_type: Some(ev),
+                    },
+                )
+                .await;
+            });
         }
     });
     Ok(item)
@@ -414,12 +468,14 @@ fn list_traces(
     state: State<'_, AppState>,
     limit: Option<i64>,
 ) -> Result<Vec<TraceSummary>, AppError> {
-    tracing_store::list_traces(&state.db.lock().unwrap(), limit.unwrap_or(50))
+    let db = state.db.lock().map_err(|_| lock_err())?;
+    tracing_store::list_traces(&db, limit.unwrap_or(50))
 }
 
 #[tauri::command]
 fn get_trace_detail(state: State<'_, AppState>, trace_id: String) -> Result<TraceDetail, AppError> {
-    tracing_store::get_trace_detail(&state.db.lock().unwrap(), &trace_id)
+    let db = state.db.lock().map_err(|_| lock_err())?;
+    tracing_store::get_trace_detail(&db, &trace_id)
 }
 
 #[tauri::command]

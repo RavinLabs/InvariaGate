@@ -23,6 +23,19 @@ export default defineConfig({
   build: {
     target: ["es2021", "chrome100", "safari13"],
     minify: "esbuild",
-    outDir: "dist"
+    outDir: "dist",
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("framer-motion")) return "vendor-motion";
+          if (id.includes("@xterm")) return "vendor-xterm";
+          if (id.includes("@openuidev")) return "vendor-openui";
+          if (id.includes("lucide-react")) return "vendor-icons";
+          if (id.includes("react-dom") || id.includes("/react/")) return "vendor-react";
+          return "vendor-misc";
+        }
+      }
+    }
   }
 });
