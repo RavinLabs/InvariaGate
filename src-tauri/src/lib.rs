@@ -1317,6 +1317,21 @@ async fn runtime_test_omega() -> runtime_config::RuntimeProbeResult {
 }
 
 #[tauri::command]
+fn runtime_builtin_omega_status() -> runtime_config::BuiltinOmegaStatus {
+    runtime_config::builtin_omega_status(&data_dir())
+}
+
+#[tauri::command]
+async fn runtime_start_builtin_omega() -> Result<runtime_config::RuntimeProbeResult, String> {
+    runtime_config::start_builtin_omega(&data_dir()).await
+}
+
+#[tauri::command]
+fn runtime_stop_builtin_omega() -> runtime_config::BuiltinOmegaStatus {
+    runtime_config::stop_builtin_omega(&data_dir())
+}
+
+#[tauri::command]
 fn mcp_get_config() -> mcp_registry::McpConfigMasked {
     mcp_registry::get_config_masked(&data_dir())
 }
@@ -1574,6 +1589,9 @@ pub fn run() {
             runtime_save_config,
             runtime_get_status,
             runtime_test_omega,
+            runtime_builtin_omega_status,
+            runtime_start_builtin_omega,
+            runtime_stop_builtin_omega,
             scheduler_get_snapshot,
             scheduler_save_job,
             scheduler_toggle_job,

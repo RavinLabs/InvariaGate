@@ -5,15 +5,18 @@ import {
   CheckCircle2,
   Cpu,
   KeyRound,
+  Play,
   RefreshCw,
   Save,
   ShieldCheck,
   Sparkles,
+  Square,
   Trash2,
   AlertTriangle,
 } from "lucide-react";
 import {
   api,
+  type BuiltinOmegaStatus,
   type RuntimeConfigMasked,
   type RuntimeProbeResult,
 } from "../api";
@@ -25,9 +28,11 @@ interface Props {
 export function AgentRuntimePanel({ onToast }: Props) {
   const [config, setConfig] = useState<RuntimeConfigMasked | null>(null);
   const [probe, setProbe] = useState<RuntimeProbeResult | null>(null);
+  const [builtin, setBuiltin] = useState<BuiltinOmegaStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [startingBuiltin, setStartingBuiltin] = useState(false);
 
   const [activeRuntime, setActiveRuntime] = useState<"invariagate_native" | "omega">("invariagate_native");
   const [omegaUrl, setOmegaUrl] = useState("");
@@ -51,11 +56,16 @@ export function AgentRuntimePanel({ onToast }: Props) {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.runtimeGetConfig(), api.runtimeGetStatus()])
-      .then(([cfg, st]) => {
+    Promise.all([
+      api.runtimeGetConfig(),
+      api.runtimeGetStatus(),
+      api.runtimeBuiltinOmegaStatus(),
+    ])
+      .then(([cfg, st, bi]) => {
         if (!alive) return;
         syncFromConfig(cfg);
         setProbe(st);
+        setBuiltin(bi);
       })
       .catch((err) => {
         if (alive) onToast(`Failed to load runtime config: ${err}`, "error");
@@ -136,6 +146,40 @@ export function AgentRuntimePanel({ onToast }: Props) {
       onToast(`Connection test failed: ${err}`, "error");
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleStartBuiltin = async () => {
+    setStartingBuiltin(true);
+    try {
+      const res = await api.runtimeStartBuiltinOmega();
+      setProbe(res);
+      const [cfg, bi] = await Promise.all([
+        api.runtimeGetConfig(),
+        api.runtimeBuiltinOmegaStatus(),
+      ]);
+      syncFromConfig(cfg);
+      setBuiltin(bi);
+      onToast(res.message, res.status === "online" ? "success" : "info");
+    } catch (err) {
+      onToast(`Could not start built-in Omega: ${err}`, "error");
+    } finally {
+      setStartingBuiltin(false);
+    }
+  };
+
+  const handleStopBuiltin = async () => {
+    setStartingBuiltin(true);
+    try {
+      const bi = await api.runtimeStopBuiltinOmega();
+      setBuiltin(bi);
+      const st = await api.runtimeGetStatus();
+      setProbe(st);
+      onToast("Stopped built-in Omega server.", "info");
+    } catch (err) {
+      onToast(`Could not stop built-in Omega: ${err}`, "error");
+    } finally {
+      setStartingBuiltin(false);
     }
   };
 
@@ -447,6 +491,60 @@ export function AgentRuntimePanel({ onToast }: Props) {
             )}
           </div>
         )}
+
+        {/* Built-In Bundled Omega Launcher (@future-agi/omega) */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/25 bg-accent/5 px-3.5 py-2.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+              <span>Built-In Omega (`@future-agi/omega`)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                  builtin?.running
+                    ? "bg-verified/15 text-verified"
+                    : builtin?.binary_found
+                      ? "bg-info/15 text-info"
+                      : "bg-mismatch/15 text-mismatch"
+                }`}
+              >
+                {builtin?.running
+                  ? `Running · PID ${builtin.pid}`
+                  : builtin?.binary_found
+                    ? `Ready (${builtin.source === "bundled_npm" ? "bundled npm" : "PATH"})`
+                    : "Not Installed"}
+              </span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-muted">
+              {builtin?.message ?? "Checking bundled Omega CLI..."}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {builtin?.running ? (
+              <button
+                type="button"
+                onClick={handleStopBuiltin}
+                disabled={startingBuiltin}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blocked/40 bg-blocked/10 px-3 py-1.5 text-[11px] font-semibold text-blocked transition hover:bg-blocked/20 disabled:opacity-50"
+              >
+                <Square className="h-3 w-3" />
+                Stop Omega
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStartBuiltin}
+                disabled={startingBuiltin || !builtin?.binary_found}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-semibold text-canvas transition hover:opacity-90 disabled:opacity-50"
+              >
+                {startingBuiltin ? (
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Play className="h-3 w-3" />
+                )}
+                {startingBuiltin ? "Starting..." : "Start Built-In Omega"}
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* Real Omega 1.17.1 Quick Start */}
         <div className="mt-3 rounded-xl border border-subtle bg-elevated/40 px-3.5 py-2.5 text-[11px] text-muted">

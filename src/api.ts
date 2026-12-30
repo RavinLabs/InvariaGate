@@ -219,6 +219,12 @@ export const api = {
     invoke<RuntimeConfigMasked>("runtime_save_config", { input }),
   runtimeGetStatus: () => invoke<RuntimeProbeResult>("runtime_get_status"),
   runtimeTestOmega: () => invoke<RuntimeProbeResult>("runtime_test_omega"),
+  runtimeBuiltinOmegaStatus: () =>
+    invoke<BuiltinOmegaStatus>("runtime_builtin_omega_status"),
+  runtimeStartBuiltinOmega: () =>
+    invoke<RuntimeProbeResult>("runtime_start_builtin_omega"),
+  runtimeStopBuiltinOmega: () =>
+    invoke<BuiltinOmegaStatus>("runtime_stop_builtin_omega"),
   mcpSaveConfig: (params: {
     composio_api_key?: string;
     composio_user_id?: string;
@@ -1031,4 +1037,16 @@ export interface RuntimeProbeResult {
   latency_ms?: number | null;
   message: string;
   checked_at: string;
+}
+
+export interface BuiltinOmegaStatus {
+  binary_found: boolean;
+  binary_path?: string | null;
+  source: "bundled_npm" | "global_path" | "missing" | string;
+  running: boolean;
+  pid?: number | null;
+  port: number;
+  base_url: string;
+  project_dir: string;
+  message: string;
 }

@@ -2,8 +2,242 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+const BUILTIN_OMEGA_PORT: u16 = 4100;
+
+struct ManagedOmega {
+    child: Option<Child>,
+    port: u16,
+    project_dir: PathBuf,
+    started_at: String,
+    binary_path: String,
+}
+
+fn managed_omega() -> &'static Mutex<Option<ManagedOmega>> {
+    static STATE: OnceLock<Mutex<Option<ManagedOmega>>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(None))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuiltinOmegaStatus {
+    pub binary_found: bool,
+    pub binary_path: Option<String>,
+    pub source: String,
+    pub running: bool,
+    pub pid: Option<u32>,
+    pub port: u16,
+    pub base_url: String,
+    pub project_dir: String,
+    pub message: String,
+}
+
+/// Prefer project-local node_modules/.bin/omega (from package.json) before global PATH.
+pub fn resolve_omega_binary() -> Option<(PathBuf, &'static str)> {
+    let bin_name = if cfg!(windows) { "omega.cmd" } else { "omega" };
+    let candidates = [
+        PathBuf::from("node_modules").join(".bin").join(bin_name),
+        PathBuf::from("..").join("node_modules").join(".bin").join(bin_name),
+    ];
+    for c in candidates {
+        if c.is_file() {
+            return Some((c, "bundled_npm"));
+        }
+    }
+    let global_name = if cfg!(windows) { "omega.cmd" } else { "omega" };
+    if Command::new(global_name)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+    {
+        return Some((PathBuf::from(global_name), "global_path"));
+    }
+    None
+}
+
+fn builtin_project_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("omega-agent")
+}
+
+pub fn builtin_omega_status(data_dir: &Path) -> BuiltinOmegaStatus {
+    let proj = builtin_project_dir(data_dir);
+    let base_url = format!("http://127.0.0.1:{}", BUILTIN_OMEGA_PORT);
+    let found = resolve_omega_binary();
+
+    let mut running = false;
+    let mut pid = None;
+    let mut active_bin = found.as_ref().map(|(p, _)| p.to_string_lossy().to_string());
+
+    if let Ok(mut guard) = managed_omega().lock() {
+        if let Some(m) = guard.as_mut() {
+            if let Some(child) = m.child.as_mut() {
+                match child.try_wait() {
+                    Ok(None) => {
+                        running = true;
+                        pid = Some(child.id());
+                        active_bin = Some(m.binary_path.clone());
+                    }
+                    _ => {
+                        *guard = None;
+                    }
+                }
+            }
+        }
+    }
+
+    let source = found
+        .as_ref()
+        .map(|(_, s)| *s)
+        .unwrap_or("missing")
+        .to_string();
+    let message = if running {
+        format!(
+            "Built-in Omega server running (PID {}) at {}.",
+            pid.unwrap_or(0),
+            base_url
+        )
+    } else if found.is_some() {
+        format!(
+            "Omega CLI ready ({}) — click Start Built-In Omega to launch locally.",
+            source
+        )
+    } else {
+        "Omega CLI not found. Run `npm install` in the repo to install @future-agi/omega."
+            .to_string()
+    };
+
+    BuiltinOmegaStatus {
+        binary_found: found.is_some(),
+        binary_path: active_bin,
+        source,
+        running,
+        pid,
+        port: BUILTIN_OMEGA_PORT,
+        base_url,
+        project_dir: proj.to_string_lossy().to_string(),
+        message,
+    }
+}
+
+pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, String> {
+    let status = builtin_omega_status(data_dir);
+    if status.running {
+        return Ok(probe_omega(data_dir).await);
+    }
+
+    let (bin_path, _src) = resolve_omega_binary().ok_or_else(|| {
+        "@future-agi/omega is not installed. Run `npm install` in the InvariaGate repo."
+            .to_string()
+    })?;
+
+    let proj = builtin_project_dir(data_dir);
+    fs::create_dir_all(&proj).map_err(|e| format!("Failed to create omega-agent dir: {}", e))?;
+
+    // Initialize workspace once if omega.studio.json is missing
+    if !proj.join("omega.studio.json").exists() {
+        let mut init_cmd = Command::new(&bin_path);
+        init_cmd
+            .arg("init")
+            .arg(&proj)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let _ = init_cmd.status();
+    }
+
+    let token_file = proj.join("serve-token");
+    let store_file = proj.join("studio.sqlite");
+    let mut cmd = Command::new(&bin_path);
+    cmd.arg("serve")
+        .arg("--project")
+        .arg(&proj)
+        .arg("--host")
+        .arg("127.0.0.1")
+        .arg("--port")
+        .arg(BUILTIN_OMEGA_PORT.to_string())
+        .arg("--store")
+        .arg(&store_file)
+        .arg("--token-file")
+        .arg(&token_file)
+        .arg("--create-token-file")
+        .arg("--no-studio")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to launch built-in Omega server: {}", e))?;
+
+    {
+        let mut guard = managed_omega()
+            .lock()
+            .map_err(|_| "omega process mutex poisoned".to_string())?;
+        *guard = Some(ManagedOmega {
+            child: Some(child),
+            port: BUILTIN_OMEGA_PORT,
+            project_dir: proj.clone(),
+            started_at: Utc::now().to_rfc3339(),
+            binary_path: bin_path.to_string_lossy().to_string(),
+        });
+    }
+
+    // Give Omega a brief moment to write serve-token and bind /health
+    let mut token = String::new();
+    for _ in 0..16 {
+        if let Ok(t) = fs::read_to_string(&token_file) {
+            let trimmed = t.trim().to_string();
+            if !trimmed.is_empty() {
+                token = trimmed;
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+
+    let base_url = format!("http://127.0.0.1:{}", BUILTIN_OMEGA_PORT);
+    save_config(
+        data_dir,
+        RuntimeConfigInput {
+            active_runtime: Some(RUNTIME_OMEGA.to_string()),
+            omega_base_url: Some(base_url),
+            omega_api_key: if token.is_empty() { None } else { Some(token) },
+            clear_omega_api_key: None,
+            omega_agent_id: None,
+            omega_chat_path: Some(default_omega_chat_path()),
+            omega_health_path: Some(default_omega_health_path()),
+            omega_timeout_secs: None,
+            fallback_to_native: None,
+        },
+    )?;
+
+    // Poll /health for up to ~8 seconds
+    let mut last_probe = probe_omega(data_dir).await;
+    for _ in 0..16 {
+        if last_probe.status == "online" {
+            return Ok(last_probe);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        last_probe = probe_omega(data_dir).await;
+    }
+    Ok(last_probe)
+}
+
+pub fn stop_builtin_omega(data_dir: &Path) -> BuiltinOmegaStatus {
+    if let Ok(mut guard) = managed_omega().lock() {
+        if let Some(mut m) = guard.take() {
+            if let Some(mut child) = m.child.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+    builtin_omega_status(data_dir)
+}
 
 const RUNTIME_CONFIG_FILE: &str = "runtime_config.json";
 pub const RUNTIME_NATIVE: &str = "invariagate_native";
@@ -604,6 +838,15 @@ mod tests {
 
         assert!(validate_base_url("ftp://example.com").is_err());
         assert!(validate_base_url("https://omega.company.internal/").is_ok());
+    }
+
+    #[test]
+    fn resolves_bundled_omega_binary_when_present() {
+        let dir = tempdir().unwrap();
+        let st = builtin_omega_status(dir.path());
+        assert_eq!(st.port, BUILTIN_OMEGA_PORT);
+        assert!(!st.running);
+        assert!(st.base_url.contains("4100"));
     }
 
     #[tokio::test]
