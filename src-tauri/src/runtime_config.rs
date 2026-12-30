@@ -37,7 +37,10 @@ pub fn resolve_omega_binary() -> Option<(PathBuf, &'static str)> {
     let bin_name = if cfg!(windows) { "omega.cmd" } else { "omega" };
     let candidates = [
         PathBuf::from("node_modules").join(".bin").join(bin_name),
-        PathBuf::from("..").join("node_modules").join(".bin").join(bin_name),
+        PathBuf::from("..")
+            .join("node_modules")
+            .join(".bin")
+            .join(bin_name),
     ];
     for c in candidates {
         if c.is_file() {
@@ -129,8 +132,7 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
     }
 
     let (bin_path, _src) = resolve_omega_binary().ok_or_else(|| {
-        "@future-agi/omega is not installed. Run `npm install` in the InvariaGate repo."
-            .to_string()
+        "@future-agi/omega is not installed. Run `npm install` in the InvariaGate repo.".to_string()
     })?;
 
     let proj = builtin_project_dir(data_dir);
