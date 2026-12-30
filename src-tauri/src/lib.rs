@@ -1493,6 +1493,7 @@ pub fn run() {
         ledger_path,
         event_tx.clone(),
     );
+    runtime_config::spawn_builtin_omega(dir.clone());
     let policy = std::fs::read_to_string(policy_file_path())
         .ok()
         .and_then(|s| PolicyConfig::from_json_str(&s).ok())

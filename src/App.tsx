@@ -151,6 +151,34 @@ export default function App() {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [openGroundOpen, setOpenGroundOpen] = useState(false);
+  const [activeRuntime, setActiveRuntime] = useState<"invariagate_native" | "omega">("invariagate_native");
+
+  useEffect(() => {
+    api
+      .runtimeGetConfig()
+      .then((cfg) => {
+        setActiveRuntime(cfg.active_runtime === "omega" ? "omega" : "invariagate_native");
+      })
+      .catch(() => {});
+  }, [settingsOpen]);
+
+  const switchRuntimeQuick = (next: "invariagate_native" | "omega") => {
+    setActiveRuntime(next);
+    void api
+      .runtimeSaveConfig({ active_runtime: next })
+      .then(() => {
+        pushToast(
+          "info",
+          next === "omega" ? "Switched to Omega" : "Switched to InvariaGate Native",
+          next === "omega"
+            ? "Workers & OpenGround now route through Future AGI Omega (parallel sidecar)."
+            : "Workers & OpenGround now run natively in Rust."
+        );
+      })
+      .catch((err) => {
+        pushToast("error", "Runtime switch failed", String(err));
+      });
+  };
   const [providerTab, setProviderTab] = useState<"llm" | "mcp">("llm");
   const [session, setSession] = useState<DemoSession | null>(() => {
     try {
@@ -1165,9 +1193,48 @@ export default function App() {
                           : openGroundOpen
                             ? "OpenGround"
                             : selected
-                            ? selected.title
-                            : "Queue Control Center"}
+                              ? selected.title
+                              : "Queue Control Center"}
             </h1>
+            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && (
+              <div
+                role="tablist"
+                aria-label="Quick agent runtime switch"
+                className="relative ml-2 inline-flex shrink-0 items-center rounded-xl border border-subtle bg-elevated/70 p-0.5 text-[11px]"
+              >
+                {(
+                  [
+                    { id: "invariagate_native", label: "InvariaGate", icon: Cpu },
+                    { id: "omega", label: "Omega", icon: Sparkles }
+                  ] as const
+                ).map((rt) => {
+                  const isActive = activeRuntime === rt.id;
+                  const Icon = rt.icon;
+                  return (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => switchRuntimeQuick(rt.id)}
+                      className={`relative z-10 inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 font-semibold transition-colors ${
+                        isActive ? "text-primary" : "text-muted hover:text-primary"
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="headerRuntimeSlide"
+                          transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                          className="absolute inset-0 -z-10 rounded-lg border border-accent/40 bg-panel shadow-sm"
+                        />
+                      )}
+                      <Icon className={`h-3 w-3 ${isActive ? "text-accent" : "text-muted"}`} />
+                      <span>{rt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">

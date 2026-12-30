@@ -233,6 +233,38 @@ pub fn stop_builtin_omega(data_dir: &Path) -> BuiltinOmegaStatus {
     builtin_omega_status(data_dir)
 }
 
+/// Automatically start the bundled @future-agi/omega sidecar in parallel with InvariaGate
+/// at app startup without blocking the UI or overriding the user's active_runtime selection.
+pub fn spawn_builtin_omega(data_dir: PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        let cfg = load_config(&data_dir);
+        let has_remote = !cfg.omega_base_url.trim().is_empty()
+            && !cfg.omega_base_url.contains("127.0.0.1:4100")
+            && !cfg.omega_base_url.contains("localhost:4100");
+        if has_remote {
+            return;
+        }
+        let prev_runtime = cfg.active_runtime.clone();
+        if let Ok(_) = start_builtin_omega(&data_dir).await {
+            // Preserve the user's selected runtime (e.g. Native or Omega) on auto-warmup
+            let _ = save_config(
+                &data_dir,
+                RuntimeConfigInput {
+                    active_runtime: Some(prev_runtime),
+                    omega_base_url: None,
+                    omega_api_key: None,
+                    clear_omega_api_key: None,
+                    omega_agent_id: None,
+                    omega_chat_path: None,
+                    omega_health_path: None,
+                    omega_timeout_secs: None,
+                    fallback_to_native: None,
+                },
+            );
+        }
+    });
+}
+
 const RUNTIME_CONFIG_FILE: &str = "runtime_config.json";
 pub const RUNTIME_NATIVE: &str = "invariagate_native";
 pub const RUNTIME_OMEGA: &str = "omega";

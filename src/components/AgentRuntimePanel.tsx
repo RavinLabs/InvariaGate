@@ -7,7 +7,6 @@ import {
   Cpu,
   Globe,
   KeyRound,
-  Play,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -157,25 +156,6 @@ export function AgentRuntimePanel({ onToast }: Props) {
     }
   };
 
-  const handleStartBuiltin = async () => {
-    setStartingBuiltin(true);
-    try {
-      const res = await api.runtimeStartBuiltinOmega();
-      setProbe(res);
-      const [cfg, bi] = await Promise.all([
-        api.runtimeGetConfig(),
-        api.runtimeBuiltinOmegaStatus(),
-      ]);
-      syncFromConfig(cfg);
-      setBuiltin(bi);
-      onToast(res.message, res.status === "online" ? "success" : "info");
-    } catch (err) {
-      onToast(`Could not start built-in Omega: ${err}`, "error");
-    } finally {
-      setStartingBuiltin(false);
-    }
-  };
-
   const handleStopBuiltin = async () => {
     setStartingBuiltin(true);
     try {
@@ -193,17 +173,7 @@ export function AgentRuntimePanel({ onToast }: Props) {
 
   const handleSelectRuntime = async (next: "invariagate_native" | "omega") => {
     setActiveRuntime(next);
-    if (next === "invariagate_native") {
-      await handleSave("invariagate_native");
-      return;
-    }
-    // Switching to Omega: auto-start built-in sidecar if ready and no remote URL is configured
-    if (!omegaUrl.trim() && builtin?.binary_found && !builtin.running) {
-      setOmegaMode("builtin");
-      await handleStartBuiltin();
-      return;
-    }
-    await handleSave("omega");
+    await handleSave(next);
   };
 
   const statusBadge = () => {
@@ -448,42 +418,26 @@ export function AgentRuntimePanel({ onToast }: Props) {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleTestConnection}
+                    disabled={testing || startingBuiltin}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-panel px-3 py-1.5 text-[11px] font-semibold text-primary transition hover:border-accent/50 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${testing ? "animate-spin" : ""}`}
+                    />
+                    Ping
+                  </button>
                   {builtin?.running && (
-                    <button
-                      type="button"
-                      onClick={handleTestConnection}
-                      disabled={testing || startingBuiltin}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-panel px-3 py-1.5 text-[11px] font-semibold text-primary transition hover:border-accent/50 disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3 w-3 ${testing ? "animate-spin" : ""}`}
-                      />
-                      Ping
-                    </button>
-                  )}
-                  {builtin?.running ? (
                     <button
                       type="button"
                       onClick={handleStopBuiltin}
                       disabled={startingBuiltin}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-blocked/40 bg-blocked/10 px-3 py-1.5 text-[11px] font-semibold text-blocked transition hover:bg-blocked/20 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-elevated px-3 py-1.5 text-[11px] font-semibold text-muted transition hover:border-blocked/40 hover:text-blocked disabled:opacity-50"
                     >
                       <Square className="h-3 w-3" />
-                      Stop Omega
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleStartBuiltin}
-                      disabled={startingBuiltin || !builtin?.binary_found}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-[11px] font-semibold text-canvas transition hover:opacity-90 disabled:opacity-50"
-                    >
-                      {startingBuiltin ? (
-                        <RefreshCw className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Play className="h-3 w-3" />
-                      )}
-                      {startingBuiltin ? "Starting..." : "Start Built-In Omega"}
+                      Stop
                     </button>
                   )}
                 </div>
