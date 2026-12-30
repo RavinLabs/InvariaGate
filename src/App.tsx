@@ -101,7 +101,7 @@ const CHAOS_MODES = [
   "DUPLICATE_WRITE"
 ];
 
-type DrawerTab = "hitl" | "openui" | "rest" | "db" | "traces" | "ledger";
+type DrawerTab = "hitl" | "rest" | "db" | "traces" | "ledger";
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -150,6 +150,7 @@ export default function App() {
   const [workflowsOpen, setWorkflowsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  const [openGroundOpen, setOpenGroundOpen] = useState(false);
   const [providerTab, setProviderTab] = useState<"llm" | "mcp">("llm");
   const [session, setSession] = useState<DemoSession | null>(() => {
     try {
@@ -835,6 +836,7 @@ export default function App() {
                   setWorkflowsOpen(false);
                   setToolsOpen(false);
                   setMcpOpen(false);
+                  setOpenGroundOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -860,10 +862,11 @@ export default function App() {
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
                     setMcpOpen(false);
+                    setOpenGroundOpen(false);
                     setScenariosPaneOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen
+                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && !openGroundOpen
                       ? "border border-accent/35 bg-accent/10 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -886,6 +889,7 @@ export default function App() {
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
                     setMcpOpen(false);
+                    setOpenGroundOpen(false);
                     setHistoryOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -910,6 +914,7 @@ export default function App() {
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
                     setMcpOpen(false);
+                    setOpenGroundOpen(false);
                     setHealthOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -933,6 +938,8 @@ export default function App() {
                     setHistoryOpen(false);
                     setHealthOpen(false);
                     setToolsOpen(false);
+                    setMcpOpen(false);
+                    setOpenGroundOpen(false);
                     setWorkflowsOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -953,6 +960,8 @@ export default function App() {
                     setHistoryOpen(false);
                     setHealthOpen(false);
                     setWorkflowsOpen(false);
+                    setMcpOpen(false);
+                    setOpenGroundOpen(false);
                     setToolsOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -977,6 +986,7 @@ export default function App() {
                     setHealthOpen(false);
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
+                    setOpenGroundOpen(false);
                     setMcpOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -991,6 +1001,31 @@ export default function App() {
                   </span>
                   <span className="rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">
                     SDK
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(false);
+                    setHealthOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(false);
+                    setMcpOpen(false);
+                    setOpenGroundOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && openGroundOpen
+                      ? "border border-accent/40 bg-accent/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Sparkles className="h-3.5 w-3.5 text-accent" />
+                    <span>OpenGround</span>
+                  </span>
+                  <span className="rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">
+                    LIVE
                   </span>
                 </button>
               </div>
@@ -1099,7 +1134,7 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && (
+            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && !openGroundOpen && (
               <button
                 type="button"
                 onClick={() => setScenariosPaneOpen((v) => !v)}
@@ -1127,7 +1162,9 @@ export default function App() {
                         ? "Typed Agent Tools Explorer (22)"
                         : mcpOpen
                           ? "MCP Marketplace & Composio SDK"
-                          : selected
+                          : openGroundOpen
+                            ? "OpenGround"
+                            : selected
                             ? selected.title
                             : "Queue Control Center"}
             </h1>
@@ -1259,6 +1296,17 @@ export default function App() {
                 setSettingsOpen(true);
               }}
             />
+          ) : !settingsOpen && openGroundOpen ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+              <OpenUiChatPanel
+                traces={traces}
+                activeProvider={provider || "offline-demo"}
+                activeModel={activeModel}
+                initialOpenUiLang={runResult?.openui_lang}
+                initialTraceId={runResult?.trace_id}
+                onToast={pushToast}
+              />
+            </div>
           ) : settingsOpen ? (
             <motion.div
               key="inline-settings"
@@ -1762,7 +1810,6 @@ export default function App() {
                 {openTabs.map((tab) => {
                   const meta = {
                     hitl: { label: `HITL (${hitl.length})`, icon: ShieldAlert, color: "text-amber-400" },
-                    openui: { label: "OpenUI", icon: Sparkles, color: "text-accent" },
                     db: { label: "DB State", icon: DbIcon, color: "text-verified" },
                     rest: { label: "Live REST", icon: Globe, color: "text-sky-400" },
                     traces: { label: "Traces", icon: Activity, color: "text-violet-400" },
@@ -1835,14 +1882,6 @@ export default function App() {
                           badge: String(hitl.length),
                           icon: ShieldAlert,
                           iconClass: "bg-amber-500/12 border-amber-500/25 text-amber-400"
-                        },
-                        {
-                          id: "openui",
-                          title: "OpenUI Live",
-                          sub: "Inspect live LLM-generated OpenUI Lang",
-                          badge: "LIVE",
-                          icon: Sparkles,
-                          iconClass: "bg-accent/12 border-accent/25 text-accent"
                         },
                         {
                           id: "rest",
@@ -1961,17 +2000,6 @@ export default function App() {
                     ));
                   })()}
                 </div>
-              )}
-
-              {activeTab === "openui" && (
-                <OpenUiChatPanel
-                  traces={traces}
-                  activeProvider={provider || "offline-demo"}
-                  activeModel={activeModel}
-                  initialOpenUiLang={runResult?.openui_lang}
-                  initialTraceId={runResult?.trace_id}
-                  onToast={pushToast}
-                />
               )}
 
               {activeTab === "db" && (
