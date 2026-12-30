@@ -18,6 +18,7 @@ pub mod policy;
 pub mod providers;
 pub mod redact;
 pub mod rest_adapter;
+pub mod runtime_config;
 pub mod scheduler;
 pub mod security_suite;
 pub mod stream_server;
@@ -1294,6 +1295,28 @@ async fn test_db_connection(id: String) -> db_connectors::DbTestResult {
 }
 
 #[tauri::command]
+fn runtime_get_config() -> runtime_config::RuntimeConfigMasked {
+    runtime_config::get_config_masked(&data_dir())
+}
+
+#[tauri::command]
+fn runtime_save_config(
+    input: runtime_config::RuntimeConfigInput,
+) -> Result<runtime_config::RuntimeConfigMasked, String> {
+    runtime_config::save_config(&data_dir(), input)
+}
+
+#[tauri::command]
+fn runtime_get_status() -> runtime_config::RuntimeProbeResult {
+    runtime_config::get_status_summary(&data_dir())
+}
+
+#[tauri::command]
+async fn runtime_test_omega() -> runtime_config::RuntimeProbeResult {
+    runtime_config::probe_omega(&data_dir()).await
+}
+
+#[tauri::command]
 fn mcp_get_config() -> mcp_registry::McpConfigMasked {
     mcp_registry::get_config_masked(&data_dir())
 }
@@ -1547,6 +1570,10 @@ pub fn run() {
             mcp_delete_server,
             mcp_test_server,
             mcp_fetch_composio_catalog,
+            runtime_get_config,
+            runtime_save_config,
+            runtime_get_status,
+            runtime_test_omega,
             scheduler_get_snapshot,
             scheduler_save_job,
             scheduler_toggle_job,

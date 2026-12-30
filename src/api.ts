@@ -214,6 +214,11 @@ export const api = {
     invoke<string>("rotate_inbound_source_secret", { id }),
   deleteInboundSource: (id: string) => invoke<void>("delete_inbound_source", { id }),
   mcpGetConfig: () => invoke<McpConfigMasked>("mcp_get_config"),
+  runtimeGetConfig: () => invoke<RuntimeConfigMasked>("runtime_get_config"),
+  runtimeSaveConfig: (input: RuntimeConfigInput) =>
+    invoke<RuntimeConfigMasked>("runtime_save_config", { input }),
+  runtimeGetStatus: () => invoke<RuntimeProbeResult>("runtime_get_status"),
+  runtimeTestOmega: () => invoke<RuntimeProbeResult>("runtime_test_omega"),
   mcpSaveConfig: (params: {
     composio_api_key?: string;
     composio_user_id?: string;
@@ -991,4 +996,39 @@ export interface SchedulerSnapshot {
   heartbeat: HeartbeatSnapshot;
   jobs: ScheduledJob[];
   recent_runs: SchedulerRunRecord[];
+}
+
+export interface RuntimeConfigMasked {
+  active_runtime: "invariagate_native" | "omega" | string;
+  omega_base_url: string;
+  omega_api_key_configured: boolean;
+  omega_api_key_masked: string;
+  omega_agent_id: string;
+  omega_chat_path: string;
+  omega_health_path: string;
+  omega_timeout_secs: number;
+  fallback_to_native: boolean;
+  updated_at: string;
+}
+
+export interface RuntimeConfigInput {
+  active_runtime?: string;
+  omega_base_url?: string;
+  omega_api_key?: string;
+  clear_omega_api_key?: boolean;
+  omega_agent_id?: string;
+  omega_chat_path?: string;
+  omega_health_path?: string;
+  omega_timeout_secs?: number;
+  fallback_to_native?: boolean;
+}
+
+export interface RuntimeProbeResult {
+  active_runtime: string;
+  status: "native" | "online" | "offline" | "not_configured" | "configured" | string;
+  endpoint: string;
+  http_status?: number | null;
+  latency_ms?: number | null;
+  message: string;
+  checked_at: string;
 }

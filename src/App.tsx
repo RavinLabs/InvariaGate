@@ -49,6 +49,7 @@ import {
 } from "./components/LoginPage";
 import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { McpProvidersPanel } from "./components/McpProvidersPanel";
+import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
@@ -160,7 +161,7 @@ export default function App() {
   });
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
-    "providers" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
+    "providers" | "runtime" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
   >("providers");
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalSpansSignal, setTerminalSpansSignal] = useState(0);
@@ -1275,6 +1276,7 @@ export default function App() {
                   {(
                     [
                       { id: "providers", label: "Providers", icon: Cpu, color: "text-accent" },
+                      { id: "runtime", label: "Agent Runtime", icon: Workflow, color: "text-cyan-400" },
                       { id: "databases", label: "Databases", icon: DbIcon, color: "text-verified" },
                       { id: "integrations", label: "Companies & SaaS", icon: Building2, color: "text-indigo-400" },
                       { id: "webhooks", label: "Webhooks & Channels", icon: Webhook, color: "text-violet-400" },
@@ -1346,8 +1348,10 @@ export default function App() {
                     </div>
                   ) : (
                     <h2 className="text-sm font-semibold text-primary">
-                      {settingsTab === "databases"
-                        ? "Database Connections"
+                      {settingsTab === "runtime"
+                        ? "Agent Execution Runtime (InvariaGate Native / Omega)"
+                        : settingsTab === "databases"
+                          ? "Database Connections"
                         : settingsTab === "integrations"
                           ? "Multi-Company Tenants & SaaS Connectors"
                           : settingsTab === "webhooks"
@@ -1405,6 +1409,12 @@ export default function App() {
                         setToolsOpen(false);
                         setMcpOpen(true);
                       }}
+                    />
+                  )}
+
+                  {settingsTab === "runtime" && (
+                    <AgentRuntimePanel
+                      onToast={(message, type = "info") => pushToast(type, message)}
                     />
                   )}
 

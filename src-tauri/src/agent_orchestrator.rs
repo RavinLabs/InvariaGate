@@ -771,6 +771,138 @@ pub async fn run_autonomous_worker(
     start_ev.detail = Some(truncate_str(&user_request, 180));
     emit(app, tx, &mut events_log, start_ev);
 
+    let rt_cfg = crate::runtime_config::load_config(data_dir);
+    if rt_cfg.active_runtime == crate::runtime_config::RUNTIME_OMEGA {
+        let mut route_ev = base_event(
+            "narration",
+            &job_id,
+            slot,
+            "primary_orchestrator",
+            AgentMode::Primary,
+            None,
+        );
+        route_ev.delta = Some(format!(
+            "Routing autonomous worker turn to Future AGI Omega ({}) with InvariaGate Rust guardrails active underneath.",
+            if rt_cfg.omega_base_url.trim().is_empty() {
+                "unconfigured URL"
+            } else {
+                &rt_cfg.omega_base_url
+            }
+        ));
+        emit(app, tx, &mut events_log, route_ev);
+
+        let mcp_context = crate::mcp_registry::build_worker_mcp_context(data_dir);
+        let omega_ctx = json!({
+            "job_id": job_id,
+            "slot": slot,
+            "chaos_mode": chaos_mode,
+            "mcp_context": mcp_context,
+            "source": "invariagate_worker"
+        });
+        match crate::runtime_config::run_omega_turn(
+            data_dir,
+            "worker",
+            &job_id,
+            &user_request,
+            omega_ctx,
+        )
+        .await
+        {
+            Ok(omega_res) => {
+                let mut ans_ev = base_event(
+                    "narration",
+                    &job_id,
+                    slot,
+                    "primary_orchestrator",
+                    AgentMode::Primary,
+                    None,
+                );
+                ans_ev.delta = Some(omega_res.text.clone());
+                emit(app, tx, &mut events_log, ans_ev);
+
+                let mut done_ev = base_event(
+                    "turn.done",
+                    &job_id,
+                    slot,
+                    "primary_orchestrator",
+                    AgentMode::Primary,
+                    None,
+                );
+                done_ev.status = Some("ok".to_string());
+                done_ev.latency_ms = Some(omega_res.latency_ms);
+                done_ev.trace_id = omega_res.trace_id.clone();
+                done_ev.verdict = omega_res.verdict.clone();
+                done_ev.detail = Some(truncate_str(&omega_res.text, 240));
+                emit(app, tx, &mut events_log, done_ev);
+
+                return AgentRunResult {
+                    job_id,
+                    slot,
+                    provider: "omega".to_string(),
+                    model: omega_res
+                        .model
+                        .or_else(|| Some(rt_cfg.omega_agent_id.clone())),
+                    final_answer: omega_res.text,
+                    thinking_ms: 0,
+                    total_latency_ms: t0.elapsed().as_millis() as u64,
+                    rounds_used: 1,
+                    tools_called: 0,
+                    subagents_spawned: 0,
+                    verdict: omega_res.verdict,
+                    trace_id: omega_res.trace_id,
+                    paused_for_hitl: false,
+                    error: None,
+                    events: events_log,
+                };
+            }
+            Err(omega_err) => {
+                if !rt_cfg.fallback_to_native {
+                    let mut err_ev = base_event(
+                        "turn.error",
+                        &job_id,
+                        slot,
+                        "primary_orchestrator",
+                        AgentMode::Primary,
+                        None,
+                    );
+                    err_ev.error = Some(omega_err.clone());
+                    err_ev.status = Some("error".to_string());
+                    emit(app, tx, &mut events_log, err_ev);
+                    return AgentRunResult {
+                        job_id,
+                        slot,
+                        provider: "omega".to_string(),
+                        model: Some(rt_cfg.omega_agent_id),
+                        final_answer: String::new(),
+                        thinking_ms: 0,
+                        total_latency_ms: t0.elapsed().as_millis() as u64,
+                        rounds_used: 1,
+                        tools_called: 0,
+                        subagents_spawned: 0,
+                        verdict: None,
+                        trace_id: None,
+                        paused_for_hitl: false,
+                        error: Some(omega_err),
+                        events: events_log,
+                    };
+                }
+                let mut fb_ev = base_event(
+                    "narration",
+                    &job_id,
+                    slot,
+                    "primary_orchestrator",
+                    AgentMode::Primary,
+                    None,
+                );
+                fb_ev.delta = Some(format!(
+                    "Omega request failed ({}). Explicit fallback is ON — continuing with InvariaGate Native (Rust).",
+                    omega_err
+                ));
+                emit(app, tx, &mut events_log, fb_ev);
+            }
+        }
+    }
+
     if api_key.trim().is_empty() {
         let msg = "NVIDIA_API_KEY is not configured. Add it in Settings -> Providers to run the live autonomous streaming agent.".to_string();
         let mut err_ev = base_event(

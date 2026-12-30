@@ -788,6 +788,106 @@ pub async fn run_copilot_turn(
         .ok()
         .and_then(|db| build_local_case_facts(&db, trace_id.as_deref()));
 
+    let rt_cfg = crate::runtime_config::load_config(data_dir);
+    if rt_cfg.active_runtime == crate::runtime_config::RUNTIME_OMEGA {
+        let route_msg = format!(
+            "Routing OpenUI Case Copilot turn to Future AGI Omega ({})...",
+            if rt_cfg.omega_base_url.trim().is_empty() {
+                "unconfigured URL"
+            } else {
+                &rt_cfg.omega_base_url
+            }
+        );
+        narrations.push(route_msg.clone());
+        let mut np = base_payload("narration", &conversation_id, &turn_id);
+        np.text = Some(route_msg);
+        emit_event(app, np);
+
+        let omega_ctx = json!({
+            "conversation_id": conversation_id,
+            "trace_id": trace_id,
+            "case_facts": case_facts,
+            "source": "invariagate_openui_copilot"
+        });
+        match crate::runtime_config::run_omega_turn(
+            data_dir,
+            "openui_copilot",
+            &conversation_id,
+            &message,
+            omega_ctx,
+        )
+        .await
+        {
+            Ok(omega_res) => {
+                let openui_lang = omega_res
+                    .openui_lang
+                    .unwrap_or_else(|| ensure_openui_lang(&omega_res.text, &message));
+                let mut od = base_payload("openui_delta", &conversation_id, &turn_id);
+                od.openui_lang = Some(openui_lang.clone());
+                emit_event(app, od);
+
+                let duration_ms = total_t0.elapsed().as_millis() as u64;
+                let mut done = base_payload("turn_done", &conversation_id, &turn_id);
+                done.elapsed_ms = Some(duration_ms);
+                done.openui_lang = Some(openui_lang.clone());
+                emit_event(app, done);
+
+                return CopilotTurnResponse {
+                    turn_id,
+                    conversation_id,
+                    trace_id: omega_res.trace_id.or(trace_id),
+                    provider: "omega".to_string(),
+                    model: omega_res.model.or_else(|| Some(rt_cfg.omega_agent_id)),
+                    thinking: None,
+                    thinking_ms: omega_res.latency_ms,
+                    narrations,
+                    steps,
+                    answer_text: Some(omega_res.text),
+                    openui_lang: Some(openui_lang),
+                    duration_ms,
+                    error: None,
+                };
+            }
+            Err(omega_err) => {
+                if !rt_cfg.fallback_to_native {
+                    let mut ep = base_payload("turn_error", &conversation_id, &turn_id);
+                    ep.error = Some(omega_err.clone());
+                    emit_event(app, ep);
+
+                    let duration_ms = total_t0.elapsed().as_millis() as u64;
+                    let mut done = base_payload("turn_done", &conversation_id, &turn_id);
+                    done.elapsed_ms = Some(duration_ms);
+                    done.error = Some(omega_err.clone());
+                    emit_event(app, done);
+
+                    return CopilotTurnResponse {
+                        turn_id,
+                        conversation_id,
+                        trace_id,
+                        provider: "omega".to_string(),
+                        model: Some(rt_cfg.omega_agent_id),
+                        thinking: None,
+                        thinking_ms: 0,
+                        narrations,
+                        steps,
+                        answer_text: None,
+                        openui_lang: None,
+                        duration_ms,
+                        error: Some(omega_err),
+                    };
+                }
+                let fb_msg = format!(
+                    "Omega request failed ({}). Explicit fallback is ON — continuing with InvariaGate Native.",
+                    omega_err
+                );
+                narrations.push(fb_msg.clone());
+                let mut np = base_payload("narration", &conversation_id, &turn_id);
+                np.text = Some(fb_msg);
+                emit_event(app, np);
+            }
+        }
+    }
+
     // Honest offline / non-NVIDIA fallback with real live streaming events & OpenUI Lang output
     if provider != "nvidia-nim" {
         let narration = format!(
