@@ -29,13 +29,13 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Auto-merge Release Please PR
         id: merge_pr
         if: steps.rp_pr.outputs.pr != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           PR_JSON: ${{ steps.rp_pr.outputs.pr }}
         run: |
           PR_NUMBER="$(jq -r '.number // empty' <<< "$PR_JSON")"
@@ -54,7 +54,7 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Resolve release metadata
         id: rel
@@ -69,7 +69,7 @@ jobs:
         if: steps.rel.outputs.created == 'true'
         shell: bash
         run: |
-          git clone --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+          git clone --branch main "https://x-access-token:${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
 
       - name: Save per-version changelog/<tag>.md and push [skip ci]
         if: steps.rel.outputs.created == 'true'
@@ -83,8 +83,8 @@ jobs:
             echo ""
             echo "$NOTES"
           } > "changelog/${TAG}.md"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "RavinLabs"
+          git config user.email "RavinLabs@users.noreply.github.com"
           git add "changelog/${TAG}.md"
           if ! git diff --cached --quiet; then
             git commit -m "docs(changelog): add ${TAG} release notes [skip ci]"
@@ -95,7 +95,7 @@ jobs:
         if: steps.rel.outputs.created == 'true'
         env:
           TAG: ${{ steps.rel.outputs.tag }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p dist-release
           git archive --format=tar.gz --prefix="invariagate-${TAG}/" -o "dist-release/invariagate-${TAG}-source.tar.gz" "${TAG}"
