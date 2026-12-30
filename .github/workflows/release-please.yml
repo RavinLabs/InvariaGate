@@ -23,25 +23,59 @@ jobs:
       !startsWith(github.event.workflow_run.head_commit.message, 'docs(changelog):')
     runs-on: ubuntu-latest
     steps:
-      - name: Run Release Please
-        id: rp
+      - name: Run Release Please (open/update release PR)
+        id: rp_pr
         uses: googleapis/release-please-action@v4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Auto-merge Release Please PR
+        id: merge_pr
+        if: steps.rp_pr.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_JSON: ${{ steps.rp_pr.outputs.pr }}
+        run: |
+          PR_NUMBER="$(jq -r '.number // empty' <<< "$PR_JSON")"
+          if [ -n "$PR_NUMBER" ]; then
+            echo "Auto-merging Release Please PR #${PR_NUMBER}..."
+            gh pr merge "$PR_NUMBER" --repo "${{ github.repository }}" --squash --delete-branch
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Release Please (publish tag & GitHub Release)
+        id: rp_release
+        if: steps.merge_pr.outputs.merged == 'true' && steps.rp_pr.outputs.release_created != 'true'
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve release metadata
+        id: rel
+        if: steps.rp_pr.outputs.release_created == 'true' || steps.rp_release.outputs.release_created == 'true'
+        env:
+          TAG: ${{ steps.rp_release.outputs.tag_name || steps.rp_pr.outputs.tag_name }}
+        run: |
+          echo "created=true" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository for release assets & changelog (SHA-256)
-        if: steps.rp.outputs.release_created == 'true'
+        if: steps.rel.outputs.created == 'true'
         shell: bash
         run: |
           git clone --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
 
       - name: Save per-version changelog/<tag>.md and push [skip ci]
-        if: steps.rp.outputs.release_created == 'true'
+        if: steps.rel.outputs.created == 'true'
         env:
-          TAG: ${{ steps.rp.outputs.tag_name }}
-          NOTES: ${{ steps.rp.outputs.body }}
+          TAG: ${{ steps.rel.outputs.tag }}
+          NOTES: ${{ steps.rp_release.outputs.body || steps.rp_pr.outputs.body }}
         run: |
           mkdir -p changelog
           {
@@ -58,9 +92,9 @@ jobs:
           fi
 
       - name: Build source archives (.tar.gz + .zip) and SHA256SUMS.txt
-        if: steps.rp.outputs.release_created == 'true'
+        if: steps.rel.outputs.created == 'true'
         env:
-          TAG: ${{ steps.rp.outputs.tag_name }}
+          TAG: ${{ steps.rel.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p dist-release
