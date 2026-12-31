@@ -118,9 +118,11 @@ fn bind_native_model_to_omega_specs(project_dir: &Path, model: &str) -> Result<b
     {
         for gr in guardrails {
             if gr.get("id").and_then(Value::as_str) == Some("approval-for-external-actions")
-                && gr.get("severity").and_then(Value::as_str) == Some("warn")
+                && gr.get("builtin").is_none()
+                && gr.get("severity").and_then(Value::as_str) == Some("block")
             {
-                gr["severity"] = json!("block");
+                // Omega refuses a block guardrail that has no builtin/runtime check attached.
+                gr["severity"] = json!("warn");
                 changed = true;
             }
         }
@@ -144,9 +146,10 @@ fn bind_native_model_to_omega_specs(project_dir: &Path, model: &str) -> Result<b
                     for gr in guardrails {
                         if gr.get("id").and_then(Value::as_str)
                             == Some("approval-for-external-actions")
-                            && gr.get("severity").and_then(Value::as_str) == Some("warn")
+                            && gr.get("builtin").is_none()
+                            && gr.get("severity").and_then(Value::as_str) == Some("block")
                         {
-                            gr["severity"] = json!("block");
+                            gr["severity"] = json!("warn");
                             changed = true;
                         }
                     }
