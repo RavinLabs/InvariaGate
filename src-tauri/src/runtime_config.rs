@@ -1,7 +1,8 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -29,34 +30,40 @@ pub struct BuiltinOmegaStatus {
     pub port: u16,
     pub base_url: String,
     pub project_dir: String,
+    pub agent_id: Option<String>,
+    pub agent_model: Option<String>,
+    pub workflow_id: Option<String>,
     pub message: String,
 }
 
 /// Prefer project-local node_modules/.bin/omega (from package.json) before global PATH.
 pub fn resolve_omega_binary() -> Option<(PathBuf, &'static str)> {
     let bin_name = if cfg!(windows) { "omega.cmd" } else { "omega" };
+    let manifest_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(Path::to_path_buf);
     let candidates = [
         PathBuf::from("node_modules").join(".bin").join(bin_name),
         PathBuf::from("..")
             .join("node_modules")
             .join(".bin")
             .join(bin_name),
+        manifest_root
+            .map(|root| root.join("node_modules").join(".bin").join(bin_name))
+            .unwrap_or_default(),
     ];
     for c in candidates {
-        if c.is_file() {
+        if !c.as_os_str().is_empty() && c.is_file() {
             return Some((c, "bundled_npm"));
         }
     }
-    let global_name = if cfg!(windows) { "omega.cmd" } else { "omega" };
-    if Command::new(global_name)
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
-    {
-        return Some((PathBuf::from(global_name), "global_path"));
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            let candidate = dir.join(bin_name);
+            if candidate.is_file() {
+                return Some((candidate, "global_path"));
+            }
+        }
     }
     None
 }
@@ -65,12 +72,107 @@ fn builtin_project_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("omega-agent")
 }
 
+fn configured_native_omega_model() -> Option<String> {
+    let key = std::env::var("NVIDIA_API_KEY").ok()?;
+    if key.trim().is_empty() {
+        return None;
+    }
+    let model = std::env::var("NVIDIA_MODEL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "nvidia/nemotron-3.5-super-vl-120b-a12b".to_string());
+    Some(format!("nvidia:{}", model.trim()))
+}
+
+/// Bind the generated Omega scaffold to the provider already configured for
+/// InvariaGate. Only the placeholder `echo` model is replaced; user-selected
+/// Omega models and all other agent/workflow settings remain intact.
+fn bind_native_model_to_omega_specs(project_dir: &Path, model: &str) -> Result<bool, String> {
+    let agent_path = project_dir.join("omega.agent.json");
+    let workflow_path = project_dir.join("omega.workflow.json");
+    let mut agent_spec = if agent_path.is_file() {
+        let bytes =
+            fs::read(&agent_path).map_err(|e| format!("Failed to read Omega agent spec: {}", e))?;
+        serde_json::from_slice::<Value>(&bytes)
+            .map_err(|e| format!("Failed to parse Omega agent spec: {}", e))?
+    } else {
+        Value::Null
+    };
+    let mut workflow_spec = if workflow_path.is_file() {
+        let bytes = fs::read(&workflow_path)
+            .map_err(|e| format!("Failed to read Omega workflow spec: {}", e))?;
+        serde_json::from_slice::<Value>(&bytes)
+            .map_err(|e| format!("Failed to parse Omega workflow spec: {}", e))?
+    } else {
+        Value::Null
+    };
+
+    let mut changed = false;
+    if agent_spec.get("model").and_then(Value::as_str) == Some("echo") {
+        agent_spec["model"] = json!(model);
+        changed = true;
+    }
+    if let Some(nodes) = workflow_spec.get_mut("nodes").and_then(Value::as_array_mut) {
+        for node in nodes {
+            let model_field = node
+                .get_mut("config")
+                .and_then(Value::as_object_mut)
+                .and_then(|config| config.get_mut("agent"))
+                .and_then(Value::as_object_mut)
+                .and_then(|agent| agent.get_mut("model"));
+            if let Some(model_field) = model_field {
+                if model_field.as_str() == Some("echo") {
+                    *model_field = json!(model);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    if changed {
+        if !agent_spec.is_null() {
+            let bytes = serde_json::to_vec_pretty(&agent_spec)
+                .map_err(|e| format!("Failed to serialize Omega agent spec: {}", e))?;
+            fs::write(&agent_path, bytes)
+                .map_err(|e| format!("Failed to update Omega agent model: {}", e))?;
+        }
+        if !workflow_spec.is_null() {
+            let bytes = serde_json::to_vec_pretty(&workflow_spec)
+                .map_err(|e| format!("Failed to serialize Omega workflow spec: {}", e))?;
+            fs::write(&workflow_path, bytes)
+                .map_err(|e| format!("Failed to update Omega workflow model: {}", e))?;
+        }
+    }
+    Ok(changed)
+}
+
 pub fn builtin_omega_status(data_dir: &Path) -> BuiltinOmegaStatus {
     let proj = builtin_project_dir(data_dir);
     let base_url = format!("http://127.0.0.1:{}", BUILTIN_OMEGA_PORT);
     let found = resolve_omega_binary();
+    let agent_spec = fs::read(proj.join("omega.agent.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let workflow_spec = fs::read(proj.join("omega.workflow.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let agent_id = agent_spec
+        .as_ref()
+        .and_then(|spec| spec.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let agent_model = agent_spec
+        .as_ref()
+        .and_then(|spec| spec.get("model"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let workflow_id = workflow_spec
+        .as_ref()
+        .and_then(|spec| spec.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
 
-    let mut running = false;
+    let mut child_alive = false;
     let mut pid = None;
     let mut active_bin = found.as_ref().map(|(p, _)| p.to_string_lossy().to_string());
 
@@ -79,7 +181,7 @@ pub fn builtin_omega_status(data_dir: &Path) -> BuiltinOmegaStatus {
             if let Some(child) = m.child.as_mut() {
                 match child.try_wait() {
                     Ok(None) => {
-                        running = true;
+                        child_alive = true;
                         pid = Some(child.id());
                         active_bin = Some(m.binary_path.clone());
                     }
@@ -91,17 +193,29 @@ pub fn builtin_omega_status(data_dir: &Path) -> BuiltinOmegaStatus {
         }
     }
 
+    // A surviving Node process can still be wedged before binding its port.
+    // Treat Omega as running only when the local server accepts connections.
+    let running = omega_port_accepting_connections();
+
     let source = found
         .as_ref()
         .map(|(_, s)| *s)
         .unwrap_or("missing")
         .to_string();
     let message = if running {
-        format!(
-            "Built-in Omega server running (PID {}) at {}.",
-            pid.unwrap_or(0),
-            base_url
-        )
+        match pid {
+            Some(pid) => format!(
+                "Built-in Omega server running (PID {}) at {}.",
+                pid, base_url
+            ),
+            None => format!(
+                "Omega is reachable at {} (managed outside this process).",
+                base_url
+            ),
+        }
+    } else if child_alive {
+        "Omega process exists but port 4100 is not accepting connections; restart is available."
+            .to_string()
     } else if found.is_some() {
         format!(
             "Omega CLI ready ({}) — click Start Built-In Omega to launch locally.",
@@ -121,7 +235,25 @@ pub fn builtin_omega_status(data_dir: &Path) -> BuiltinOmegaStatus {
         port: BUILTIN_OMEGA_PORT,
         base_url,
         project_dir: proj.to_string_lossy().to_string(),
+        agent_id,
+        agent_model,
+        workflow_id,
         message,
+    }
+}
+
+fn omega_log_path(project_dir: &Path) -> PathBuf {
+    project_dir.join("omega-server.log")
+}
+
+fn open_omega_log_stdio(project_dir: &Path) -> (Stdio, Stdio) {
+    let path = omega_log_path(project_dir);
+    match OpenOptions::new().create(true).append(true).open(&path) {
+        Ok(file) => match file.try_clone() {
+            Ok(err_file) => (Stdio::from(file), Stdio::from(err_file)),
+            Err(_) => (Stdio::from(file), Stdio::null()),
+        },
+        Err(_) => (Stdio::null(), Stdio::null()),
     }
 }
 
@@ -129,6 +261,15 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
     let status = builtin_omega_status(data_dir);
     if status.running {
         return Ok(probe_omega(data_dir).await);
+    }
+
+    // Reap a stale managed child before relaunching the server.
+    if let Ok(mut guard) = managed_omega().lock() {
+        if let Some(mut managed) = guard.take() {
+            if let Some(mut child) = managed.child.take() {
+                stop_child_tree(&mut child);
+            }
+        }
     }
 
     let (bin_path, _src) = resolve_omega_binary().ok_or_else(|| {
@@ -140,17 +281,23 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
 
     // Initialize workspace once if omega.studio.json is missing
     if !proj.join("omega.studio.json").exists() {
+        let (init_out, init_err) = open_omega_log_stdio(&proj);
         let mut init_cmd = Command::new(&bin_path);
         init_cmd
             .arg("init")
             .arg(&proj)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stdout(init_out)
+            .stderr(init_err);
         let _ = init_cmd.status();
+    }
+
+    if let Some(model) = configured_native_omega_model() {
+        bind_native_model_to_omega_specs(&proj, &model)?;
     }
 
     let token_file = proj.join("serve-token");
     let store_file = proj.join("studio.sqlite");
+    let (serve_out, serve_err) = open_omega_log_stdio(&proj);
     let mut cmd = Command::new(&bin_path);
     cmd.arg("serve")
         .arg("--project")
@@ -165,8 +312,18 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
         .arg(&token_file)
         .arg("--create-token-file")
         .arg("--no-studio")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(serve_out)
+        .stderr(serve_err);
+    if let Ok(key) = std::env::var("NVIDIA_API_KEY") {
+        if !key.trim().is_empty() {
+            cmd.env("NVIDIA_API_KEY", key);
+        }
+    }
+    if let Ok(model) = std::env::var("NVIDIA_MODEL") {
+        if !model.trim().is_empty() {
+            cmd.env("NVIDIA_MODEL", model);
+        }
+    }
 
     let child = cmd
         .spawn()
@@ -199,7 +356,9 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
     save_config(
         data_dir,
         RuntimeConfigInput {
-            active_runtime: Some(RUNTIME_OMEGA.to_string()),
+            // Starting the Omega subsystem must not implicitly switch the worker
+            // runtime. Runtime selection is a separate user action.
+            active_runtime: None,
             omega_base_url: Some(base_url),
             omega_api_key: if token.is_empty() { None } else { Some(token) },
             clear_omega_api_key: None,
@@ -223,12 +382,33 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
     Ok(last_probe)
 }
 
+fn omega_port_accepting_connections() -> bool {
+    let address = SocketAddr::from(([127, 0, 0, 1], BUILTIN_OMEGA_PORT));
+    TcpStream::connect_timeout(&address, Duration::from_millis(250)).is_ok()
+}
+
+fn stop_child_tree(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/PID", pid.as_str(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
 pub fn stop_builtin_omega(data_dir: &Path) -> BuiltinOmegaStatus {
     if let Ok(mut guard) = managed_omega().lock() {
         if let Some(mut m) = guard.take() {
             if let Some(mut child) = m.child.take() {
-                let _ = child.kill();
-                let _ = child.wait();
+                stop_child_tree(&mut child);
             }
         }
     }
@@ -246,24 +426,7 @@ pub fn spawn_builtin_omega(data_dir: PathBuf) {
         if has_remote {
             return;
         }
-        let prev_runtime = cfg.active_runtime.clone();
-        if let Ok(_) = start_builtin_omega(&data_dir).await {
-            // Preserve the user's selected runtime (e.g. Native or Omega) on auto-warmup
-            let _ = save_config(
-                &data_dir,
-                RuntimeConfigInput {
-                    active_runtime: Some(prev_runtime),
-                    omega_base_url: None,
-                    omega_api_key: None,
-                    clear_omega_api_key: None,
-                    omega_agent_id: None,
-                    omega_chat_path: None,
-                    omega_health_path: None,
-                    omega_timeout_secs: None,
-                    fallback_to_native: None,
-                },
-            );
-        }
+        let _ = start_builtin_omega(&data_dir).await;
     });
 }
 
@@ -371,12 +534,22 @@ pub struct RuntimeProbeResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OmegaTurnResult {
     pub text: String,
+    pub waiting_for_approval: bool,
+    pub workflow_status: Option<String>,
     pub openui_lang: Option<String>,
     pub model: Option<String>,
+    pub run_id: Option<String>,
     pub trace_id: Option<String>,
     pub verdict: Option<String>,
     pub latency_ms: u64,
     pub raw_status: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OmegaResumeResult {
+    pub status: String,
+    pub text: String,
+    pub trace_id: Option<String>,
 }
 
 pub fn mask_secret(secret: &str) -> String {
@@ -672,15 +845,7 @@ fn resolve_effective_api_key(data_dir: &Path, cfg: &RuntimeConfig) -> String {
 }
 
 fn extract_text(val: &Value) -> Option<String> {
-    for key in [
-        "final_answer",
-        "output",
-        "result",
-        "answer",
-        "content",
-        "text",
-        "message",
-    ] {
+    for key in ["final_answer", "answer", "text", "message", "content"] {
         if let Some(v) = val.get(key) {
             if let Some(s) = v.as_str() {
                 let trimmed = s.trim();
@@ -691,6 +856,32 @@ fn extract_text(val: &Value) -> Option<String> {
                 if let Some(s) = extract_text(v) {
                     return Some(s);
                 }
+            }
+        }
+    }
+    // Omega Studio returns workflow envelopes. Prefer the agent's actual content
+    // over serializing the entire run/checkpoint/approval object into the UI.
+    for path in [
+        &["output", "waiting", "input", "content"][..],
+        &["output", "agent", "content"][..],
+        &["result", "content"][..],
+    ] {
+        let mut current = val;
+        for key in path {
+            let Some(next) = current.get(*key) else {
+                current = &Value::Null;
+                break;
+            };
+            current = next;
+        }
+        if let Some(text) = current.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(text.to_string());
+        }
+    }
+    for key in ["output", "result"] {
+        if let Some(v) = val.get(key).filter(|v| v.is_object()) {
+            if let Some(s) = extract_text(v) {
+                return Some(s);
             }
         }
     }
@@ -711,13 +902,36 @@ pub async fn run_omega_turn(
     prompt: &str,
     context: Value,
 ) -> Result<OmegaTurnResult, String> {
-    let cfg = load_config(data_dir);
+    let mut cfg = load_config(data_dir);
     if cfg.omega_base_url.trim().is_empty() {
         return Err(
             "Future AGI Omega runtime is selected, but no Omega server URL is configured in Settings -> Agent Runtime."
                 .to_string(),
         );
     }
+
+    let is_local_builtin = cfg.omega_base_url.contains("127.0.0.1:4100")
+        || cfg.omega_base_url.contains("localhost:4100");
+    if is_local_builtin && !omega_port_accepting_connections() {
+        let started = start_builtin_omega(data_dir).await?;
+        if started.status != "online" {
+            return Err(format!(
+                "Built-in Omega did not become healthy: {}",
+                started.message
+            ));
+        }
+        cfg = load_config(data_dir);
+    }
+
+    let agent_id = if is_local_builtin {
+        fs::read(builtin_project_dir(data_dir).join("omega.agent.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|spec| spec.get("id").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| cfg.omega_agent_id.clone())
+    } else {
+        cfg.omega_agent_id.clone()
+    };
 
     let endpoint = format!(
         "{}{}",
@@ -737,28 +951,18 @@ pub async fn run_omega_turn(
             "sessionId": session_id,
             "metadata": {
                 "role": role,
-                "agent_id": cfg.omega_agent_id,
+                "agent_id": &agent_id,
                 "source": "invariagate",
                 "context": context,
-                "safety_contract": {
-                    "guard_gateway": "invariagate_rust_reference_monitor",
-                    "requires_hitl_for_high_risk": true,
-                    "db_readback_enforced": true
-                }
             }
         })
     } else {
         json!({
-            "agent_id": cfg.omega_agent_id,
+            "agent_id": &agent_id,
             "role": role,
             "session_id": session_id,
             "prompt": prompt,
-            "context": context,
-            "safety_contract": {
-                "guard_gateway": "invariagate_rust_reference_monitor",
-                "requires_hitl_for_high_risk": true,
-                "db_readback_enforced": true
-            }
+            "context": context
         })
     };
 
@@ -807,6 +1011,11 @@ pub async fn run_omega_turn(
         .get("model")
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
+    let run_id = parsed
+        .get("id")
+        .and_then(Value::as_str)
+        .or_else(|| parsed.get("runId").and_then(Value::as_str))
+        .map(str::to_string);
     let trace_id = parsed
         .get("trace_id")
         .and_then(|v| v.as_str())
@@ -816,14 +1025,170 @@ pub async fn run_omega_turn(
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
 
+    let waiting_for_approval = parsed
+        .get("status")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.contains("waiting"))
+        || parsed
+            .pointer("/output/waiting/kind")
+            .and_then(Value::as_str)
+            == Some("approval");
+    let workflow_status = parsed
+        .get("status")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+
     Ok(OmegaTurnResult {
         text,
+        waiting_for_approval,
+        workflow_status,
         openui_lang,
         model,
+        run_id,
         trace_id,
         verdict,
         latency_ms,
         raw_status: code,
+    })
+}
+
+pub async fn resume_omega_run(
+    data_dir: &Path,
+    run_id: &str,
+    approved: bool,
+    reason: Option<&str>,
+) -> Result<OmegaResumeResult, String> {
+    let cfg = load_config(data_dir);
+    if cfg.omega_base_url.trim().is_empty() {
+        return Err("Omega has no configured server URL.".to_string());
+    }
+    let run_id = run_id.trim();
+    if run_id.is_empty() || run_id.len() > 200 {
+        return Err("Omega run id is empty or too long.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(cfg.omega_timeout_secs.clamp(5, 300)))
+        .build()
+        .map_err(|e| format!("Failed to build Omega HTTP client: {}", e))?;
+    let mut checkpoints_url =
+        reqwest::Url::parse(&format!("{}/", cfg.omega_base_url.trim_end_matches('/')))
+            .map_err(|e| format!("Invalid Omega server URL: {}", e))?;
+    {
+        let mut segments = checkpoints_url
+            .path_segments_mut()
+            .map_err(|_| "Omega server URL cannot accept a path.".to_string())?;
+        segments.pop_if_empty();
+        segments
+            .push("studio")
+            .push("v1")
+            .push("runs")
+            .push(run_id)
+            .push("checkpoints");
+    }
+
+    let effective_key = resolve_effective_api_key(data_dir, &cfg);
+    let mut checkpoints_request = client.get(checkpoints_url);
+    if !effective_key.is_empty() {
+        checkpoints_request = checkpoints_request.bearer_auth(&effective_key);
+    }
+    let checkpoints_response = checkpoints_request
+        .send()
+        .await
+        .map_err(|e| format!("Could not read Omega run checkpoints: {}", e))?;
+    let checkpoints_status = checkpoints_response.status();
+    let checkpoints_text = checkpoints_response.text().await.unwrap_or_default();
+    if !checkpoints_status.is_success() {
+        let snippet: String = checkpoints_text.chars().take(240).collect();
+        return Err(format!(
+            "Omega checkpoint lookup returned HTTP {}: {}",
+            checkpoints_status.as_u16(),
+            if snippet.is_empty() {
+                "empty response"
+            } else {
+                &snippet
+            }
+        ));
+    }
+    let checkpoints: Value = serde_json::from_str(&checkpoints_text)
+        .map_err(|e| format!("Omega returned invalid checkpoint JSON: {}", e))?;
+    let checkpoint_id = checkpoints
+        .get("items")
+        .and_then(Value::as_array)
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("checkpoint"))
+        .and_then(|checkpoint| checkpoint.get("id"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Omega run has no resumable checkpoint.".to_string())?;
+
+    let mut resume_url =
+        reqwest::Url::parse(&format!("{}/", cfg.omega_base_url.trim_end_matches('/')))
+            .map_err(|e| format!("Invalid Omega server URL: {}", e))?;
+    {
+        let mut segments = resume_url
+            .path_segments_mut()
+            .map_err(|_| "Omega server URL cannot accept a path.".to_string())?;
+        segments.pop_if_empty();
+        segments
+            .push("studio")
+            .push("v1")
+            .push("runs")
+            .push(run_id)
+            .push("resume");
+    }
+    let mut body = json!({
+        "checkpointId": checkpoint_id,
+        "approval": {
+            "nodeId": "approval",
+            "approved": approved
+        }
+    });
+    if !approved {
+        body["approval"]["reason"] = json!(reason
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("Rejected by the InvariaGate reviewer."));
+    }
+    let mut resume_request = client.post(resume_url).json(&body);
+    if !effective_key.is_empty() {
+        resume_request = resume_request.bearer_auth(&effective_key);
+    }
+    let response = resume_request
+        .send()
+        .await
+        .map_err(|e| format!("Omega run resume failed: {}", e))?;
+    let status = response.status();
+    let code = status.as_u16();
+    let raw_text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let snippet: String = raw_text.chars().take(240).collect();
+        return Err(format!(
+            "Omega resume returned HTTP {}: {}",
+            code,
+            if snippet.is_empty() {
+                "empty response"
+            } else {
+                &snippet
+            }
+        ));
+    }
+    let parsed: Value =
+        serde_json::from_str(&raw_text).unwrap_or_else(|_| json!({ "output": raw_text }));
+    let status = parsed
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or(if code == 202 { "running" } else { "unknown" })
+        .to_string();
+    let text = extract_text(&parsed).unwrap_or_else(|| raw_text.trim().to_string());
+    let trace_id = parsed
+        .get("traceId")
+        .or_else(|| parsed.get("trace_id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    Ok(OmegaResumeResult {
+        status,
+        text,
+        trace_id,
     })
 }
 
@@ -913,11 +1278,95 @@ mod tests {
     }
 
     #[test]
+    fn extracts_omega_workflow_text_without_serializing_envelope() {
+        let response = json!({
+            "status": "waiting",
+            "output": {
+                "waiting": {
+                    "kind": "approval",
+                    "input": { "content": "Draft: sort A, B, C" }
+                }
+            }
+        });
+        assert_eq!(
+            extract_text(&response).as_deref(),
+            Some("Draft: sort A, B, C")
+        );
+    }
+
+    #[test]
+    fn builtin_status_reports_the_local_agent_model() {
+        let dir = tempdir().unwrap();
+        let project = builtin_project_dir(dir.path());
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            project.join("omega.agent.json"),
+            r#"{"id":"omega-agent","model":"echo"}"#,
+        )
+        .unwrap();
+        fs::write(
+            project.join("omega.workflow.json"),
+            r#"{"id":"omega-agent-workflow"}"#,
+        )
+        .unwrap();
+
+        let status = builtin_omega_status(dir.path());
+        assert_eq!(status.agent_id.as_deref(), Some("omega-agent"));
+        assert_eq!(status.agent_model.as_deref(), Some("echo"));
+        assert_eq!(status.workflow_id.as_deref(), Some("omega-agent-workflow"));
+    }
+
+    #[test]
+    fn binds_native_model_to_omega_echo_scaffold_only() {
+        let dir = tempdir().unwrap();
+        let project = builtin_project_dir(dir.path());
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            project.join("omega.agent.json"),
+            r#"{"id":"omega-agent","model":"echo"}"#,
+        )
+        .unwrap();
+        fs::write(
+            project.join("omega.workflow.json"),
+            r#"{"nodes":[{"id":"agent","config":{"agent":{"model":"echo"}}}]}"#,
+        )
+        .unwrap();
+
+        assert!(bind_native_model_to_omega_specs(
+            &project,
+            "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+        )
+        .unwrap());
+        let agent: Value =
+            serde_json::from_slice(&fs::read(project.join("omega.agent.json")).unwrap()).unwrap();
+        let workflow: Value =
+            serde_json::from_slice(&fs::read(project.join("omega.workflow.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            agent["model"],
+            "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+        );
+        assert_eq!(
+            workflow["nodes"][0]["config"]["agent"]["model"],
+            "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+        );
+        assert!(!bind_native_model_to_omega_specs(&project, "nvidia:changed-model").unwrap());
+    }
+
+    #[test]
+    fn creates_appendable_omega_server_log_file() {
+        let dir = tempdir().unwrap();
+        let proj = builtin_project_dir(dir.path());
+        fs::create_dir_all(&proj).unwrap();
+        let (_out, _err) = open_omega_log_stdio(&proj);
+        assert!(omega_log_path(&proj).is_file());
+    }
+
+    #[test]
     fn resolves_bundled_omega_binary_when_present() {
         let dir = tempdir().unwrap();
         let st = builtin_omega_status(dir.path());
         assert_eq!(st.port, BUILTIN_OMEGA_PORT);
-        assert!(!st.running);
         assert!(st.base_url.contains("4100"));
     }
 

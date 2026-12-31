@@ -11,7 +11,7 @@ import {
   User,
   Wrench
 } from "lucide-react";
-import type { AgentRunResult, AgentStreamEvent } from "../api";
+import type { AgentRunResult, AgentStreamEvent, OmegaResumeResult } from "../api";
 import { HumanJsonView } from "./HumanJsonView";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 
@@ -52,6 +52,7 @@ interface WorkerConversationPanelProps {
   isRunning: boolean;
   result?: AgentRunResult | null;
   onOpenApprovalQueue?: (traceId?: string | null) => void;
+  onResumeOmega?: (runId: string, approved: boolean) => Promise<OmegaResumeResult>;
 }
 
 function formatDuration(ms?: number): string {
@@ -147,7 +148,8 @@ export function WorkerConversationPanel({
   provider,
   isRunning,
   result,
-  onOpenApprovalQueue
+  onOpenApprovalQueue,
+  onResumeOmega
 }: WorkerConversationPanelProps) {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [workOpen, setWorkOpen] = useState(true);
@@ -155,6 +157,9 @@ export function WorkerConversationPanel({
   const [openThoughts, setOpenThoughts] = useState<Record<string, boolean>>({});
   const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [omegaResumeBusy, setOmegaResumeBusy] = useState(false);
+  const [omegaResumeResult, setOmegaResumeResult] = useState<OmegaResumeResult | null>(null);
+  const [omegaResumeError, setOmegaResumeError] = useState<string | null>(null);
   const trackedJobRef = useRef<string | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -167,6 +172,26 @@ export function WorkerConversationPanel({
     stickToBottomRef.current = nearBottom;
     setShowJumpBottom(!nearBottom && isRunning);
   };
+
+  const handleOmegaDecision = async (approved: boolean) => {
+    const runId = result?.omega_run_id;
+    if (!runId || !onResumeOmega || omegaResumeBusy) return;
+    setOmegaResumeBusy(true);
+    setOmegaResumeError(null);
+    try {
+      setOmegaResumeResult(await onResumeOmega(runId, approved));
+    } catch (error) {
+      setOmegaResumeError(String(error));
+    } finally {
+      setOmegaResumeBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    setOmegaResumeBusy(false);
+    setOmegaResumeResult(null);
+    setOmegaResumeError(null);
+  }, [jobId]);
 
   useEffect(() => {
     const el = scrollBodyRef.current;
@@ -452,7 +477,15 @@ export function WorkerConversationPanel({
         <div className="flex items-center gap-2">
           <span
             className={`h-2 w-2 rounded-full ${
-              isRunning ? "animate-ping bg-accent" : errorMsg ? "bg-mismatch" : "bg-verified"
+              isRunning
+                ? "animate-ping bg-accent"
+                : errorMsg
+                  ? "bg-mismatch"
+                  : result?.paused_for_hitl
+                    ? "bg-amber-400"
+                    : result?.verdict === "VERIFIED"
+                      ? "bg-verified"
+                      : "bg-muted"
             }`}
           />
           <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
@@ -461,6 +494,27 @@ export function WorkerConversationPanel({
           {provider && (
             <span className="rounded-md border border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[9px] text-muted">
               {provider}
+            </span>
+          )}
+          {result && !isRunning && (
+            <span
+              className={`rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                errorMsg
+                  ? "border-mismatch/30 bg-mismatch/10 text-mismatch"
+                  : result.paused_for_hitl
+                    ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
+                    : result.verdict === "VERIFIED"
+                      ? "border-verified/30 bg-verified/10 text-verified"
+                      : "border-subtle bg-canvas text-muted"
+              }`}
+            >
+              {errorMsg
+                ? "FAILED"
+                : result.paused_for_hitl
+                  ? "APPROVAL REQUIRED"
+                  : result.verdict === "VERIFIED"
+                    ? "VERIFIED"
+                    : "UNVERIFIED"}
             </span>
           )}
         </div>
@@ -797,7 +851,7 @@ export function WorkerConversationPanel({
             </div>
           )}
 
-          {result?.paused_for_hitl && !isRunning && (
+          {result?.paused_for_hitl && !isRunning && !omegaResumeResult && (
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-blocked/45 bg-blocked/12 px-3 py-2 text-[11px] text-blocked">
               <div className="flex min-w-0 items-start gap-2">
                 <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -806,11 +860,32 @@ export function WorkerConversationPanel({
                     Paused for Human Approval{result.verdict ? ` · ${result.verdict}` : ""}
                   </div>
                   <div className="text-primary/80">
-                    Inspect the Before / Expected / Actual DB diff and decide to continue.
+                    {result.provider === "omega"
+                      ? "Omega saved this run at its approval checkpoint. Review the draft, then continue or reject it."
+                      : "Inspect the Before / Expected / Actual DB diff and decide to continue."}
                   </div>
                 </div>
               </div>
-              {onOpenApprovalQueue && (
+              {result.provider === "omega" && result.omega_run_id && onResumeOmega ? (
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={omegaResumeBusy}
+                    onClick={() => void handleOmegaDecision(false)}
+                    className="rounded-lg border border-mismatch/40 bg-panel px-2.5 py-1 text-[10.5px] font-semibold text-mismatch shadow-sm transition hover:bg-mismatch/10 disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={omegaResumeBusy}
+                    onClick={() => void handleOmegaDecision(true)}
+                    className="rounded-lg border border-verified/40 bg-panel px-2.5 py-1 text-[10.5px] font-semibold text-verified shadow-sm transition hover:bg-verified/10 disabled:opacity-50"
+                  >
+                    {omegaResumeBusy ? "Continuing..." : "Approve & Continue"}
+                  </button>
+                </div>
+              ) : onOpenApprovalQueue ? (
                 <button
                   type="button"
                   onClick={() => onOpenApprovalQueue(result.trace_id)}
@@ -819,7 +894,20 @@ export function WorkerConversationPanel({
                   Open Approval Queue
                   <ArrowRight className="h-3 w-3" />
                 </button>
-              )}
+              ) : null}
+            </div>
+          )}
+
+          {omegaResumeError && (
+            <div className="rounded-xl border border-mismatch/40 bg-mismatch/10 px-3 py-2 text-[11px] text-mismatch">
+              Omega resume failed: {omegaResumeError}
+            </div>
+          )}
+
+          {omegaResumeResult && (
+            <div className="space-y-1 rounded-xl border border-verified/35 bg-verified/10 px-3 py-2.5 text-[11px] text-primary">
+              <div className="font-semibold text-verified">Omega run {omegaResumeResult.status}</div>
+              {omegaResumeResult.text && <StreamingMarkdown text={omegaResumeResult.text} />}
             </div>
           )}
 

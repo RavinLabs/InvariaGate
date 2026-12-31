@@ -209,6 +209,7 @@ mod tests {
             job_id: "job_test".into(),
             slot: 1,
             provider: "nvidia-nim".into(),
+            omega_run_id: None,
             model: Some("meta/llama-3.1-70b-instruct".into()),
             final_answer: "Checked with token Bearer secret_abc123".into(),
             thinking_ms: 420,

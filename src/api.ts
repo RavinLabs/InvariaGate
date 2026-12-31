@@ -223,6 +223,8 @@ export const api = {
     invoke<BuiltinOmegaStatus>("runtime_builtin_omega_status"),
   runtimeStartBuiltinOmega: () =>
     invoke<RuntimeProbeResult>("runtime_start_builtin_omega"),
+  runtimeResumeOmegaRun: (runId: string, approved: boolean, reason?: string) =>
+    invoke<OmegaResumeResult>("runtime_resume_omega_run", { runId, approved, reason }),
   runtimeStopBuiltinOmega: () =>
     invoke<BuiltinOmegaStatus>("runtime_stop_builtin_omega"),
   mcpSaveConfig: (params: {
@@ -799,6 +801,7 @@ export interface AgentRunResult {
   slot: number;
   provider: string;
   model?: string | null;
+  omega_run_id?: string | null;
   final_answer: string;
   thinking_ms: number;
   total_latency_ms: number;
@@ -810,6 +813,12 @@ export interface AgentRunResult {
   paused_for_hitl: boolean;
   error?: string | null;
   events: AgentStreamEvent[];
+}
+
+export interface OmegaResumeResult {
+  status: string;
+  text: string;
+  trace_id?: string | null;
 }
 
 export interface InboundEvent {
@@ -1048,5 +1057,8 @@ export interface BuiltinOmegaStatus {
   port: number;
   base_url: string;
   project_dir: string;
+  agent_id?: string | null;
+  agent_model?: string | null;
+  workflow_id?: string | null;
   message: string;
 }

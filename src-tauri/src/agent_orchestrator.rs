@@ -67,6 +67,7 @@ pub struct AgentRunResult {
     pub slot: u32,
     pub provider: String,
     pub model: Option<String>,
+    pub omega_run_id: Option<String>,
     pub final_answer: String,
     pub thinking_ms: u64,
     pub total_latency_ms: u64,
@@ -835,7 +836,7 @@ pub async fn run_autonomous_worker(
             None,
         );
         route_ev.delta = Some(format!(
-            "Routing autonomous worker turn to Future AGI Omega ({}) with InvariaGate Rust guardrails active underneath.",
+            "Routing autonomous worker turn to Future AGI Omega ({}) using its configured agent and workflow.",
             if rt_cfg.omega_base_url.trim().is_empty() {
                 "unconfigured URL"
             } else {
@@ -870,7 +871,61 @@ pub async fn run_autonomous_worker(
                     AgentMode::Primary,
                     None,
                 );
-                ans_ev.delta = Some(omega_res.text.clone());
+                let omega_raw_text = if omega_res.waiting_for_approval {
+                    format!(
+                        "Omega paused for human approval{}{}.",
+                        omega_res
+                            .workflow_status
+                            .as_deref()
+                            .map(|s| format!(" (status: {})", s))
+                            .unwrap_or_default(),
+                        if omega_res.text.is_empty() {
+                            String::new()
+                        } else {
+                            format!("\n\nDraft from Omega:\n{}", omega_res.text)
+                        }
+                    )
+                } else {
+                    omega_res.text.clone()
+                };
+
+                // Screen Omega's returned output through InvariaGate's Rust guard_gateway
+                let guard_res = guard_gateway::evaluate_guard(
+                    data_dir,
+                    &GuardEvaluateInput {
+                        tool_name: "omega_runtime_output".to_string(),
+                        tenant_id: "default".to_string(),
+                        payload_text: omega_raw_text.clone(),
+                        target_url: None,
+                        mutates_state: false,
+                        require_evidence: false,
+                        evidence: None,
+                        max_calls_per_minute: Some(120),
+                        bypass_rate_limit: true,
+                    },
+                );
+                let (omega_text, effective_verdict) = if matches!(
+                    guard_res.decision,
+                    guard_gateway::GuardDecision::Deny
+                ) {
+                    let finding_summary = guard_res
+                        .findings
+                        .iter()
+                        .map(|f| format!("{}: {}", f.code, f.detail))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    (
+                        format!(
+                            "Blocked by InvariaGate Security Gateway ({}). Original Omega output was withheld.",
+                            finding_summary
+                        ),
+                        Some("S0_BLOCKED".to_string()),
+                    )
+                } else {
+                    (omega_raw_text, omega_res.verdict.clone())
+                };
+
+                ans_ev.delta = Some(omega_text.clone());
                 emit(app, tx, &mut events_log, ans_ev);
 
                 let mut done_ev = base_event(
@@ -881,29 +936,45 @@ pub async fn run_autonomous_worker(
                     AgentMode::Primary,
                     None,
                 );
-                done_ev.status = Some("ok".to_string());
+                done_ev.status = Some(
+                    if effective_verdict.as_deref() == Some("S0_BLOCKED") {
+                        "blocked"
+                    } else if omega_res.waiting_for_approval {
+                        "paused"
+                    } else {
+                        "ok"
+                    }
+                    .to_string(),
+                );
                 done_ev.latency_ms = Some(omega_res.latency_ms);
                 done_ev.trace_id = omega_res.trace_id.clone();
-                done_ev.verdict = omega_res.verdict.clone();
-                done_ev.detail = Some(truncate_str(&omega_res.text, 240));
+                done_ev.verdict = effective_verdict.clone();
+                done_ev.detail = Some(truncate_str(&omega_text, 240));
                 emit(app, tx, &mut events_log, done_ev);
 
                 return AgentRunResult {
                     job_id,
                     slot,
                     provider: "omega".to_string(),
-                    model: omega_res
-                        .model
-                        .or_else(|| Some(rt_cfg.omega_agent_id.clone())),
-                    final_answer: omega_res.text,
+                    omega_run_id: omega_res.run_id,
+                    model: omega_res.model.or_else(|| {
+                        let local = rt_cfg.omega_base_url.contains("127.0.0.1:4100")
+                            || rt_cfg.omega_base_url.contains("localhost:4100");
+                        if local {
+                            crate::runtime_config::builtin_omega_status(data_dir).agent_model
+                        } else {
+                            None
+                        }
+                    }),
+                    final_answer: omega_text,
                     thinking_ms: 0,
                     total_latency_ms: t0.elapsed().as_millis() as u64,
                     rounds_used: 1,
                     tools_called: 0,
                     subagents_spawned: 0,
-                    verdict: omega_res.verdict,
+                    verdict: effective_verdict,
                     trace_id: omega_res.trace_id,
-                    paused_for_hitl: false,
+                    paused_for_hitl: omega_res.waiting_for_approval,
                     error: None,
                     events: events_log,
                 };
@@ -925,6 +996,7 @@ pub async fn run_autonomous_worker(
                         job_id,
                         slot,
                         provider: "omega".to_string(),
+                        omega_run_id: None,
                         model: Some(rt_cfg.omega_agent_id),
                         final_answer: String::new(),
                         thinking_ms: 0,
@@ -973,6 +1045,7 @@ pub async fn run_autonomous_worker(
             job_id,
             slot,
             provider: "nvidia-nim".to_string(),
+            omega_run_id: None,
             model: Some(model),
             final_answer: String::new(),
             thinking_ms: 0,
@@ -1086,6 +1159,7 @@ pub async fn run_autonomous_worker(
                 job_id,
                 slot,
                 provider: "nvidia-nim".to_string(),
+                omega_run_id: None,
                 model: Some(model),
                 final_answer,
                 thinking_ms,
@@ -1140,6 +1214,7 @@ pub async fn run_autonomous_worker(
                     job_id,
                     slot,
                     provider: "nvidia-nim".to_string(),
+                    omega_run_id: None,
                     model: Some(model),
                     final_answer,
                     thinking_ms,
@@ -1174,6 +1249,7 @@ pub async fn run_autonomous_worker(
                 job_id,
                 slot,
                 provider: "nvidia-nim".to_string(),
+                omega_run_id: None,
                 model: Some(model),
                 final_answer,
                 thinking_ms,
@@ -1874,6 +1950,7 @@ pub async fn run_autonomous_worker(
         job_id,
         slot,
         provider: "nvidia-nim".to_string(),
+        omega_run_id: None,
         model: Some(model),
         final_answer,
         thinking_ms,

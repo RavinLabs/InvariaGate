@@ -171,7 +171,33 @@ export function AgentRuntimePanel({ onToast }: Props) {
     }
   };
 
+  const handleStartBuiltin = async (): Promise<boolean> => {
+    setStartingBuiltin(true);
+    try {
+      const res = await api.runtimeStartBuiltinOmega();
+      setProbe(res);
+      const [bi, saved] = await Promise.all([
+        api.runtimeBuiltinOmegaStatus(),
+        api.runtimeGetConfig(),
+      ]);
+      setBuiltin(bi);
+      syncFromConfig(saved);
+      const online = res.status === "online";
+      onToast(res.message, online ? "success" : "error");
+      return online;
+    } catch (err) {
+      onToast(`Could not start built-in Omega: ${err}`, "error");
+      return false;
+    } finally {
+      setStartingBuiltin(false);
+    }
+  };
+
   const handleSelectRuntime = async (next: "invariagate_native" | "omega") => {
+    if (next === "omega" && omegaMode === "builtin" && !builtin?.running) {
+      const ready = await handleStartBuiltin();
+      if (!ready) return;
+    }
     setActiveRuntime(next);
     await handleSave(next);
   };
@@ -306,19 +332,21 @@ export function AgentRuntimePanel({ onToast }: Props) {
         </div>
       </div>
 
-      {/* Zero-Trust Safety Guarantee */}
-      <div className="flex items-start gap-3 rounded-2xl border border-verified/25 bg-verified/5 px-4 py-3">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
+      {/* Runtime boundary */}
+      <div className="flex items-start gap-3 rounded-2xl border border-info/25 bg-info/5 px-4 py-3">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-info" />
         <div className="text-[11px] leading-relaxed text-primary/90">
-          <span className="font-semibold text-verified">
-            Zero-Trust Layer Always Active:
+          <span className="font-semibold text-info">
+            Runtime boundary:
           </span>{" "}
-          Both runtimes keep InvariaGate&apos;s Rust{" "}
+          Native jobs run through InvariaGate&apos;s Rust{" "}
           <code className="rounded bg-elevated px-1 py-0.5 font-mono text-[10px]">
             guard_gateway
           </code>
-          , HITL approvals, SHA-256 audit ledger, DB read-back verification, and
-          Future AGI tracing enforced underneath.
+          . Omega runs as its own sidecar. InvariaGate records the Omega result,
+          but does not intercept Omega&apos;s internal tool calls. Each job uses
+          the selected runtime; the current app does not run both engines as a
+          hybrid verifier for one job.
         </div>
       </div>
 
@@ -332,19 +360,48 @@ export function AgentRuntimePanel({ onToast }: Props) {
             </div>
             <p className="text-[11px] text-muted">
               Autonomous Workers, durable SQLite checkpoints, MCP stdio /
-              Composio tools, and OpenUI Copilot run directly inside Rust. No
-              separate Omega process is needed while Native is active.
+              Composio tools, and OpenUI Copilot run directly inside Rust. The
+              Omega sidecar can remain running alongside Native; jobs route to
+              the runtime selected above.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleSelectRuntime("omega")}
-            disabled={startingBuiltin || saving}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-subtle bg-elevated px-3.5 py-2 text-[11px] font-semibold text-primary transition hover:border-accent/50 hover:text-accent disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-accent" />
-            Switch to Omega
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="mr-1 text-[10px] text-muted">
+              Omega sidecar: {builtin?.running ? "running" : "stopped"}
+              {builtin?.agent_model ? ` · ${builtin.agent_model}` : ""}
+            </span>
+            {!builtin?.running && builtin?.binary_found && (
+              <button
+                type="button"
+                onClick={() => void handleStartBuiltin()}
+                disabled={startingBuiltin || saving}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-elevated px-3 py-2 text-[11px] font-semibold text-primary transition hover:border-accent/50 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${startingBuiltin ? "animate-spin" : ""}`} />
+                Start Omega
+              </button>
+            )}
+            {builtin?.running && builtin.pid != null && (
+              <button
+                type="button"
+                onClick={handleStopBuiltin}
+                disabled={startingBuiltin || saving}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-elevated px-3 py-2 text-[11px] font-semibold text-muted transition hover:border-blocked/40 hover:text-blocked disabled:opacity-50"
+              >
+                <Square className="h-3.5 w-3.5" />
+                Stop Omega
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSelectRuntime("omega")}
+              disabled={startingBuiltin || saving}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-subtle bg-elevated px-3.5 py-2 text-[11px] font-semibold text-primary transition hover:border-accent/50 hover:text-accent disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-accent" />
+              Use Omega for jobs
+            </button>
+          </div>
         </div>
       ) : (
         /* Omega Mode — Built-In First, Remote VPS / PM2 Second */
@@ -416,6 +473,20 @@ export function AgentRuntimePanel({ onToast }: Props) {
                   <div className="mt-1 text-[11px] text-muted">
                     {builtin?.message ?? "Checking bundled Omega CLI..."}
                   </div>
+                  {builtin?.agent_id && (
+                    <div className="mt-1 font-mono text-[10px] text-muted">
+                      Agent {builtin.agent_id}
+                      {builtin.workflow_id ? ` · ${builtin.workflow_id}` : ""}
+                      {builtin.agent_model ? ` · model ${builtin.agent_model}` : ""}
+                    </div>
+                  )}
+                  {builtin?.agent_model?.toLowerCase() === "echo" && (
+                    <div className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/5 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
+                      This agent uses Omega&apos;s Echo model. It repeats the
+                      request and does not reason or call tools. Configure a
+                      real model in the Omega agent before task execution.
+                    </div>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
@@ -429,7 +500,18 @@ export function AgentRuntimePanel({ onToast }: Props) {
                     />
                     Ping
                   </button>
-                  {builtin?.running && (
+                  {!builtin?.running && builtin?.binary_found && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStartBuiltin()}
+                      disabled={startingBuiltin || saving}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-semibold text-canvas transition hover:opacity-90 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${startingBuiltin ? "animate-spin" : ""}`} />
+                      {startingBuiltin ? "Starting..." : "Start Omega"}
+                    </button>
+                  )}
+                  {builtin?.running && builtin.pid != null && (
                     <button
                       type="button"
                       onClick={handleStopBuiltin}

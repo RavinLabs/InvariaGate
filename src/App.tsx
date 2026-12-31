@@ -543,7 +543,9 @@ export default function App() {
             chaos_mode: job.chaosMode,
             model: activeModel || null
           });
-          const verdict = res.error ? "ERROR" : res.verdict ?? (res.paused_for_hitl ? "HELD" : "VERIFIED");
+          const verdict = res.error
+            ? "ERROR"
+            : res.verdict ?? (res.paused_for_hitl ? "HELD" : "UNVERIFIED");
           setSlotHistory((prev) => ({
             ...prev,
             [slot]: {
@@ -1151,8 +1153,8 @@ export default function App() {
 
       {/* CENTER WORKSPACE (Floating Rounded-Rectangle Panel) */}
       <div className="glass-surface flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
-        <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-subtle/70 px-4">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className="relative z-30 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-subtle/70 px-4 py-2">
+          <div className="flex min-w-[min(100%,20rem)] flex-1 items-center gap-2">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
@@ -1177,7 +1179,7 @@ export default function App() {
                 <span className="hidden sm:inline">Inbox</span>
               </button>
             )}
-            <h1 className="truncate text-sm font-semibold">
+            <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">
               {settingsOpen
                 ? "Settings"
                 : historyOpen
@@ -1237,7 +1239,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
             <ComposerModelPicker
               inventory={inventory}
               activeProviderId={activeInventoryId}
@@ -1810,6 +1812,13 @@ export default function App() {
               setHitlFilterTraceId(traceId ?? null);
               openDrawerTab("hitl");
             }}
+            onResumeOmega={(runId, approved) =>
+              api.runtimeResumeOmegaRun(
+                runId,
+                approved,
+                approved ? undefined : "Rejected in InvariaGate review."
+              )
+            }
             onResolveHitl={(id, decision, reviewerNote) => {
               void handleHitl(id, decision, reviewerNote);
             }}

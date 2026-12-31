@@ -1327,6 +1327,15 @@ async fn runtime_start_builtin_omega() -> Result<runtime_config::RuntimeProbeRes
 }
 
 #[tauri::command]
+async fn runtime_resume_omega_run(
+    run_id: String,
+    approved: bool,
+    reason: Option<String>,
+) -> Result<runtime_config::OmegaResumeResult, String> {
+    runtime_config::resume_omega_run(&data_dir(), &run_id, approved, reason.as_deref()).await
+}
+
+#[tauri::command]
 fn runtime_stop_builtin_omega() -> runtime_config::BuiltinOmegaStatus {
     runtime_config::stop_builtin_omega(&data_dir())
 }
@@ -1592,6 +1601,7 @@ pub fn run() {
             runtime_test_omega,
             runtime_builtin_omega_status,
             runtime_start_builtin_omega,
+            runtime_resume_omega_run,
             runtime_stop_builtin_omega,
             scheduler_get_snapshot,
             scheduler_save_job,

@@ -13,7 +13,7 @@ import {
   Square,
   XCircle
 } from "lucide-react";
-import { api, type WorkerCheckpoint } from "../api";
+import { api, type OmegaResumeResult, type WorkerCheckpoint } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import { HitlInspectorCard } from "./HitlInspectorCard";
 import { WorkerConversationPanel } from "./WorkerConversationPanel";
@@ -65,6 +65,7 @@ interface QueueControlCenterProps {
   onEnqueueBatch?: (count: number) => void;
   onSelectWorker?: (slot: number, traceId?: string) => void;
   onOpenApprovalQueue?: (traceId?: string | null) => void;
+  onResumeOmega?: (runId: string, approved: boolean) => Promise<OmegaResumeResult>;
   onResolveHitl: (
     id: string,
     decision: "approve" | "reject" | "retry",
@@ -154,6 +155,7 @@ export function QueueControlCenter({
   onEnqueueBatch,
   onSelectWorker,
   onOpenApprovalQueue,
+  onResumeOmega,
   onResolveHitl
 }: QueueControlCenterProps) {
   const [checkpoints, setCheckpoints] = useState<WorkerCheckpoint[]>([]);
@@ -533,6 +535,7 @@ export function QueueControlCenter({
             isRunning={Boolean(slotActive)}
             result={slotActive ? null : slotLast?.agentResult ?? null}
             onOpenApprovalQueue={onOpenApprovalQueue}
+            onResumeOmega={onResumeOmega}
           />
         );
       })()}
