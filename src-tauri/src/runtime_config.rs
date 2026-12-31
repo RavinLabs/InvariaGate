@@ -112,18 +112,44 @@ fn bind_native_model_to_omega_specs(project_dir: &Path, model: &str) -> Result<b
         agent_spec["model"] = json!(model);
         changed = true;
     }
+    if let Some(guardrails) = agent_spec
+        .get_mut("guardrails")
+        .and_then(Value::as_array_mut)
+    {
+        for gr in guardrails {
+            if gr.get("id").and_then(Value::as_str) == Some("approval-for-external-actions")
+                && gr.get("severity").and_then(Value::as_str) == Some("warn")
+            {
+                gr["severity"] = json!("block");
+                changed = true;
+            }
+        }
+    }
     if let Some(nodes) = workflow_spec.get_mut("nodes").and_then(Value::as_array_mut) {
         for node in nodes {
-            let model_field = node
+            if let Some(agent_obj) = node
                 .get_mut("config")
                 .and_then(Value::as_object_mut)
                 .and_then(|config| config.get_mut("agent"))
                 .and_then(Value::as_object_mut)
-                .and_then(|agent| agent.get_mut("model"));
-            if let Some(model_field) = model_field {
-                if model_field.as_str() == Some("echo") {
-                    *model_field = json!(model);
+            {
+                if agent_obj.get("model").and_then(Value::as_str) == Some("echo") {
+                    agent_obj.insert("model".to_string(), json!(model));
                     changed = true;
+                }
+                if let Some(guardrails) = agent_obj
+                    .get_mut("guardrails")
+                    .and_then(Value::as_array_mut)
+                {
+                    for gr in guardrails {
+                        if gr.get("id").and_then(Value::as_str)
+                            == Some("approval-for-external-actions")
+                            && gr.get("severity").and_then(Value::as_str) == Some("warn")
+                        {
+                            gr["severity"] = json!("block");
+                            changed = true;
+                        }
+                    }
                 }
             }
         }
