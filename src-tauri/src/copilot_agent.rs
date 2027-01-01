@@ -722,10 +722,13 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
             continue;
         }
 
-        // Bullet or numbered list items
-        let is_bullet = t.starts_with("- ") || t.starts_with("* ") || t.starts_with("• ");
-        if is_bullet {
-            let item = t[2..].trim();
+        // Bullet or numbered list items (UTF-8 safe: "•" is 3 bytes!)
+        if let Some(rest) = t
+            .strip_prefix("- ")
+            .or_else(|| t.strip_prefix("* "))
+            .or_else(|| t.strip_prefix("• "))
+        {
+            let item = rest.trim();
             if !item.is_empty() {
                 bullets.push(split_title_detail(item));
             }
@@ -1544,8 +1547,9 @@ pub async fn run_copilot_turn(
                 let (v_act, v_done) = tool_verbs(&fn_name);
                 let started_at = now_iso();
 
-                let args_preview = if fn_args_raw.len() > 140 {
-                    format!("{}...", &fn_args_raw[..140])
+                let args_preview = if fn_args_raw.chars().count() > 140 {
+                    let prefix: String = fn_args_raw.chars().take(140).collect();
+                    format!("{}...", prefix)
                 } else {
                     fn_args_raw.to_string()
                 };
@@ -1728,5 +1732,14 @@ I'm a Reliable Local Omega Agent. Here's what I can do:
             out.contains("InsightList("),
             "must render bullets as InsightList"
         );
+    }
+
+    #[test]
+    fn unicode_bullets_do_not_panic_openui_converter() {
+        let sample =
+            "Overview\n• First item: safe UTF-8 handling\n• Second item — no byte slicing\n";
+        let out = ensure_openui_lang(sample, "Unicode check");
+        assert!(out.contains("First item"));
+        assert!(out.contains("Second item"));
     }
 }
