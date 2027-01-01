@@ -27,6 +27,7 @@ flowchart LR
 - [CAPABILITY-AND-GAP-MATRIX.md](architecture/CAPABILITY-AND-GAP-MATRIX.md) - Honest comparison vs Datadog, NeMo Guardrails, LangSmith/Future AGI, and Postman, plus explicit MVP limitations.
 - [HEADLESS-PROXY-AND-SDK.md](architecture/HEADLESS-PROXY-AND-SDK.md) - Headless HTTP sidecar (`POST /api/v1/verify-action`), zero-dependency TypeScript SDK (`sdk/`), and CI/CD reliability gate (`ci-gate.ts`).
 - [OMEGA-VS-INVARIAGATE.md](architecture/OMEGA-VS-INVARIAGATE.md) - Honest side-by-side architecture comparison between Future AGI Omega and InvariaGate (runtime, crash recovery, memory, triggers, MCP, safety proofs, HITL, evals).
+- [THREE-LANE-ROUTING.md](architecture/THREE-LANE-ROUTING.md) - Why InvariaGate sits in front of mailboxes, non-blocking Green / Amber / Red routing so queues never jam offline, and multi-tenant `LIVE INBOX` design.
 
 ### 2. Backend (`docs/backend/`)
 - [RUST-CORE-REFERENCE.md](backend/RUST-CORE-REFERENCE.md) - Module-by-module guide to `src-tauri/src/`, Tauri IPC command registry, concurrency, and error model.

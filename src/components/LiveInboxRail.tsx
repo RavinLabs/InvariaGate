@@ -52,11 +52,11 @@ export function LiveInboxRail({
           <span className="truncate text-[10px] font-bold uppercase tracking-wider text-primary">
             Live Inbox
           </span>
-          <span className="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-muted">
-            {events.length}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
+        <span className="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-muted">
+          {events.length}
+        </span>
+      </div>
+      <div className="flex items-center gap-1">
           {onImportFile && (
             <label
               title="Import CSV / JSON batch"
@@ -98,6 +98,11 @@ export function LiveInboxRail({
 
       {/* Action Bar */}
       <div className="shrink-0 space-y-2 border-b border-subtle/60 p-2.5">
+        <div className="text-[9.5px] leading-snug text-muted">
+          Multi-tenant intake: <span className="font-semibold text-verified">Green</span> auto-finishes,{" "}
+          <span className="font-semibold text-amber-700 dark:text-amber-400">Amber</span> parks,{" "}
+          <span className="font-semibold text-mismatch">Red</span> blocks.
+        </div>
         <button
           type="button"
           onClick={() => setComposerOpen((v) => !v)}

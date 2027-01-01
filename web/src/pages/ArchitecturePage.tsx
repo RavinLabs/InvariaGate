@@ -850,6 +850,66 @@ export const ArchitecturePage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* 3-LANE NON-BLOCKING ROUTING (WHY QUEUES NEVER JAM) */}
+      <section className="mt-16 border-t border-white/12 pt-14">
+        <div className="mb-8 max-w-3xl">
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-emerald-300">
+            3-Lane Non-Blocking Routing
+          </span>
+          <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.02em] text-white sm:text-4xl">
+            Park risky work. <span className="text-gradient-accent">Never jam the queue.</span>
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-400">
+            Zendesk and Intercom are mailboxes. LLMs draft actions. InvariaGate decides in under 1 ms
+            what is safe to finish automatically, what to park for a human without holding an agent
+            slot, and what to block cold with cryptographic proof.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {[
+            {
+              lane: 'GREEN LANE',
+              title: 'Auto-Finish & Verify',
+              border: 'border-emerald-400/35 bg-emerald-500/8',
+              badge: 'text-emerald-300',
+              detail: 'FAQs, order lookups, sorting, safe drafts, and refunds within cap finish in seconds even when no human is online. Independent DB read-back confirms persistence.',
+              slot: 'Slot freed on finish',
+            },
+            {
+              lane: 'AMBER LANE',
+              title: 'Park in Approval Queue',
+              border: 'border-amber-400/35 bg-amber-500/8',
+              badge: 'text-amber-300',
+              detail: 'Over-cap refunds, role escalations, unlocks without MFA, and deletions pause with Before / Expected / Actual proof so reviewers decide without stalling easy tickets.',
+              slot: 'Slot freed immediately',
+            },
+            {
+              lane: 'RED LANE',
+              title: 'Hard Block & Receipt',
+              border: 'border-rose-400/35 bg-rose-500/8',
+              badge: 'text-rose-300',
+              detail: 'Prompt injections, destructive commands, secret leaks, SSRF, and 502_HTML silent successes are stopped deterministically with a SHA-256 audit receipt.',
+              slot: 'Never holds an agent',
+            },
+          ].map((item) => (
+            <div
+              key={item.lane}
+              className={`rounded-2xl border p-5 ${item.border}`}
+            >
+              <div className={`font-mono text-[10px] font-bold tracking-wider ${item.badge}`}>
+                {item.lane}
+              </div>
+              <h3 className="mt-2 text-base font-bold text-white">{item.title}</h3>
+              <p className="mt-2 text-xs leading-relaxed text-slate-300/90">{item.detail}</p>
+              <div className={`mt-4 border-t border-white/10 pt-2.5 font-mono text-[10px] ${item.badge}`}>
+                {item.slot}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };
