@@ -1,0 +1,712 @@
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import {
+  Activity,
+  Brain,
+  CheckCircle2,
+  Cpu,
+  FlaskConical,
+  GitCompare,
+  GitFork,
+  Layers,
+  RefreshCw,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Trash2
+} from "lucide-react";
+import { api, type BuiltinOmegaStatus, type RuntimeConfigMasked, type TrajectSummary } from "../api";
+
+type StackTab = "trajectdb" | "learning_kit" | "omega" | "memory" | "evals";
+
+interface Props {
+  traceCount: number;
+  spanCount: number;
+  onOpenRuntimeSettings: () => void;
+  onToast: (kind: "info" | "success" | "error", title: string, detail?: string) => void;
+}
+
+const TABS: Array<{ id: StackTab; label: string; icon: typeof Layers }> = [
+  { id: "trajectdb", label: "TrajectDB", icon: ShieldCheck },
+  { id: "learning_kit", label: "Learning Kit", icon: FlaskConical },
+  { id: "omega", label: "Omega Runtime", icon: Sparkles },
+  { id: "memory", label: "Omega Memory", icon: Brain },
+  { id: "evals", label: "Future AGI Evals", icon: Activity }
+];
+
+export function FutureAgiStackPanel({
+  traceCount,
+  spanCount,
+  onOpenRuntimeSettings,
+  onToast
+}: Props) {
+  const [tab, setTab] = useState<StackTab>("trajectdb");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // TrajectDB state
+  const [trajectories, setTrajectories] = useState<TrajectSummary[]>([]);
+  const [goodId, setGoodId] = useState("");
+  const [badId, setBadId] = useState("");
+  const [trajectResult, setTrajectResult] = useState<Record<string, unknown> | null>(null);
+
+  // Learning Kit state
+  const [scoreTrajId, setScoreTrajId] = useState("");
+  const [expectedTools, setExpectedTools] = useState("omega.input, omega.agent");
+  const [scoreMode, setScoreMode] = useState<"strict" | "unordered" | "subset" | "superset">("subset");
+  const [scoreResult, setScoreResult] = useState<Record<string, unknown> | null>(null);
+
+  // Omega Runtime & Memory state
+  const [runtimeCfg, setRuntimeCfg] = useState<RuntimeConfigMasked | null>(null);
+  const [builtinStatus, setBuiltinStatus] = useState<BuiltinOmegaStatus | null>(null);
+  const [threadsData, setThreadsData] = useState<Record<string, unknown> | null>(null);
+  const [memoryRecords, setMemoryRecords] = useState<Record<string, unknown> | null>(null);
+  const [memoryBlocks, setMemoryBlocks] = useState<Record<string, unknown> | null>(null);
+  const [runIdQuery, setRunIdQuery] = useState("");
+  const [runMemory, setRunMemory] = useState<Record<string, unknown> | null>(null);
+  const [eraseSessionId, setEraseSessionId] = useState("");
+
+  const loadTrajectories = async () => {
+    const list = await api.trajectList(50);
+    setTrajectories(list);
+    if (list.length > 0 && !scoreTrajId) setScoreTrajId(list[0].trajectory_id);
+    if (list.length > 0 && !goodId) setGoodId(list[0].trajectory_id);
+    if (list.length > 1 && !badId) setBadId(list[1].trajectory_id);
+  };
+
+  const loadTab = async (target: StackTab) => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (target === "trajectdb" || target === "learning_kit") {
+        await loadTrajectories();
+      } else if (target === "omega") {
+        const [cfg, built, th] = await Promise.all([
+          api.runtimeGetConfig(),
+          api.runtimeBuiltinOmegaStatus().catch(() => null),
+          api.runtimeOmegaListThreads().catch(() => ({ threads: [] }))
+        ]);
+        setRuntimeCfg(cfg);
+        setBuiltinStatus(built);
+        setThreadsData(th);
+      } else if (target === "memory") {
+        const [rec, blk] = await Promise.all([
+          api.runtimeOmegaMemoryRecords(),
+          api.runtimeOmegaMemoryBlocks()
+        ]);
+        setMemoryRecords(rec);
+        setMemoryBlocks(blk);
+      } else {
+        const cfg = await api.runtimeGetConfig().catch(() => null);
+        setRuntimeCfg(cfg);
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadTab(tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  const handleVerify = async (id: string) => {
+    setLoading(true);
+    try {
+      const res = await api.trajectVerify(id);
+      setTrajectResult({ action: "verify", ...res });
+      onToast(
+        res.valid ? "success" : "error",
+        res.valid ? "Hash Chain Verified" : "Integrity Mismatch",
+        `${id.slice(0, 18)}... (${res.steps_checked} steps)`
+      );
+    } catch (err) {
+      onToast("error", "Verify Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFork = async (id: string) => {
+    setLoading(true);
+    try {
+      const res = await api.trajectForkAtStep(
+        id,
+        0,
+        "Counterfactual fork from Future AGI Stack hub"
+      );
+      setTrajectResult({ action: "fork", ...res });
+      await loadTrajectories();
+      onToast("success", "Trajectory Forked", id.slice(0, 18));
+    } catch (err) {
+      onToast("error", "Fork Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFindDivergence = async () => {
+    if (!goodId || !badId) {
+      onToast("error", "Select Both Runs", "Pick a good and a bad trajectory to compare.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.trajectFindDivergence(goodId, badId);
+      setTrajectResult({ action: "divergence", ...res });
+      onToast("info", "Divergence Computed", `${goodId.slice(0, 12)} vs ${badId.slice(0, 12)}`);
+    } catch (err) {
+      onToast("error", "Compare Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunScore = async () => {
+    if (!scoreTrajId) {
+      onToast("error", "No Trajectory Selected", "Record a run first or pick a trajectory.");
+      return;
+    }
+    const expected = expectedTools
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setLoading(true);
+    try {
+      const res = await api.trajectScoreWithLearningKit(scoreTrajId, expected, scoreMode);
+      setScoreResult(res);
+      onToast(
+        res.matched ? "success" : "info",
+        `Score: ${String(res.score ?? 0)}`,
+        `mode=${scoreMode} · ${String(res.scorer ?? "scorer")}`
+      );
+    } catch (err) {
+      onToast("error", "Scoring Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLookupRunMemory = async () => {
+    const rid = runIdQuery.trim();
+    if (!rid) return;
+    setLoading(true);
+    try {
+      const res = await api.runtimeOmegaRunMemory(rid);
+      setRunMemory(res);
+      onToast("success", "Run Memory Loaded", rid.slice(0, 20));
+    } catch (err) {
+      onToast("error", "Run Memory Lookup Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEraseSession = async () => {
+    const sid = eraseSessionId.trim();
+    if (!sid) {
+      onToast("error", "Enter Session ID", "Provide the session ID to forget.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.runtimeOmegaMemoryErase({ sessionIds: [sid] });
+      onToast("success", "Session Memory Erased", sid);
+      setEraseSessionId("");
+      await loadTab("memory");
+    } catch (err) {
+      onToast("error", "Erase Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteThread = async (threadId: string) => {
+    setLoading(true);
+    try {
+      await api.runtimeOmegaDeleteThread(threadId);
+      onToast("success", "Thread Deleted", threadId.slice(0, 20));
+      await loadTab("omega");
+    } catch (err) {
+      onToast("error", "Delete Thread Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const threadsList = ((threadsData?.threads ?? threadsData?.items ?? []) as Array<
+    Record<string, unknown>
+  >);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        {/* Unified 5-Tab Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-subtle bg-canvas/50 p-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition ${
+                    active ? "text-primary" : "text-muted hover:text-primary"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="future-agi-stack-tab"
+                      className="absolute inset-0 rounded-xl border border-accent/40 bg-accent/12"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                  <Icon className={`relative z-10 h-3.5 w-3.5 ${active ? "text-accent" : ""}`} />
+                  <span className="relative z-10">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenRuntimeSettings}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-elevated/70 px-2.5 py-1.5 text-[11px] font-medium text-muted hover:text-primary"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              Runtime Settings
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadTab(tab)}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-xl border border-subtle bg-elevated/70 p-1.5 text-muted hover:text-primary disabled:opacity-50"
+              title="Refresh"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-mismatch/35 bg-mismatch/10 px-3 py-2 font-mono text-[11px] text-mismatch">
+            {error}
+          </div>
+        )}
+
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          {tab === "trajectdb" && (
+            <div className="space-y-3">
+              {/* Divergence Compare Card */}
+              <div className="glass-card rounded-2xl p-3.5">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
+                  <GitCompare className="h-4 w-4 text-accent" />
+                  Find Failure Divergence (Good vs Bad Run)
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={goodId}
+                    onChange={(e) => setGoodId(e.target.value)}
+                    className="min-w-[180px] flex-1 rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-primary"
+                  >
+                    <option value="">Select good trajectory...</option>
+                    {trajectories.map((t) => (
+                      <option key={`g_${t.trajectory_id}`} value={t.trajectory_id}>
+                        {t.trajectory_id} ({t.status} · {t.step_count} steps)
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={badId}
+                    onChange={(e) => setBadId(e.target.value)}
+                    className="min-w-[180px] flex-1 rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-primary"
+                  >
+                    <option value="">Select bad trajectory...</option>
+                    {trajectories.map((t) => (
+                      <option key={`b_${t.trajectory_id}`} value={t.trajectory_id}>
+                        {t.trajectory_id} ({t.status} · {t.step_count} steps)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void handleFindDivergence()}
+                    disabled={loading || trajectories.length < 2}
+                    className="orange-cta shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    Compare Runs
+                  </button>
+                </div>
+              </div>
+
+              {/* Recorded Trajectories */}
+              <div className="glass-card rounded-2xl p-3.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="text-xs font-semibold text-primary">
+                    SHA-256 Hash-Chained Trajectories ({trajectories.length})
+                  </div>
+                  <span className="font-mono text-[10px] text-muted">trajectories.jsonl</span>
+                </div>
+                {trajectories.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-subtle bg-canvas/50 px-4 py-6 text-center text-xs text-muted">
+                    No trajectories recorded yet. Run any Worker job or OpenGround turn to populate TrajectDB.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {trajectories.map((t) => (
+                      <div
+                        key={t.trajectory_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-canvas/70 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-mono text-[11px] font-semibold text-primary">
+                            {t.trajectory_id}
+                          </div>
+                          <div className="font-mono text-[10px] text-muted">
+                            {t.runtime} · {t.status} · {t.step_count} steps · {t.job_id}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleVerify(t.trajectory_id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-verified/35 bg-verified/10 px-2.5 py-1 text-[10px] font-semibold text-verified hover:bg-verified/20"
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleFork(t.trajectory_id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1 text-[10px] font-semibold text-accent hover:bg-accent/20"
+                          >
+                            <GitFork className="h-3 w-3" />
+                            Fork
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {trajectResult && (
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+                    Latest TrajectDB Result
+                  </div>
+                  <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/90">
+                    {JSON.stringify(trajectResult, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "learning_kit" && (
+            <div className="space-y-3">
+              <div className="glass-card rounded-2xl p-4">
+                <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-primary">
+                  <FlaskConical className="h-4 w-4 text-accent" />
+                  Agent Learning Kit Scorer (agent-learning-kit 0.3.8)
+                </div>
+                <p className="mb-3 text-[11px] text-muted">
+                  Score any recorded TrajectDB tool sequence against your expected steps using strict, unordered, subset, or superset matching via <code className="font-mono text-primary/80">agent-bridge/score_trajectory.py</code>.
+                </p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Trajectory
+                    </label>
+                    <select
+                      value={scoreTrajId}
+                      onChange={(e) => setScoreTrajId(e.target.value)}
+                      className="w-full rounded-lg border border-subtle bg-canvas px-2.5 py-2 font-mono text-[11px] text-primary"
+                    >
+                      <option value="">Select trajectory...</option>
+                      {trajectories.map((t) => (
+                        <option key={t.trajectory_id} value={t.trajectory_id}>
+                          {t.trajectory_id} ({t.step_count} steps)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Match Mode
+                    </label>
+                    <select
+                      value={scoreMode}
+                      onChange={(e) =>
+                        setScoreMode(e.target.value as "strict" | "unordered" | "subset" | "superset")
+                      }
+                      className="w-full rounded-lg border border-subtle bg-canvas px-2.5 py-2 font-mono text-[11px] text-primary"
+                    >
+                      <option value="subset">subset (expected tools present)</option>
+                      <option value="strict">strict (exact order & tools)</option>
+                      <option value="unordered">unordered (same multiset)</option>
+                      <option value="superset">superset (no extra tools)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                    Expected Tool / Step Sequence (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={expectedTools}
+                    onChange={(e) => setExpectedTools(e.target.value)}
+                    placeholder="omega.input, omega.agent"
+                    className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary"
+                  />
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void handleRunScore()}
+                    disabled={loading || !scoreTrajId}
+                    className="orange-cta rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                  >
+                    Score Trajectory
+                  </button>
+                </div>
+              </div>
+
+              {scoreResult && (
+                <div className="glass-card rounded-2xl p-4">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+                      Scorer Output
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        scoreResult.matched
+                          ? "bg-verified/15 text-verified"
+                          : "bg-mismatch/15 text-mismatch"
+                      }`}
+                    >
+                      {scoreResult.matched ? "MATCHED" : "MISMATCH"} · score={String(scoreResult.score ?? 0)}
+                    </span>
+                  </div>
+                  <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/90">
+                    {JSON.stringify(scoreResult, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "omega" && (
+            <div className="space-y-3">
+              <div className="grid gap-3 md:grid-cols-3">
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                    Active Runtime
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    {runtimeCfg?.active_runtime === "omega" ? (
+                      <Sparkles className="h-4 w-4 text-accent" />
+                    ) : (
+                      <Cpu className="h-4 w-4 text-verified" />
+                    )}
+                    {runtimeCfg?.active_runtime === "omega"
+                      ? "Future AGI Omega"
+                      : "InvariaGate Native (Rust)"}
+                  </div>
+                </div>
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                    Built-In Sidecar
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-primary">
+                    {builtinStatus?.running ? "Running (127.0.0.1:4100)" : "Stopped"}
+                  </div>
+                  <div className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                    {builtinStatus?.agent_model || "Default model"}
+                  </div>
+                </div>
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                    Server Threads
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-primary">
+                    {threadsList.length}
+                  </div>
+                </div>
+              </div>
+
+              <div className="glass-card rounded-2xl p-3.5">
+                <div className="mb-2 text-xs font-semibold text-primary">
+                  Server-Backed Omega Threads
+                </div>
+                {threadsList.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-subtle bg-canvas/50 px-4 py-5 text-center text-xs text-muted">
+                    No server-backed Omega threads found yet.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {threadsList.slice(0, 30).map((th, idx) => {
+                      const id = String(th.id ?? th.threadId ?? `thread_${idx}`);
+                      return (
+                        <div
+                          key={id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-subtle bg-canvas/70 px-3 py-2"
+                        >
+                          <span className="truncate font-mono text-[11px] text-primary">{id}</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteThread(id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-blocked/35 bg-blocked/10 px-2 py-1 text-[10px] font-semibold text-blocked hover:bg-blocked/20"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === "memory" && (
+            <div className="space-y-3">
+              <div className="glass-card rounded-2xl p-3.5">
+                <div className="mb-2 text-xs font-semibold text-primary">
+                  Per-Run Memory Lookup & Session Forget
+                </div>
+                <div className="grid gap-2 md:grid-cols-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={runIdQuery}
+                      onChange={(e) => setRunIdQuery(e.target.value)}
+                      placeholder="Enter Omega runId (e.g. workflow_run_...)"
+                      className="min-w-0 flex-1 rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleLookupRunMemory()}
+                      disabled={loading || !runIdQuery.trim()}
+                      className="shrink-0 rounded-lg border border-accent/40 bg-accent/15 px-3 py-1.5 text-[11px] font-semibold text-accent hover:bg-accent/25 disabled:opacity-50"
+                    >
+                      Inspect Run
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={eraseSessionId}
+                      onChange={(e) => setEraseSessionId(e.target.value)}
+                      placeholder="Session ID to forget"
+                      className="min-w-0 flex-1 rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleEraseSession()}
+                      disabled={loading || !eraseSessionId.trim()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blocked/35 bg-blocked/10 px-3 py-1.5 text-[11px] font-semibold text-blocked hover:bg-blocked/20 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Forget
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {runMemory && (
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+                    Per-Run Memory ({runIdQuery.slice(0, 28)})
+                  </div>
+                  <pre className="max-h-48 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/90">
+                    {JSON.stringify(runMemory, null, 2)}
+                  </pre>
+                </div>
+              )}
+
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    Global Memory Store
+                  </div>
+                  <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/85">
+                    {JSON.stringify(memoryRecords ?? { records: [] }, null, 2)}
+                  </pre>
+                </div>
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    Memory Blocks
+                  </div>
+                  <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/85">
+                    {JSON.stringify(memoryBlocks ?? { blocks: [] }, null, 2)}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "evals" && (
+            <div className="space-y-3">
+              <div className="grid gap-3 md:grid-cols-3">
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                    Future AGI Project
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-accent">
+                    invariagate-hackathon
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-muted">
+                    TraceAI (@traceai/fi-core) + Rust OTLP
+                  </div>
+                </div>
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                    Live Local Traces
+                  </div>
+                  <div className="mt-1 text-lg font-bold text-primary">{traceCount}</div>
+                </div>
+                <div className="glass-card rounded-2xl p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                    Live Local Spans
+                  </div>
+                  <div className="mt-1 text-lg font-bold text-primary">{spanCount}</div>
+                </div>
+              </div>
+
+              <div className="glass-card rounded-2xl p-4">
+                <div className="mb-2 text-xs font-semibold text-primary">
+                  Connected Future AGI Tooling
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    { name: "Omega Runtime (1.17.1)", detail: "Parallel sidecar on 127.0.0.1:4100" },
+                    { name: "Omega Memory", detail: "Per-run & global memory + Forget Session" },
+                    { name: "TrajectDB", detail: "SHA-256 hash-chained trajectories.jsonl" },
+                    { name: "Agent Learning Kit (0.3.8)", detail: "Trajectory match & fi.alk.evals.evaluate" },
+                    { name: "TraceAI / OTLP Exporter", detail: "agent-bridge/export-traces.ts + fi_exporter.rs" },
+                    { name: "OpenGround (OpenUI Lang)", detail: "17 native interactive UI components" }
+                  ].map((item) => (
+                    <div
+                      key={item.name}
+                      className="rounded-xl border border-subtle bg-canvas/70 px-3 py-2.5"
+                    >
+                      <div className="text-[11px] font-semibold text-primary">{item.name}</div>
+                      <div className="mt-0.5 text-[10px] text-muted">{item.detail}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

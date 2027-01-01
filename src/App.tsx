@@ -11,6 +11,7 @@ import {
   Globe,
   HardDrive,
   History,
+  Layers,
   ListChecks,
   LogOut,
   Moon,
@@ -50,6 +51,7 @@ import {
 import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
+import { FutureAgiStackPanel } from "./components/FutureAgiStackPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
@@ -151,6 +153,7 @@ export default function App() {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [openGroundOpen, setOpenGroundOpen] = useState(false);
+  const [futureAgiOpen, setFutureAgiOpen] = useState(false);
   const [activeRuntime, setActiveRuntime] = useState<"invariagate_native" | "omega">("invariagate_native");
 
   useEffect(() => {
@@ -867,6 +870,7 @@ export default function App() {
                   setToolsOpen(false);
                   setMcpOpen(false);
                   setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                   setSelected(null);
                   setRunResult(null);
                   setScenariosPaneOpen(true);
@@ -893,10 +897,11 @@ export default function App() {
                     setToolsOpen(false);
                     setMcpOpen(false);
                     setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                     setScenariosPaneOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
-                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && !openGroundOpen
+                    !settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && !openGroundOpen && !futureAgiOpen
                       ? "border border-accent/35 bg-accent/10 text-primary"
                       : "text-muted hover:bg-elevated/60 hover:text-primary"
                   }`}
@@ -920,6 +925,7 @@ export default function App() {
                     setToolsOpen(false);
                     setMcpOpen(false);
                     setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                     setHistoryOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -945,6 +951,7 @@ export default function App() {
                     setToolsOpen(false);
                     setMcpOpen(false);
                     setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                     setHealthOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -970,6 +977,7 @@ export default function App() {
                     setToolsOpen(false);
                     setMcpOpen(false);
                     setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                     setWorkflowsOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -992,6 +1000,7 @@ export default function App() {
                     setWorkflowsOpen(false);
                     setMcpOpen(false);
                     setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                     setToolsOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -1017,6 +1026,7 @@ export default function App() {
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
                     setOpenGroundOpen(false);
+                  setFutureAgiOpen(false);
                     setMcpOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -1042,6 +1052,7 @@ export default function App() {
                     setWorkflowsOpen(false);
                     setToolsOpen(false);
                     setMcpOpen(false);
+                    setFutureAgiOpen(false);
                     setOpenGroundOpen(true);
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
@@ -1056,6 +1067,32 @@ export default function App() {
                   </span>
                   <span className="rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">
                     LIVE
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setHistoryOpen(false);
+                    setHealthOpen(false);
+                    setWorkflowsOpen(false);
+                    setToolsOpen(false);
+                    setMcpOpen(false);
+                    setOpenGroundOpen(false);
+                    setFutureAgiOpen(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 font-medium transition ${
+                    !settingsOpen && futureAgiOpen
+                      ? "border border-accent/40 bg-accent/12 text-primary"
+                      : "text-muted hover:bg-elevated/60 hover:text-primary"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Layers className="h-3.5 w-3.5 text-accent" />
+                    <span>Future AGI</span>
+                  </span>
+                  <span className="rounded-md border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                    5
                   </span>
                 </button>
               </div>
@@ -1164,7 +1201,7 @@ export default function App() {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && !openGroundOpen && (
+            {!settingsOpen && !historyOpen && !healthOpen && !workflowsOpen && !toolsOpen && !mcpOpen && !openGroundOpen && !futureAgiOpen && (
               <button
                 type="button"
                 onClick={() => setScenariosPaneOpen((v) => !v)}
@@ -1194,7 +1231,9 @@ export default function App() {
                           ? "MCP Marketplace & Composio SDK"
                           : openGroundOpen
                             ? "OpenGround"
-                            : selected
+                            : futureAgiOpen
+                              ? "Future AGI Stack"
+                              : selected
                               ? selected.title
                               : "Queue Control Center"}
             </h1>
@@ -1364,6 +1403,17 @@ export default function App() {
                 setProviderTab("mcp");
                 setSettingsOpen(true);
               }}
+            />
+          ) : !settingsOpen && futureAgiOpen ? (
+            <FutureAgiStackPanel
+              traceCount={traces.length}
+              spanCount={runResult?.spans?.length ?? 0}
+              onOpenRuntimeSettings={() => {
+                setFutureAgiOpen(false);
+                setSettingsTab("runtime");
+                setSettingsOpen(true);
+              }}
+              onToast={pushToast}
             />
           ) : !settingsOpen && openGroundOpen ? (
             <div className="flex min-h-0 flex-1 justify-center overflow-hidden p-4">
