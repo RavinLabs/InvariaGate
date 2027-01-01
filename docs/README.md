@@ -45,6 +45,7 @@ flowchart LR
 - [MULTI-TENANT-AND-INTEGRATIONS.md](backend/MULTI-TENANT-AND-INTEGRATIONS.md) - Multi-company isolated SQLite schema (`finpay`, `cloudgrid`, `cartflow`), per-company credit caps, duplicate-charge detection, and live Stripe/Zendesk/Shopify HTTPS connectors.
 - [MCP-MARKETPLACE-AND-COMPOSIO.md](backend/MCP-MARKETPLACE-AND-COMPOSIO.md) - `@composio/core` SDK integration, paginated sync for 1,000+ live Composio toolkits (incl. Gmail & Outlook), real MCP `stdio` JSON-RPC (`initialize`, `tools/list`, `tools/call`), Settings -> Providers sliding toggle, and HITL-guarded Worker tool calling.
 - [CRON-SCHEDULER-AND-HEARTBEAT.md](backend/CRON-SCHEDULER-AND-HEARTBEAT.md) - Always-on Webhooks (PUSH) + Cron Pollers (PULL) + Heartbeat Engine (WATCH) backed by `scheduler.db`, 15s Tokio loop, SSE events, admin alerts, and 4 production-grade tests.
+- [OMEGA-STUDIO-AND-OPENGROUND.md](backend/OMEGA-STUDIO-AND-OPENGROUND.md) - Bundled `@future-agi/omega` parallel sidecar (`--memory-store memory.sqlite`, `omega-server.log`, real `tools.ts`, byte-chunked SSE streaming, full Studio API controls) and OpenGround A4 canvas with 17 native OpenUI Lang components.
 
 ### 3. Frontend (`docs/frontend/`)
 - [UI-ARCHITECTURE.md](frontend/UI-ARCHITECTURE.md) - Floating rounded-square 3-panel layout, browser-style right drawer tabs, smooth `rAF` drag-to-resize, and dual-theme Liquid Glass tokens.

@@ -581,9 +581,9 @@ export const HomePage: React.FC = () => {
                 rate limits, and ground-truth SQLite read-back with zero Docker and zero GC pauses.
               </p>
               <div className="mt-4 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">54/54 Unit</span>
-                <span className="rounded-md bg-cyan-500/10 px-2 py-0.5 text-cyan-200">4/4 E2E</span>
-                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-slate-300">21/21 Vitest</span>
+                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-200">69/69 Unit</span>
+                <span className="rounded-md bg-cyan-500/10 px-2 py-0.5 text-cyan-200">11/11 E2E</span>
+                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-slate-300">27/27 Vitest</span>
               </div>
             </motion.div>
 
@@ -646,11 +646,11 @@ export const HomePage: React.FC = () => {
           {/* Live Verified Telemetry Strip */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3.5 font-mono text-[11px]">
             {[
-              { label: 'Benchmark', val: '8/8 PASS', color: 'text-emerald-300' },
-              { label: 'Rust Tests', val: '54/54 + 11 E2E', color: 'text-cyan-300' },
+              { label: 'Benchmark', val: '11/11 PASS', color: 'text-emerald-300' },
+              { label: 'Rust Tests', val: '69/69 + 11 E2E', color: 'text-cyan-300' },
               { label: 'Security Suite', val: '15/15 PASS', color: 'text-rose-300' },
               { label: 'Faithfulness', val: '1.000 (0% Halluc.)', color: 'text-violet-300' },
-              { label: 'Desktop Pages', val: '7 Live + MCP', color: 'text-amber-300' },
+              { label: 'Desktop Pages', val: 'OpenGround + MCP', color: 'text-amber-300' },
             ].map((stat) => (
               <div key={stat.label} className="inline-flex items-center gap-2">
                 <CheckCircle2 className={`h-3.5 w-3.5 ${stat.color}`} />

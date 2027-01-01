@@ -227,7 +227,7 @@ stateDiagram-v2
 # 1. Run all Rust unit + E2E tests (33 unit + 4 E2E)
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# 2. Run the full 6-step unified benchmark suite (8/8 SLA gates)
+# 2. Run the full 7-step unified benchmark suite (11/11 SLA gates)
 npm run benchmark
 
 # 3. Launch the Tauri v2 desktop Mission Control app
@@ -236,7 +236,7 @@ npm run build
 npm run tauri dev
 ```
 
-### Optional: Flush 100 OpenTelemetry Spans to Future AGI
+### Optional: Flush 120 OpenTelemetry Spans to Future AGI
 Copy `.env.example` to `.env` with `FI_API_KEY` and `FI_SECRET_KEY` (never commit `.env`), then run:
 
 ```powershell
@@ -245,11 +245,11 @@ npm --prefix agent-bridge run export-trace
 
 ---
 
-## Documentation Portal (26 Visual Docs + Mermaid Diagrams)
+## Documentation Portal (Visual Docs + Mermaid Diagrams)
 
 Full documentation lives in [docs/README.md](docs/README.md) (original planning specs remain untouched in [docs/plan/README.md](docs/plan/README.md)):
 
-- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md) | [Capability Matrix](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md) | [Headless Proxy & SDK](docs/architecture/HEADLESS-PROXY-AND-SDK.md)
-- **Backend:** [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [Tools Catalog (21)](docs/backend/TOOLS-CATALOG.md) | [Security Gateway & Regression](docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md) | [Agent Runtime & Tools](docs/backend/AGENT-RUNTIME-AND-TOOLS.md) | [Database Connectors](docs/backend/DATABASE-CONNECTORS.md) | [Multi-Tenant & SaaS](docs/backend/MULTI-TENANT-AND-INTEGRATIONS.md) | [Webhooks & Terminal Guard](docs/backend/WEBHOOKS-AND-TERMINAL-GUARD.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md)
+- **Architecture:** [System Architecture](docs/architecture/SYSTEM-ARCHITECTURE.md) | [Omega vs InvariaGate](docs/architecture/OMEGA-VS-INVARIAGATE.md) | [Reference Monitor & Invariants](docs/architecture/REFERENCE-MONITOR-AND-INVARIANTS.md) | [Cryptographic Ledger](docs/architecture/CRYPTOGRAPHIC-LEDGER.md) | [Capability Matrix](docs/architecture/CAPABILITY-AND-GAP-MATRIX.md) | [Headless Proxy & SDK](docs/architecture/HEADLESS-PROXY-AND-SDK.md)
+- **Backend:** [Omega Studio & OpenGround](docs/backend/OMEGA-STUDIO-AND-OPENGROUND.md) | [Cron Scheduler & Heartbeat](docs/backend/CRON-SCHEDULER-AND-HEARTBEAT.md) | [MCP Marketplace & Composio](docs/backend/MCP-MARKETPLACE-AND-COMPOSIO.md) | [Rust Core Reference](docs/backend/RUST-CORE-REFERENCE.md) | [Tools Catalog (22)](docs/backend/TOOLS-CATALOG.md) | [Security Gateway & Regression](docs/backend/SECURITY-GATEWAY-AND-REGRESSION.md) | [Agent Runtime & Tools](docs/backend/AGENT-RUNTIME-AND-TOOLS.md) | [Database Connectors](docs/backend/DATABASE-CONNECTORS.md) | [Multi-Tenant & SaaS](docs/backend/MULTI-TENANT-AND-INTEGRATIONS.md) | [Webhooks & Terminal Guard](docs/backend/WEBHOOKS-AND-TERMINAL-GUARD.md) | [Chaos & Fault Injection](docs/backend/CHAOS-AND-FAULT-INJECTION.md) | [Provider & CLI Discovery](docs/backend/PROVIDER-AND-CLI-DISCOVERY.md) | [Live REST Adapter](docs/backend/LIVE-REST-TARGET-ADAPTER.md) | [SQLite Schema](docs/backend/SQLITE-SCHEMA-AND-STATE.md)
 - **Frontend & Guides:** [UI Architecture](docs/frontend/UI-ARCHITECTURE.md) | [Components Guide](docs/frontend/COMPONENTS-GUIDE.md) | [Web Marketing & Docs Site](web/README.md) | [User & Operator Guide](docs/guides/USER-AND-OPERATOR-GUIDE.md) | [Custom Dataset Import](docs/guides/CUSTOM-DATASET-IMPORT.md)
 - **Observability, Testing & Ops:** [Future AGI Tracing](docs/observability/FUTURE-AGI-TRACING.md) | [Evals & Benchmarks](docs/observability/EVALS-AND-BENCHMARKS.md) | [Test Strategy](docs/testing/TEST-STRATEGY-AND-COVERAGE.md) | [Deployment & Releases](docs/operations/DEPLOYMENT-AND-RELEASES.md) | [Security Model](docs/operations/SECURITY-MODEL.md)
