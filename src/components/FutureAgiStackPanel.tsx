@@ -50,6 +50,9 @@ export function FutureAgiStackPanel({
   const [goodId, setGoodId] = useState("");
   const [badId, setBadId] = useState("");
   const [trajectResult, setTrajectResult] = useState<Record<string, unknown> | null>(null);
+  const [expandedTrajId, setExpandedTrajId] = useState<string | null>(null);
+  const [expandedTrajData, setExpandedTrajData] = useState<Record<string, unknown> | null>(null);
+  const [showRawTrajJson, setShowRawTrajJson] = useState(false);
 
   // Learning Kit state
   const [lkMode, setLkMode] = useState<"trajectory" | "metric">("trajectory");
@@ -127,6 +130,21 @@ export function FutureAgiStackPanel({
     void loadTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  const handleToggleTrajectory = async (id: string) => {
+    if (expandedTrajId === id) {
+      setExpandedTrajId(null);
+      setExpandedTrajData(null);
+      return;
+    }
+    setExpandedTrajId(id);
+    try {
+      const rec = await api.trajectGet(id);
+      setExpandedTrajData(rec);
+    } catch (err) {
+      onToast("error", "Could not load steps", String(err));
+    }
+  };
 
   const handleVerify = async (id: string) => {
     setLoading(true);
@@ -384,9 +402,14 @@ export function FutureAgiStackPanel({
 
               {/* Recorded Trajectories */}
               <div className="glass-card relative z-10 rounded-2xl p-3.5">
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="text-xs font-semibold text-primary">
-                    SHA-256 Hash-Chained Trajectories ({trajectories.length})
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-primary">
+                      Recorded Agent Runs ({trajectories.length})
+                    </div>
+                    <div className="text-[10px] text-muted">
+                      For engineers &amp; judges debugging failures: click any run to inspect its exact step-by-step timeline.
+                    </div>
                   </div>
                   <span className="font-mono text-[10px] text-muted">trajectories.jsonl</span>
                 </div>
@@ -395,52 +418,179 @@ export function FutureAgiStackPanel({
                     No trajectories recorded yet. Run any Agent job or OpenGround turn to populate TrajectDB.
                   </div>
                 ) : (
-                  <div className="space-y-1.5">
-                    {trajectories.map((t) => (
-                      <div
-                        key={t.trajectory_id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-canvas/70 px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate font-mono text-[11px] font-semibold text-primary">
-                            {t.trajectory_id}
-                          </div>
-                          <div className="font-mono text-[10px] text-muted">
-                            {t.runtime} · {t.status} · {t.step_count} steps · {t.job_id}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleVerify(t.trajectory_id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-verified/35 bg-verified/10 px-2.5 py-1 text-[10px] font-semibold text-verified hover:bg-verified/20"
+                  <div className="space-y-2">
+                    {trajectories.map((t) => {
+                      const isExpanded = expandedTrajId === t.trajectory_id;
+                      const steps = isExpanded && Array.isArray(expandedTrajData?.steps)
+                        ? (expandedTrajData.steps as Array<Record<string, unknown>>)
+                        : [];
+                      return (
+                        <div
+                          key={t.trajectory_id}
+                          className={`overflow-hidden rounded-xl border bg-canvas/70 transition ${
+                            isExpanded ? "border-accent/45" : "border-subtle"
+                          }`}
+                        >
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => void handleToggleTrajectory(t.trajectory_id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                void handleToggleTrajectory(t.trajectory_id);
+                              }
+                            }}
+                            className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2.5 hover:bg-elevated/40"
                           >
-                            <CheckCircle2 className="h-3 w-3" />
-                            Verify
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleFork(t.trajectory_id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1 text-[10px] font-semibold text-accent hover:bg-accent/20"
-                          >
-                            <GitFork className="h-3 w-3" />
-                            Fork
-                          </button>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="truncate font-mono text-[11px] font-semibold text-primary">
+                                  {t.trajectory_id}
+                                </span>
+                                <span className="rounded border border-subtle bg-panel px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                                  {t.runtime}
+                                </span>
+                                <span
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                                    t.status === "succeeded" || t.status === "forked"
+                                      ? "bg-verified/15 text-verified"
+                                      : t.status === "waiting"
+                                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                        : "bg-mismatch/15 text-mismatch"
+                                  }`}
+                                >
+                                  {t.status}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 font-mono text-[9.5px] text-muted">
+                                {t.step_count} steps · click to {isExpanded ? "hide" : "inspect"} timeline
+                              </div>
+                            </div>
+                            <div
+                              className="flex shrink-0 items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => void handleVerify(t.trajectory_id)}
+                                title="Check SHA-256 hash chain was not tampered"
+                                className="inline-flex items-center gap-1 rounded-lg border border-verified/35 bg-verified/10 px-2.5 py-1 text-[10px] font-semibold text-verified hover:bg-verified/20"
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                Verify
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleFork(t.trajectory_id)}
+                                title="Create a branching copy at step 0 to test a what-if"
+                                className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1 text-[10px] font-semibold text-accent hover:bg-accent/20"
+                              >
+                                <GitFork className="h-3 w-3" />
+                                Fork
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="border-t border-subtle bg-panel/70 px-3 py-2.5">
+                              {steps.length === 0 ? (
+                                <div className="font-mono text-[10px] text-muted">
+                                  Loading steps...
+                                </div>
+                              ) : (
+                                <div className="space-y-1.5 border-l border-subtle/80 pl-3">
+                                  {steps.map((s, idx) => (
+                                    <div key={idx} className="text-[10.5px]">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-mono font-semibold text-primary">
+                                          #{String(s.step_index ?? idx)} ·{" "}
+                                          {String(s.tool_name ?? s.kind ?? "step")}
+                                        </span>
+                                        <span className="font-mono text-[9px] text-muted">
+                                          {String(s.status ?? "ok")}
+                                          {s.latency_ms ? ` · ${String(s.latency_ms)}ms` : ""}
+                                        </span>
+                                      </div>
+                                      {Boolean(s.output_preview || s.input_preview) && (
+                                        <div className="mt-0.5 truncate font-mono text-[9.5px] text-muted">
+                                          {String(s.output_preview ?? s.input_preview)}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
               {trajectResult && (
                 <div className="glass-card rounded-2xl p-3.5">
-                  <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
-                    Latest TrajectDB Result
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+                      {trajectResult.action === "verify"
+                        ? "Hash-Chain Integrity Check"
+                        : trajectResult.action === "fork"
+                          ? "Counterfactual Fork Created"
+                          : "Good vs Bad Run Comparison"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowRawTrajJson((v) => !v)}
+                      className="rounded border border-subtle bg-canvas px-2 py-0.5 font-mono text-[9px] text-muted hover:text-primary"
+                    >
+                      {showRawTrajJson ? "Visual View" : "Raw JSON"}
+                    </button>
                   </div>
-                  <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/90">
-                    {JSON.stringify(trajectResult, null, 2)}
-                  </pre>
+
+                  {showRawTrajJson ? (
+                    <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/90">
+                      {JSON.stringify(trajectResult, null, 2)}
+                    </pre>
+                  ) : trajectResult.action === "verify" ? (
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                        trajectResult.valid
+                          ? "border-verified/35 bg-verified/10 text-verified"
+                          : "border-mismatch/35 bg-mismatch/10 text-mismatch"
+                      }`}
+                    >
+                      {trajectResult.valid
+                        ? `INTACT — All ${String(trajectResult.steps_checked ?? 0)} steps match their SHA-256 chain hash.`
+                        : `TAMPER DETECTED — ${String(trajectResult.reason ?? "Hash mismatch")}`}
+                    </div>
+                  ) : trajectResult.action === "fork" ? (
+                    <div className="rounded-xl border border-accent/35 bg-accent/10 px-3 py-2 text-xs text-primary">
+                      Created branch <span className="font-mono font-bold">{String(trajectResult.trajectory_id ?? "")}</span> from step 0. Click it above to inspect its forked timeline.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 text-xs">
+                      <div className="font-medium text-primary">
+                        {String(trajectResult.summary ?? "Comparison complete.")}
+                      </div>
+                      {trajectResult.diverged_at_step !== null &&
+                        trajectResult.diverged_at_step !== undefined && (
+                          <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                            <div className="rounded-lg border border-verified/30 bg-verified/8 p-2 font-mono text-[10px]">
+                              <div className="font-bold text-verified">Good Run (Step #{String(trajectResult.diverged_at_step)})</div>
+                              <div className="mt-0.5 text-primary">{String(trajectResult.good_step_tool ?? "none")}</div>
+                            </div>
+                            <div className="rounded-lg border border-mismatch/30 bg-mismatch/8 p-2 font-mono text-[10px]">
+                              <div className="font-bold text-mismatch">Bad Run (Step #{String(trajectResult.diverged_at_step)})</div>
+                              <div className="mt-0.5 text-primary">
+                                {String(trajectResult.bad_step_tool ?? "none")} ({String(trajectResult.bad_step_status ?? "error")})
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
