@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/RavinLabs/InvariaGate/compare/v0.11.0...v0.12.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** redesign Agents into compact 4-column telemetry pool grid (A1..A8) ([6320ff0](https://github.com/RavinLabs/InvariaGate/commit/6320ff05d6657fd418ec957a42c4bbfe904c2b89c639c667ec94c224234ec30e))
+
+
+### Documentation
+
+* **changelog:** add v0.11.0 release notes [skip ci] ([4f88ff2](https://github.com/RavinLabs/InvariaGate/commit/4f88ff2a319156b6923b747e7737d271e2fa227c556c593cc92be85e4349a990))
+
 ## [0.11.0](https://github.com/RavinLabs/InvariaGate/compare/v0.10.1...v0.11.0) (2027-01-01)
 
 
