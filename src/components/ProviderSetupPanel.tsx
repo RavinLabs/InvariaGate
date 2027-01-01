@@ -974,17 +974,17 @@ export function ProviderSetupPanel({ onToast, onSaveKey, onInventoryChange }: Pr
         </div>
 
         {/* 3 Status Summary Cards */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="glass-card rounded-xl p-3">
+        <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-3">
+          <div className="glass-card min-w-0 rounded-xl p-3">
             <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
               Current Target
             </div>
             <div className="mt-1 truncate font-mono text-[11px] font-semibold text-primary">
               {selectedModel || "Not Assigned"}
             </div>
-            <div className="mt-0.5 text-[10px] text-muted">Hosted chat runtime</div>
+            <div className="mt-0.5 truncate text-[10px] text-muted">Hosted chat runtime</div>
           </div>
-          <div className="glass-card rounded-xl p-3">
+          <div className="glass-card min-w-0 rounded-xl p-3">
             <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
               Runtime URL
             </div>
@@ -992,7 +992,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey, onInventoryChange }: Pr
               {runtimeUrl}
             </div>
           </div>
-          <div className="glass-card rounded-xl p-3">
+          <div className="glass-card min-w-0 rounded-xl p-3">
             <div className="text-[9px] font-semibold uppercase tracking-wider text-muted">
               Status
             </div>
@@ -1006,7 +1006,7 @@ export function ProviderSetupPanel({ onToast, onSaveKey, onInventoryChange }: Pr
               }`}
             >
               <span
-                className={`h-2 w-2 rounded-full ${
+                className={`h-2 w-2 shrink-0 rounded-full ${
                   pingStatus.ok === true
                     ? "bg-verified"
                     : pingStatus.ok === false
@@ -1014,14 +1014,14 @@ export function ProviderSetupPanel({ onToast, onSaveKey, onInventoryChange }: Pr
                       : "bg-blocked"
                 }`}
               />
-              {pingStatus.label}
+              <span className="truncate">{pingStatus.label}</span>
             </div>
             <div className="mt-0.5 truncate text-[10px] text-muted">{pingStatus.detail}</div>
           </div>
         </div>
 
         {/* Bottom Action Bar */}
-        <div className="mt-auto flex items-center justify-between border-t border-subtle pt-3">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-subtle pb-2 pt-3">
           <button
             onClick={() =>
               family.isCli
@@ -1032,21 +1032,21 @@ export function ProviderSetupPanel({ onToast, onSaveKey, onInventoryChange }: Pr
                 : void runLiveDiscovery(runtimeUrl, apiKey.trim() || undefined, false)
             }
             disabled={busy || discovering}
-            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary hover:bg-elevated disabled:opacity-50"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary hover:bg-elevated disabled:opacity-50"
           >
             <Activity className="h-3.5 w-3.5" /> Test Ping
           </button>
           <button
             onClick={handleTerminate}
             disabled={busy}
-            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-mismatch hover:bg-mismatch/10 disabled:opacity-50"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-mismatch hover:bg-mismatch/10 disabled:opacity-50"
           >
             <Unlink className="h-3.5 w-3.5" /> Terminate
           </button>
           <button
             onClick={() => void handleSave()}
             disabled={busy}
-            className="orange-cta flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-semibold disabled:opacity-50"
+            className="orange-cta flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
           >
             <Link2 className="h-3.5 w-3.5" /> Update Connectivity
           </button>
