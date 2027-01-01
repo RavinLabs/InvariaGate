@@ -225,6 +225,43 @@ export const api = {
     invoke<RuntimeProbeResult>("runtime_start_builtin_omega"),
   runtimeResumeOmegaRun: (runId: string, approved: boolean, reason?: string) =>
     invoke<OmegaResumeResult>("runtime_resume_omega_run", { runId, approved, reason }),
+  runtimeOmegaRunAction: (
+    runId: string,
+    action: "cancel" | "pause" | "continue" | "fork" | "steer",
+    steerMessage?: string
+  ) =>
+    invoke<Record<string, unknown>>("runtime_omega_run_action", {
+      runId,
+      action,
+      steerMessage
+    }),
+  runtimeOmegaListCheckpoints: (runId: string) =>
+    invoke<Record<string, unknown>>("runtime_omega_list_checkpoints", { runId }),
+  runtimeOmegaGetTrace: (runId: string) =>
+    invoke<Record<string, unknown>>("runtime_omega_get_trace", { runId }),
+  runtimeOmegaListEvaluations: (runId: string) =>
+    invoke<Record<string, unknown>>("runtime_omega_list_evaluations", { runId }),
+  runtimeOmegaSubmitFeedback: (
+    runId: string,
+    key: string,
+    score?: number,
+    comment?: string
+  ) =>
+    invoke<Record<string, unknown>>("runtime_omega_submit_feedback", {
+      runId,
+      key,
+      score,
+      comment
+    }),
+  runtimeOmegaMemoryRecords: () =>
+    invoke<Record<string, unknown>>("runtime_omega_memory_records"),
+  runtimeOmegaMemoryBlocks: () =>
+    invoke<Record<string, unknown>>("runtime_omega_memory_blocks"),
+  runtimeOmegaMemoryErase: (params: {
+    ownerId?: string;
+    workspaceId?: string;
+    sessionIds?: string[];
+  }) => invoke<Record<string, unknown>>("runtime_omega_memory_erase", params),
   runtimeStopBuiltinOmega: () =>
     invoke<BuiltinOmegaStatus>("runtime_stop_builtin_omega"),
   mcpSaveConfig: (params: {
@@ -753,6 +790,8 @@ export interface OpenUiChatResponse {
   openui_lang?: string | null;
   duration_ms?: number;
   error?: string | null;
+  omega_run_id?: string | null;
+  waiting_for_approval?: boolean;
 }
 
 export interface WorkerCheckpoint {

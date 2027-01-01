@@ -11,13 +11,20 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  GitFork,
   Hash,
+  History,
   Loader2,
+  Pause,
   Pencil,
+  Play,
   Plus,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Wrench,
   X
@@ -26,6 +33,7 @@ import { api, type CopilotStep, type CopilotStreamEvent } from "../api";
 import { invariaGateLibrary } from "../lib/openui-invariagate";
 import type { TraceSummary } from "../types";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { OmegaStudioDrawer } from "./OmegaStudioDrawer";
 
 interface Props {
   traces: TraceSummary[];
@@ -49,6 +57,9 @@ interface ChatMessage {
   error?: string;
   durationMs?: number;
   traceId?: string | null;
+  omegaRunId?: string | null;
+  waitingForApproval?: boolean;
+  provider?: string;
   createdAt: string;
 }
 
@@ -315,6 +326,10 @@ export function OpenUiChatPanel({
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [omegaDrawerOpen, setOmegaDrawerOpen] = useState(false);
+  const [omegaDrawerTab, setOmegaDrawerTab] = useState<"memory" | "checkpoints" | "trace">("memory");
+  const [omegaDrawerRunId, setOmegaDrawerRunId] = useState<string | null>(null);
+  const [omegaBusyMsgId, setOmegaBusyMsgId] = useState<string | null>(null);
   const sessionMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -690,6 +705,9 @@ export function OpenUiChatPanel({
         error: res.error || undefined,
         durationMs: res.duration_ms ?? 0,
         traceId: activeSession.traceId,
+        omegaRunId: res.omega_run_id || null,
+        waitingForApproval: Boolean(res.waiting_for_approval),
+        provider: res.provider,
         createdAt: new Date().toISOString()
       };
 
@@ -859,6 +877,25 @@ export function OpenUiChatPanel({
             )}
             <button
               type="button"
+              onClick={() => {
+                const lastOmega = [...(activeSession?.messages || [])]
+                  .reverse()
+                  .find((m) => m.omegaRunId);
+                setOmegaDrawerRunId(lastOmega?.omegaRunId ?? null);
+                setOmegaDrawerTab("memory");
+                setOmegaDrawerOpen((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium transition ${
+                omegaDrawerOpen
+                  ? "border-accent/50 bg-accent/12 text-accent"
+                  : "border-subtle bg-elevated text-muted hover:border-accent/40 hover:text-primary"
+              }`}
+              title="Open Omega Memory, Checkpoints, Fork, Trace & Evals"
+            >
+              <Brain className="h-3 w-3" /> Omega Studio
+            </button>
+            <button
+              type="button"
               onClick={newSession}
               className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-2 py-0.5 text-[10px] font-medium text-primary hover:border-accent/50"
               title="Start new tracked conversation"
@@ -885,6 +922,15 @@ export function OpenUiChatPanel({
           ]}
         />
       </div>
+
+      <OmegaStudioDrawer
+        open={omegaDrawerOpen}
+        onClose={() => setOmegaDrawerOpen(false)}
+        sessionId={activeSession?.id || "default"}
+        activeRunId={omegaDrawerRunId}
+        initialTab={omegaDrawerTab}
+        onToast={onToast}
+      />
 
       {/* Live Streaming OpenUI Conversation Stream */}
       <div
@@ -1023,6 +1069,147 @@ export function OpenUiChatPanel({
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-2.5 w-2.5" /> {fmtDuration(msg.durationMs)}
                           </span>
+                        </div>
+                      )}
+                      {msg.omegaRunId && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-subtle/60 pt-2 text-[10px]">
+                          {msg.waitingForApproval && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={omegaBusyMsgId === msg.id}
+                                onClick={async () => {
+                                  setOmegaBusyMsgId(msg.id);
+                                  try {
+                                    const r = await api.runtimeResumeOmegaRun(msg.omegaRunId!, true);
+                                    onToast("success", `Omega ${r.status}`, r.text.slice(0, 120));
+                                    setSessions((prev) =>
+                                      prev.map((s) =>
+                                        s.id === activeSession?.id
+                                          ? {
+                                              ...s,
+                                              messages: s.messages.map((m) =>
+                                                m.id === msg.id
+                                                  ? { ...m, waitingForApproval: false }
+                                                  : m
+                                              )
+                                            }
+                                          : s
+                                      )
+                                    );
+                                  } catch (e) {
+                                    onToast("error", "Approve failed", String(e));
+                                  } finally {
+                                    setOmegaBusyMsgId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-md border border-verified/40 bg-verified/10 px-2 py-0.5 font-semibold text-verified hover:bg-verified/20 disabled:opacity-50"
+                              >
+                                <Check className="h-3 w-3" /> Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={omegaBusyMsgId === msg.id}
+                                onClick={async () => {
+                                  setOmegaBusyMsgId(msg.id);
+                                  try {
+                                    const r = await api.runtimeResumeOmegaRun(
+                                      msg.omegaRunId!,
+                                      false,
+                                      "Rejected in OpenGround"
+                                    );
+                                    onToast("info", `Omega ${r.status}`, r.text.slice(0, 120));
+                                  } catch (e) {
+                                    onToast("error", "Reject failed", String(e));
+                                  } finally {
+                                    setOmegaBusyMsgId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-md border border-blocked/40 bg-blocked/10 px-2 py-0.5 font-semibold text-blocked hover:bg-blocked/20 disabled:opacity-50"
+                              >
+                                <X className="h-3 w-3" /> Reject
+                              </button>
+                            </>
+                          )}
+                          {(
+                            [
+                              { action: "continue", label: "Continue", icon: Play },
+                              { action: "pause", label: "Pause", icon: Pause },
+                              { action: "cancel", label: "Cancel", icon: Square },
+                              { action: "fork", label: "Fork", icon: GitFork }
+                            ] as const
+                          ).map((btn) => {
+                            const Icon = btn.icon;
+                            return (
+                              <button
+                                key={btn.action}
+                                type="button"
+                                disabled={omegaBusyMsgId === msg.id}
+                                onClick={async () => {
+                                  setOmegaBusyMsgId(msg.id);
+                                  try {
+                                    await api.runtimeOmegaRunAction(msg.omegaRunId!, btn.action);
+                                    onToast("success", `Omega ${btn.label}`, msg.omegaRunId!);
+                                  } catch (e) {
+                                    onToast("error", `${btn.label} failed`, String(e));
+                                  } finally {
+                                    setOmegaBusyMsgId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-1.5 py-0.5 text-muted hover:border-accent/40 hover:text-primary disabled:opacity-50"
+                              >
+                                <Icon className="h-2.5 w-2.5" /> {btn.label}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOmegaDrawerRunId(msg.omegaRunId!);
+                              setOmegaDrawerTab("checkpoints");
+                              setOmegaDrawerOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-1.5 py-0.5 text-muted hover:border-accent/40 hover:text-primary"
+                          >
+                            <History className="h-2.5 w-2.5" /> Checkpoints
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOmegaDrawerRunId(msg.omegaRunId!);
+                              setOmegaDrawerTab("trace");
+                              setOmegaDrawerOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-subtle bg-elevated px-1.5 py-0.5 text-muted hover:border-accent/40 hover:text-primary"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" /> Trace
+                          </button>
+                          <button
+                            type="button"
+                            title="Thumbs up feedback"
+                            onClick={() => {
+                              void api
+                                .runtimeOmegaSubmitFeedback(msg.omegaRunId!, "openground_rating", 1, "Helpful")
+                                .then(() => onToast("success", "Feedback saved", "Score: 1"))
+                                .catch((e) => onToast("error", "Feedback failed", String(e)));
+                            }}
+                            className="rounded-md border border-subtle bg-elevated p-1 text-muted hover:border-verified/40 hover:text-verified"
+                          >
+                            <ThumbsUp className="h-2.5 w-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Thumbs down feedback"
+                            onClick={() => {
+                              void api
+                                .runtimeOmegaSubmitFeedback(msg.omegaRunId!, "openground_rating", 0, "Needs work")
+                                .then(() => onToast("info", "Feedback saved", "Score: 0"))
+                                .catch((e) => onToast("error", "Feedback failed", String(e)));
+                            }}
+                            className="rounded-md border border-subtle bg-elevated p-1 text-muted hover:border-blocked/40 hover:text-blocked"
+                          >
+                            <ThumbsDown className="h-2.5 w-2.5" />
+                          </button>
                         </div>
                       )}
                     </motion.div>

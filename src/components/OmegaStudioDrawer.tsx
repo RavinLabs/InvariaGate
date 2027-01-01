@@ -1,0 +1,256 @@
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Activity,
+  Brain,
+  GitFork,
+  History,
+  RefreshCw,
+  Trash2,
+  X
+} from "lucide-react";
+import { api } from "../api";
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  sessionId: string;
+  activeRunId?: string | null;
+  initialTab?: "memory" | "checkpoints" | "trace";
+  onToast: (kind: "info" | "success" | "error", title: string, detail?: string) => void;
+}
+
+export function OmegaStudioDrawer({
+  open,
+  onClose,
+  sessionId,
+  activeRunId,
+  initialTab = "memory",
+  onToast
+}: Props) {
+  const [tab, setTab] = useState<"memory" | "checkpoints" | "trace">(initialTab);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [memoryRecords, setMemoryRecords] = useState<Record<string, unknown> | null>(null);
+  const [memoryBlocks, setMemoryBlocks] = useState<Record<string, unknown> | null>(null);
+  const [checkpoints, setCheckpoints] = useState<Record<string, unknown> | null>(null);
+  const [traceData, setTraceData] = useState<Record<string, unknown> | null>(null);
+  const [evalsData, setEvalsData] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab, open]);
+
+  const loadTab = async (target: "memory" | "checkpoints" | "trace") => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (target === "memory") {
+        const [rec, blk] = await Promise.all([
+          api.runtimeOmegaMemoryRecords(),
+          api.runtimeOmegaMemoryBlocks()
+        ]);
+        setMemoryRecords(rec);
+        setMemoryBlocks(blk);
+      } else if (target === "checkpoints") {
+        if (!activeRunId) {
+          setCheckpoints(null);
+          setError("Send an Omega message first to inspect its checkpoints.");
+          return;
+        }
+        const cp = await api.runtimeOmegaListCheckpoints(activeRunId);
+        setCheckpoints(cp);
+      } else {
+        if (!activeRunId) {
+          setTraceData(null);
+          setEvalsData(null);
+          setError("Send an Omega message first to inspect its trace and evaluations.");
+          return;
+        }
+        const [tr, ev] = await Promise.all([
+          api.runtimeOmegaGetTrace(activeRunId),
+          api.runtimeOmegaListEvaluations(activeRunId).catch(() => ({ items: [] }))
+        ]);
+        setTraceData(tr);
+        setEvalsData(ev);
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    void loadTab(tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, tab, activeRunId]);
+
+  const handleForgetSession = async () => {
+    setLoading(true);
+    try {
+      await api.runtimeOmegaMemoryErase({ sessionIds: [sessionId] });
+      onToast("success", "Memory Erased", `Forgot Omega memory for session ${sessionId}`);
+      await loadTab("memory");
+    } catch (err) {
+      onToast("error", "Erase Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFork = async () => {
+    if (!activeRunId) return;
+    setLoading(true);
+    try {
+      const res = await api.runtimeOmegaRunAction(activeRunId, "fork");
+      onToast("success", "Run Forked", String(res.id ?? res.runId ?? "New forked run created"));
+      await loadTab("checkpoints");
+    } catch (err) {
+      onToast("error", "Fork Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.16 }}
+          className="rounded-xl border border-accent/30 bg-panel p-3 text-xs shadow-sm"
+        >
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 rounded-lg border border-subtle bg-elevated/70 p-0.5 text-[10px]">
+              {(
+                [
+                  { id: "memory", label: "Memory", icon: Brain },
+                  { id: "checkpoints", label: "Checkpoints", icon: History },
+                  { id: "trace", label: "Trace & Evals", icon: Activity }
+                ] as const
+              ).map((t) => {
+                const Icon = t.icon;
+                const active = tab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition ${
+                      active
+                        ? "bg-panel text-accent shadow-sm"
+                        : "text-muted hover:text-primary"
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {tab === "memory" && (
+                <button
+                  type="button"
+                  onClick={() => void handleForgetSession()}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1 rounded-md border border-blocked/35 bg-blocked/10 px-2 py-1 text-[10px] font-semibold text-blocked transition hover:bg-blocked/20 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Forget Session
+                </button>
+              )}
+              {tab === "checkpoints" && activeRunId && (
+                <button
+                  type="button"
+                  onClick={() => void handleFork()}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1 rounded-md border border-accent/35 bg-accent/10 px-2 py-1 text-[10px] font-semibold text-accent transition hover:bg-accent/20 disabled:opacity-50"
+                >
+                  <GitFork className="h-3 w-3" />
+                  Fork Run
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadTab(tab)}
+                disabled={loading}
+                className="rounded-md border border-subtle bg-elevated p-1 text-muted hover:text-primary"
+                title="Refresh"
+              >
+                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-md p-1 text-muted hover:bg-elevated hover:text-primary"
+                title="Close Omega Studio drawer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mb-2 rounded-lg border border-mismatch/35 bg-mismatch/10 px-2.5 py-1.5 font-mono text-[10px] text-mismatch">
+              {error}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="flex items-center gap-2 py-3 font-mono text-[10px] text-muted">
+              <RefreshCw className="h-3 w-3 animate-spin text-accent" />
+              Querying live Omega server...
+            </div>
+          ) : tab === "memory" ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
+                <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                  Memory Records
+                </div>
+                <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                  {JSON.stringify(memoryRecords ?? { records: [] }, null, 2)}
+                </pre>
+              </div>
+              <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
+                <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                  Memory Blocks
+                </div>
+                <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                  {JSON.stringify(memoryBlocks ?? { blocks: [] }, null, 2)}
+                </pre>
+              </div>
+            </div>
+          ) : tab === "checkpoints" ? (
+            <pre className="max-h-48 overflow-auto rounded-lg border border-subtle bg-canvas/70 p-2 font-mono text-[10px] text-primary/85">
+              {JSON.stringify(checkpoints ?? { checkpoints: [] }, null, 2)}
+            </pre>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
+                <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                  Omega Trace
+                </div>
+                <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                  {JSON.stringify(traceData ?? {}, null, 2)}
+                </pre>
+              </div>
+              <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
+                <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                  Evaluations
+                </div>
+                <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                  {JSON.stringify(evalsData ?? { items: [] }, null, 2)}
+                </pre>
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

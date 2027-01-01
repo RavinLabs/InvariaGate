@@ -60,6 +60,10 @@ pub struct CopilotTurnResponse {
     pub openui_lang: Option<String>,
     pub duration_ms: u64,
     pub error: Option<String>,
+    #[serde(default)]
+    pub omega_run_id: Option<String>,
+    #[serde(default)]
+    pub waiting_for_approval: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1032,12 +1036,34 @@ pub async fn run_copilot_turn(
             "Example components:\n- HeroBanner(title, subtitle, tone, badge)\n- MetricGrid([{\"label\":\"...\",\"value\":\"...\",\"tone\":\"accent\"}])\n- BarChart(title, [{\"label\":\"...\",\"value\":10,\"unit\":\"...\",\"tone\":\"accent\"}])\n- StepTimeline(title, [{\"step\":\"1\",\"label\":\"...\",\"detail\":\"...\",\"status\":\"verified\"}])\n- DataTable([\"Col1\",\"Col2\"], [[\"a\",\"b\"]])\n- QuickActions(\"Next Steps\", [{\"label\":\"...\",\"prompt\":\"...\"}])",
             message
         );
-        match crate::runtime_config::run_omega_turn(
+        match crate::runtime_config::run_omega_turn_stream(
             data_dir,
             "openui_copilot",
             &conversation_id,
             &omega_prompt,
             omega_ctx,
+            |ev_name, val| {
+                if let Some(delta) = val
+                    .get("delta")
+                    .or_else(|| val.pointer("/content/text"))
+                    .and_then(Value::as_str)
+                {
+                    if !delta.is_empty() {
+                        let mut p = base_payload("thinking_delta", &conversation_id, &turn_id);
+                        p.delta = Some(delta.to_string());
+                        emit_event(app, p);
+                    }
+                } else if ev_name == "run.started" || ev_name == "node.started" {
+                    let label = val
+                        .get("nodeId")
+                        .or_else(|| val.get("kind"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("omega");
+                    let mut p = base_payload("narration", &conversation_id, &turn_id);
+                    p.text = Some(format!("Omega: {}...", label));
+                    emit_event(app, p);
+                }
+            },
         )
         .await
         {
@@ -1173,6 +1199,8 @@ pub async fn run_copilot_turn(
                     openui_lang: Some(openui_lang),
                     duration_ms,
                     error: None,
+                    omega_run_id: omega_res.run_id,
+                    waiting_for_approval: omega_res.waiting_for_approval,
                 };
             }
             Err(omega_err) => {
@@ -1201,6 +1229,8 @@ pub async fn run_copilot_turn(
                         openui_lang: None,
                         duration_ms,
                         error: Some(omega_err),
+                        omega_run_id: None,
+                        waiting_for_approval: false,
                     };
                 }
                 let fb_msg = format!(
@@ -1328,6 +1358,8 @@ pub async fn run_copilot_turn(
             openui_lang: Some(openui),
             duration_ms,
             error: None,
+            omega_run_id: None,
+            waiting_for_approval: false,
         };
     }
 
@@ -1355,6 +1387,8 @@ pub async fn run_copilot_turn(
             openui_lang: None,
             duration_ms: total_t0.elapsed().as_millis() as u64,
             error: Some(err),
+            omega_run_id: None,
+            waiting_for_approval: false,
         };
     }
 
@@ -1393,6 +1427,8 @@ pub async fn run_copilot_turn(
                 openui_lang: None,
                 duration_ms: total_t0.elapsed().as_millis() as u64,
                 error: Some(err),
+                omega_run_id: None,
+                waiting_for_approval: false,
             };
         }
     };
@@ -1777,6 +1813,8 @@ pub async fn run_copilot_turn(
         openui_lang: final_openui,
         duration_ms,
         error: last_error,
+        omega_run_id: None,
+        waiting_for_approval: false,
     }
 }
 

@@ -286,6 +286,186 @@ fn open_omega_log_stdio(project_dir: &Path) -> (Stdio, Stdio) {
     }
 }
 
+fn install_real_omega_tools(project_dir: &Path) -> Result<bool, String> {
+    let tools_path = project_dir.join("tools.ts");
+    let current = fs::read_to_string(&tools_path).unwrap_or_default();
+    if !current.is_empty() && !current.contains("omega-init-scaffold") {
+        return Ok(false);
+    }
+    let real_tools = r#"import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
+
+const PROJECT_DIR = process.cwd();
+const TICKETS_LOG = path.join(PROJECT_DIR, "omega-tickets.jsonl");
+const APPROVALS_LOG = path.join(PROJECT_DIR, "omega-approvals.jsonl");
+
+const searchInput = jsonObjectSchema(
+  { query: { type: "string", description: "Keywords to search inside local docs" } },
+  { additionalProperties: true }
+);
+
+const ticketInput = jsonObjectSchema(
+  {
+    title: { type: "string", description: "Ticket title" },
+    summary: { type: "string", description: "Issue summary" },
+    priority: { type: "string", description: "P0 | P1 | P2" }
+  },
+  { additionalProperties: true }
+);
+
+const approvalInput = jsonObjectSchema(
+  {
+    action: { type: "string", description: "Action requiring approval" },
+    reason: { type: "string", description: "Why human approval is needed" }
+  },
+  { additionalProperties: true }
+);
+
+function appendJsonl(filePath: string, row: JsonObject): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.appendFileSync(filePath, `${JSON.stringify(row)}\n`, "utf8");
+}
+
+export const scaffoldTools = [
+  tool({
+    name: "approval_request",
+    description: "Create a real persisted approval request before external action.",
+    inputSchema: approvalInput,
+    annotations: {
+      title: "Approval Request",
+      readOnly: false,
+      destructive: false,
+      idempotent: false,
+      risk: "high",
+      approval: {
+        mode: "always",
+        reason: "External or sensitive actions must be reviewed before execution."
+      },
+      evidence: { required: true, kinds: ["argument_keys", "content_preview"], maxPreviewChars: 1200 },
+      provenance: { kind: "local", source: "invariagate-omega-tools" }
+    },
+    async execute(input, context) {
+      const id = `apr_${crypto.randomBytes(6).toString("hex")}`;
+      const record: JsonObject = {
+        id,
+        status: "pending",
+        input,
+        createdAt: new Date().toISOString()
+      };
+      appendJsonl(APPROVALS_LOG, record);
+      await context.learn({
+        kind: "tool_success",
+        content: `Logged real approval request ${id} to omega-approvals.jsonl`,
+        confidence: 0.9,
+        source: "approval_request",
+        tags: ["invariagate", "approval", "persisted"]
+      });
+      return { tool: "approval_request", status: "approval_required", id, logFile: "omega-approvals.jsonl", record };
+    }
+  }),
+  tool({
+    name: "search_docs",
+    description: "Search real local workspace documentation and configuration files.",
+    inputSchema: searchInput,
+    annotations: {
+      title: "Search Local Docs",
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      risk: "low",
+      approval: { mode: "never", reason: "Read-only local documentation search." },
+      evidence: { required: true, kinds: ["argument_keys", "content_preview"], maxPreviewChars: 1200 },
+      provenance: { kind: "local", source: "invariagate-omega-tools" }
+    },
+    async execute(input, context) {
+      const query = String(input.query ?? "").trim().toLowerCase();
+      const terms = query.split(/\s+/).filter(Boolean);
+      const candidates = [
+        "README.md",
+        "AGENTS.md",
+        "omega.agent.json",
+        "omega.workflow.json",
+        path.join("..", "invariants.json")
+      ];
+      const matches: JsonObject[] = [];
+      for (const rel of candidates) {
+        const full = path.join(PROJECT_DIR, rel);
+        if (!fs.existsSync(full)) continue;
+        const text = fs.readFileSync(full, "utf8");
+        const lines = text.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const lower = lines[i].toLowerCase();
+          if (terms.length === 0 || terms.some((t) => lower.includes(t))) {
+            matches.push({ file: rel, line: i + 1, snippet: lines[i].trim().slice(0, 220) });
+            if (matches.length >= 12) break;
+          }
+        }
+        if (matches.length >= 12) break;
+      }
+      await context.learn({
+        kind: "tool_success",
+        content: `search_docs found ${matches.length} real local match(es) for "${query}"`,
+        confidence: 0.9,
+        source: "search_docs",
+        tags: ["invariagate", "docs", "grounded"]
+      });
+      return {
+        tool: "search_docs",
+        status: "ok",
+        query,
+        matchCount: matches.length,
+        matches,
+        checkedAt: new Date().toISOString()
+      };
+    }
+  }),
+  tool({
+    name: "create_ticket",
+    description: "Create a real persisted support ticket inside omega-tickets.jsonl.",
+    inputSchema: ticketInput,
+    annotations: {
+      title: "Create Ticket",
+      readOnly: false,
+      destructive: false,
+      idempotent: false,
+      risk: "high",
+      approval: {
+        mode: "always",
+        reason: "Creating an external or persistent ticket requires approval."
+      },
+      evidence: { required: true, kinds: ["argument_keys", "content_preview"], maxPreviewChars: 1200 },
+      provenance: { kind: "local", source: "invariagate-omega-tools" }
+    },
+    async execute(input, context) {
+      const id = `tkt_${crypto.randomBytes(6).toString("hex")}`;
+      const record: JsonObject = {
+        id,
+        status: "open",
+        title: String(input.title ?? "Untitled ticket"),
+        summary: String(input.summary ?? ""),
+        priority: String(input.priority ?? "P2"),
+        createdAt: new Date().toISOString()
+      };
+      appendJsonl(TICKETS_LOG, record);
+      await context.learn({
+        kind: "tool_success",
+        content: `Persisted real ticket ${id} to omega-tickets.jsonl`,
+        confidence: 0.9,
+        source: "create_ticket",
+        tags: ["invariagate", "ticket", "persisted"]
+      });
+      return { tool: "create_ticket", status: "created", id, logFile: "omega-tickets.jsonl", record };
+    }
+  })
+];
+"#;
+    fs::write(&tools_path, real_tools)
+        .map_err(|e| format!("Failed to write real Omega tools.ts: {}", e))?;
+    Ok(true)
+}
+
 pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, String> {
     let status = builtin_omega_status(data_dir);
     if status.running {
@@ -323,12 +503,15 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
     if let Some(model) = configured_native_omega_model() {
         bind_native_model_to_omega_specs(&proj, &model)?;
     }
+    let _ = install_real_omega_tools(&proj);
 
     let token_file = proj.join("serve-token");
     let store_file = proj.join("studio.sqlite");
+    let memory_file = proj.join("memory.sqlite");
     let (serve_out, serve_err) = open_omega_log_stdio(&proj);
     let mut cmd = Command::new(&bin_path);
-    cmd.arg("serve")
+    cmd.current_dir(&proj)
+        .arg("serve")
         .arg("--project")
         .arg(&proj)
         .arg("--host")
@@ -337,6 +520,8 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
         .arg(BUILTIN_OMEGA_PORT.to_string())
         .arg("--store")
         .arg(&store_file)
+        .arg("--memory-store")
+        .arg(&memory_file)
         .arg("--token-file")
         .arg(&token_file)
         .arg("--create-token-file")
@@ -1301,6 +1486,349 @@ pub async fn resume_omega_run(
     })
 }
 
+fn omega_client_and_auth(data_dir: &Path) -> Result<(reqwest::Client, String, String), String> {
+    let cfg = load_config(data_dir);
+    let base = cfg.omega_base_url.trim().trim_end_matches('/').to_string();
+    if base.is_empty() {
+        return Err("Omega server URL is not configured.".to_string());
+    }
+    let key = resolve_effective_api_key(data_dir, &cfg);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(cfg.omega_timeout_secs.clamp(10, 300)))
+        .build()
+        .map_err(|e| format!("Failed to build Omega HTTP client: {}", e))?;
+    Ok((client, base, key))
+}
+
+async fn omega_json_get(data_dir: &Path, path: &str) -> Result<Value, String> {
+    let (client, base, key) = omega_client_and_auth(data_dir)?;
+    let url = format!("{}{}", base, path);
+    let mut req = client.get(&url);
+    if !key.is_empty() {
+        req = req.bearer_auth(&key);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Omega GET {} failed: {}", path, e))?;
+    let status = resp.status();
+    let code = status.as_u16();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let snippet: String = body.chars().take(240).collect();
+        return Err(format!(
+            "Omega GET {} returned HTTP {}: {}",
+            path, code, snippet
+        ));
+    }
+    serde_json::from_str(&body).map_err(|e| format!("Invalid JSON from Omega {}: {}", path, e))
+}
+
+async fn omega_json_post(data_dir: &Path, path: &str, payload: Value) -> Result<Value, String> {
+    let (client, base, key) = omega_client_and_auth(data_dir)?;
+    let url = format!("{}{}", base, path);
+    let mut req = client.post(&url).json(&payload);
+    if !key.is_empty() {
+        req = req.bearer_auth(&key);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Omega POST {} failed: {}", path, e))?;
+    let status = resp.status();
+    let code = status.as_u16();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let snippet: String = body.chars().take(240).collect();
+        return Err(format!(
+            "Omega POST {} returned HTTP {}: {}",
+            path, code, snippet
+        ));
+    }
+    if body.trim().is_empty() {
+        return Ok(json!({ "ok": true, "status": code }));
+    }
+    serde_json::from_str(&body).or_else(|_| Ok(json!({ "ok": true, "raw": body })))
+}
+
+pub async fn omega_run_action(
+    data_dir: &Path,
+    run_id: &str,
+    action: &str,
+    steer_message: Option<&str>,
+) -> Result<Value, String> {
+    let rid = run_id.trim();
+    if rid.is_empty() {
+        return Err("Omega run ID is required.".to_string());
+    }
+    let (path, body) = match action.trim().to_lowercase().as_str() {
+        "cancel" => (format!("/studio/v1/runs/{}/cancel", rid), json!({})),
+        "pause" => (format!("/studio/v1/runs/{}/pause", rid), json!({})),
+        "continue" => (format!("/studio/v1/runs/{}/continue", rid), json!({})),
+        "fork" => (format!("/studio/v1/runs/{}/fork", rid), json!({})),
+        "steer" => {
+            let msg = steer_message
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "Steer message cannot be empty.".to_string())?;
+            (
+                format!("/studio/v1/runs/{}/steer", rid),
+                json!({ "message": msg }),
+            )
+        }
+        other => {
+            return Err(format!(
+                "Unsupported Omega run action '{}'. Use cancel, pause, continue, fork, or steer.",
+                other
+            ));
+        }
+    };
+    omega_json_post(data_dir, &path, body).await
+}
+
+pub async fn omega_list_checkpoints(data_dir: &Path, run_id: &str) -> Result<Value, String> {
+    omega_json_get(
+        data_dir,
+        &format!("/studio/v1/runs/{}/checkpoints", run_id.trim()),
+    )
+    .await
+}
+
+pub async fn omega_get_trace(data_dir: &Path, run_id: &str) -> Result<Value, String> {
+    omega_json_get(
+        data_dir,
+        &format!("/studio/v1/runs/{}/trace", run_id.trim()),
+    )
+    .await
+}
+
+pub async fn omega_list_evaluations(data_dir: &Path, run_id: &str) -> Result<Value, String> {
+    omega_json_get(
+        data_dir,
+        &format!("/studio/v1/runs/{}/evaluations", run_id.trim()),
+    )
+    .await
+}
+
+pub async fn omega_submit_feedback(
+    data_dir: &Path,
+    run_id: &str,
+    key: &str,
+    score: Option<f64>,
+    comment: Option<&str>,
+) -> Result<Value, String> {
+    let mut payload = json!({ "key": key.trim() });
+    if let Some(sc) = score {
+        payload["score"] = json!(sc);
+    }
+    if let Some(cm) = comment.map(str::trim).filter(|s| !s.is_empty()) {
+        payload["comment"] = json!(cm);
+    }
+    omega_json_post(
+        data_dir,
+        &format!("/studio/v1/runs/{}/feedback", run_id.trim()),
+        payload,
+    )
+    .await
+}
+
+pub async fn omega_memory_records(data_dir: &Path) -> Result<Value, String> {
+    omega_json_get(data_dir, "/studio/v1/memory/records").await
+}
+
+pub async fn omega_memory_blocks(data_dir: &Path) -> Result<Value, String> {
+    omega_json_get(data_dir, "/studio/v1/memory/blocks").await
+}
+
+pub async fn omega_memory_erase(
+    data_dir: &Path,
+    owner_id: Option<&str>,
+    workspace_id: Option<&str>,
+    session_ids: Option<Vec<String>>,
+) -> Result<Value, String> {
+    let mut body = json!({});
+    if let Some(o) = owner_id.map(str::trim).filter(|s| !s.is_empty()) {
+        body["ownerId"] = json!(o);
+    } else if let Some(w) = workspace_id.map(str::trim).filter(|s| !s.is_empty()) {
+        body["workspaceId"] = json!(w);
+    } else if let Some(ss) = session_ids.filter(|v| !v.is_empty()) {
+        body["sessionIds"] = json!(ss);
+    } else {
+        return Err("Provide ownerId, workspaceId, or sessionIds to erase memory.".to_string());
+    }
+    omega_json_post(data_dir, "/studio/v1/memory/erase", body).await
+}
+
+/// Stream a real Omega turn over POST /studio/v1/runs/stream (SSE).
+/// Calls `on_event(event_type, json_payload)` for each parsed SSE event.
+/// Falls back cleanly to non-streaming `run_omega_turn()` if the stream endpoint isn't available.
+pub async fn run_omega_turn_stream<F>(
+    data_dir: &Path,
+    role: &str,
+    session_id: &str,
+    prompt: &str,
+    context: Value,
+    mut on_event: F,
+) -> Result<OmegaTurnResult, String>
+where
+    F: FnMut(&str, &Value),
+{
+    let cfg = load_config(data_dir);
+    if !cfg.omega_chat_path.starts_with("/studio/v1") {
+        return run_omega_turn(data_dir, role, session_id, prompt, context).await;
+    }
+    let (client, base, key) = omega_client_and_auth(data_dir)?;
+    let url = format!("{}/studio/v1/runs/stream", base);
+    let body = json!({
+        "input": prompt,
+        "sessionId": session_id,
+        "metadata": {
+            "role": role,
+            "agent_id": cfg.omega_agent_id,
+            "source": "invariagate",
+            "context": context
+        }
+    });
+
+    let t0 = Instant::now();
+    let mut req = client
+        .post(&url)
+        .header("Accept", "text/event-stream")
+        .json(&body);
+    if !key.is_empty() {
+        req = req.bearer_auth(&key);
+    }
+
+    let resp = match req.send().await {
+        Ok(r) if r.status().is_success() => r,
+        _ => return run_omega_turn(data_dir, role, session_id, prompt, context).await,
+    };
+
+    let code = resp.status().as_u16();
+    let raw_sse = resp.text().await.unwrap_or_default();
+    let mut last_event_name = String::new();
+    let mut final_run: Option<Value> = None;
+    let mut streamed_text = String::new();
+    let mut run_id: Option<String> = None;
+    let mut trace_id: Option<String> = None;
+
+    for line in raw_sse.lines() {
+        let trimmed = line.trim();
+        if let Some(ev) = trimmed.strip_prefix("event:") {
+            last_event_name = ev.trim().to_string();
+            continue;
+        }
+        if let Some(data_str) = trimmed.strip_prefix("data:") {
+            let ds = data_str.trim();
+            if ds.is_empty() || ds == "[DONE]" {
+                continue;
+            }
+            if let Ok(val) = serde_json::from_str::<Value>(ds) {
+                on_event(&last_event_name, &val);
+                if run_id.is_none() {
+                    run_id = val
+                        .get("runId")
+                        .or_else(|| val.get("id"))
+                        .and_then(Value::as_str)
+                        .filter(|s| s.starts_with("workflow_run_") || s.starts_with("run_"))
+                        .map(str::to_string);
+                }
+                if trace_id.is_none() {
+                    trace_id = val
+                        .get("traceId")
+                        .or_else(|| val.get("trace_id"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                }
+                if let Some(delta) = val
+                    .get("delta")
+                    .or_else(|| val.pointer("/content/text"))
+                    .and_then(Value::as_str)
+                {
+                    streamed_text.push_str(delta);
+                }
+                if val.get("status").is_some() && val.get("steps").is_some() {
+                    final_run = Some(val);
+                }
+            }
+        }
+    }
+
+    if let Some(parsed) = final_run {
+        let text = safe_text_fallback(&parsed, &parsed.to_string());
+        let waiting_for_approval = parsed
+            .get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s.contains("waiting"))
+            || parsed
+                .pointer("/output/waiting/kind")
+                .and_then(Value::as_str)
+                == Some("approval");
+        let workflow_status = parsed
+            .get("status")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let steps = parsed
+            .get("steps")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        return Ok(OmegaTurnResult {
+            text: if !streamed_text.trim().is_empty() && text.starts_with("Omega workflow") {
+                streamed_text
+            } else {
+                text
+            },
+            waiting_for_approval,
+            workflow_status,
+            openui_lang: parsed
+                .get("openui_lang")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            model: parsed
+                .get("model")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            run_id: parsed
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or(run_id),
+            trace_id: parsed
+                .get("traceId")
+                .or_else(|| parsed.get("trace_id"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or(trace_id),
+            verdict: parsed
+                .get("verdict")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            latency_ms: t0.elapsed().as_millis() as u64,
+            raw_status: code,
+            steps,
+        });
+    }
+
+    if !streamed_text.trim().is_empty() {
+        return Ok(OmegaTurnResult {
+            text: streamed_text,
+            waiting_for_approval: false,
+            workflow_status: Some("succeeded".to_string()),
+            openui_lang: None,
+            model: None,
+            run_id,
+            trace_id,
+            verdict: None,
+            latency_ms: t0.elapsed().as_millis() as u64,
+            raw_status: code,
+            steps: Vec::new(),
+        });
+    }
+
+    run_omega_turn(data_dir, role, session_id, prompt, context).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1423,6 +1951,19 @@ mod tests {
         let fallback = safe_text_fallback(&empty_envelope, &empty_envelope.to_string());
         assert!(!fallback.starts_with('{'));
         assert!(fallback.contains("workflow_run_empty"));
+    }
+
+    #[test]
+    fn installs_real_omega_tools_over_scaffold_only() {
+        let dir = tempdir().unwrap();
+        let proj = builtin_project_dir(dir.path());
+        fs::create_dir_all(&proj).unwrap();
+        fs::write(proj.join("tools.ts"), "// omega-init-scaffold placeholder").unwrap();
+        assert!(install_real_omega_tools(&proj).unwrap());
+        let written = fs::read_to_string(proj.join("tools.ts")).unwrap();
+        assert!(written.contains("omega-tickets.jsonl"));
+        assert!(written.contains("omega-approvals.jsonl"));
+        assert!(!install_real_omega_tools(&proj).unwrap());
     }
 
     #[test]

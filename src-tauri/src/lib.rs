@@ -1336,6 +1336,66 @@ async fn runtime_resume_omega_run(
 }
 
 #[tauri::command]
+async fn runtime_omega_run_action(
+    run_id: String,
+    action: String,
+    steer_message: Option<String>,
+) -> Result<serde_json::Value, String> {
+    runtime_config::omega_run_action(&data_dir(), &run_id, &action, steer_message.as_deref()).await
+}
+
+#[tauri::command]
+async fn runtime_omega_list_checkpoints(run_id: String) -> Result<serde_json::Value, String> {
+    runtime_config::omega_list_checkpoints(&data_dir(), &run_id).await
+}
+
+#[tauri::command]
+async fn runtime_omega_get_trace(run_id: String) -> Result<serde_json::Value, String> {
+    runtime_config::omega_get_trace(&data_dir(), &run_id).await
+}
+
+#[tauri::command]
+async fn runtime_omega_list_evaluations(run_id: String) -> Result<serde_json::Value, String> {
+    runtime_config::omega_list_evaluations(&data_dir(), &run_id).await
+}
+
+#[tauri::command]
+async fn runtime_omega_submit_feedback(
+    run_id: String,
+    key: String,
+    score: Option<f64>,
+    comment: Option<String>,
+) -> Result<serde_json::Value, String> {
+    runtime_config::omega_submit_feedback(&data_dir(), &run_id, &key, score, comment.as_deref())
+        .await
+}
+
+#[tauri::command]
+async fn runtime_omega_memory_records() -> Result<serde_json::Value, String> {
+    runtime_config::omega_memory_records(&data_dir()).await
+}
+
+#[tauri::command]
+async fn runtime_omega_memory_blocks() -> Result<serde_json::Value, String> {
+    runtime_config::omega_memory_blocks(&data_dir()).await
+}
+
+#[tauri::command]
+async fn runtime_omega_memory_erase(
+    owner_id: Option<String>,
+    workspace_id: Option<String>,
+    session_ids: Option<Vec<String>>,
+) -> Result<serde_json::Value, String> {
+    runtime_config::omega_memory_erase(
+        &data_dir(),
+        owner_id.as_deref(),
+        workspace_id.as_deref(),
+        session_ids,
+    )
+    .await
+}
+
+#[tauri::command]
 fn runtime_stop_builtin_omega() -> runtime_config::BuiltinOmegaStatus {
     runtime_config::stop_builtin_omega(&data_dir())
 }
@@ -1602,6 +1662,14 @@ pub fn run() {
             runtime_builtin_omega_status,
             runtime_start_builtin_omega,
             runtime_resume_omega_run,
+            runtime_omega_run_action,
+            runtime_omega_list_checkpoints,
+            runtime_omega_get_trace,
+            runtime_omega_list_evaluations,
+            runtime_omega_submit_feedback,
+            runtime_omega_memory_records,
+            runtime_omega_memory_blocks,
+            runtime_omega_memory_erase,
             runtime_stop_builtin_omega,
             scheduler_get_snapshot,
             scheduler_save_job,
