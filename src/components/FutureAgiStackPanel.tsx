@@ -16,6 +16,7 @@ import {
   Trash2
 } from "lucide-react";
 import { api, type BuiltinOmegaStatus, type RuntimeConfigMasked, type TrajectSummary } from "../api";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 type StackTab = "trajectdb" | "learning_kit" | "omega" | "memory" | "evals";
 
@@ -308,30 +309,36 @@ export function FutureAgiStackPanel({
                   Find Failure Divergence (Good vs Bad Run)
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
+                  <AnimatedSelect
                     value={goodId}
-                    onChange={(e) => setGoodId(e.target.value)}
-                    className="min-w-[180px] flex-1 rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-primary"
-                  >
-                    <option value="">Select good trajectory...</option>
-                    {trajectories.map((t) => (
-                      <option key={`g_${t.trajectory_id}`} value={t.trajectory_id}>
-                        {t.trajectory_id} ({t.status} · {t.step_count} steps)
-                      </option>
-                    ))}
-                  </select>
-                  <select
+                    onChange={setGoodId}
+                    direction="down"
+                    className="min-w-[180px] flex-1"
+                    options={
+                      trajectories.length === 0
+                        ? [{ value: "", label: "Select good trajectory...", disabled: true }]
+                        : trajectories.map((t) => ({
+                            value: t.trajectory_id,
+                            label: `${t.trajectory_id} (${t.status})`,
+                            badge: `${t.step_count} steps`
+                          }))
+                    }
+                  />
+                  <AnimatedSelect
                     value={badId}
-                    onChange={(e) => setBadId(e.target.value)}
-                    className="min-w-[180px] flex-1 rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-primary"
-                  >
-                    <option value="">Select bad trajectory...</option>
-                    {trajectories.map((t) => (
-                      <option key={`b_${t.trajectory_id}`} value={t.trajectory_id}>
-                        {t.trajectory_id} ({t.status} · {t.step_count} steps)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setBadId}
+                    direction="down"
+                    className="min-w-[180px] flex-1"
+                    options={
+                      trajectories.length === 0
+                        ? [{ value: "", label: "Select bad trajectory...", disabled: true }]
+                        : trajectories.map((t) => ({
+                            value: t.trajectory_id,
+                            label: `${t.trajectory_id} (${t.status})`,
+                            badge: `${t.step_count} steps`
+                          }))
+                    }
+                  />
                   <button
                     type="button"
                     onClick={() => void handleFindDivergence()}
@@ -353,7 +360,7 @@ export function FutureAgiStackPanel({
                 </div>
                 {trajectories.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-subtle bg-canvas/50 px-4 py-6 text-center text-xs text-muted">
-                    No trajectories recorded yet. Run any Worker job or OpenGround turn to populate TrajectDB.
+                    No trajectories recorded yet. Run any Agent job or OpenGround turn to populate TrajectDB.
                   </div>
                 ) : (
                   <div className="space-y-1.5">
@@ -422,35 +429,40 @@ export function FutureAgiStackPanel({
                     <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
                       Trajectory
                     </label>
-                    <select
+                    <AnimatedSelect
                       value={scoreTrajId}
-                      onChange={(e) => setScoreTrajId(e.target.value)}
-                      className="w-full rounded-lg border border-subtle bg-canvas px-2.5 py-2 font-mono text-[11px] text-primary"
-                    >
-                      <option value="">Select trajectory...</option>
-                      {trajectories.map((t) => (
-                        <option key={t.trajectory_id} value={t.trajectory_id}>
-                          {t.trajectory_id} ({t.step_count} steps)
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setScoreTrajId}
+                      direction="down"
+                      className="w-full"
+                      options={
+                        trajectories.length === 0
+                          ? [{ value: "", label: "Select trajectory...", disabled: true }]
+                          : trajectories.map((t) => ({
+                              value: t.trajectory_id,
+                              label: t.trajectory_id,
+                              badge: `${t.step_count} steps`
+                            }))
+                      }
+                    />
                   </div>
                   <div>
                     <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
                       Match Mode
                     </label>
-                    <select
+                    <AnimatedSelect
                       value={scoreMode}
-                      onChange={(e) =>
-                        setScoreMode(e.target.value as "strict" | "unordered" | "subset" | "superset")
+                      onChange={(val) =>
+                        setScoreMode(val as "strict" | "unordered" | "subset" | "superset")
                       }
-                      className="w-full rounded-lg border border-subtle bg-canvas px-2.5 py-2 font-mono text-[11px] text-primary"
-                    >
-                      <option value="subset">subset (expected tools present)</option>
-                      <option value="strict">strict (exact order & tools)</option>
-                      <option value="unordered">unordered (same multiset)</option>
-                      <option value="superset">superset (no extra tools)</option>
-                    </select>
+                      direction="down"
+                      className="w-full"
+                      options={[
+                        { value: "subset", label: "subset (expected tools present)" },
+                        { value: "strict", label: "strict (exact order & tools)" },
+                        { value: "unordered", label: "unordered (same multiset)" },
+                        { value: "superset", label: "superset (no extra tools)" }
+                      ]}
+                    />
                   </div>
                 </div>
                 <div className="mt-3">
