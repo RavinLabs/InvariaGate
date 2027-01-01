@@ -1182,6 +1182,82 @@ fn safe_text_fallback(parsed: &Value, raw_text: &str) -> String {
     trimmed.to_string()
 }
 
+/// Deterministic 3-Lane risk classifier for Omega routing.
+/// - Green lane (`false`): safe/read-only turns route to `entry: "agent"` (completes immediately, no approval pause).
+/// - Amber lane (`true`): mutating/sensitive turns route to `entry: "workflow"` (durable approval checkpoint).
+pub fn omega_requires_approval(prompt: &str) -> bool {
+    let p = prompt.to_lowercase();
+    const AMBER_KEYWORDS: &[&str] = &[
+        "refund",
+        "issue credit",
+        "grant credit",
+        "apply credit",
+        "charge ",
+        "payment",
+        "payout",
+        "transfer ",
+        "wire ",
+        "pay invoice",
+        "issue invoice",
+        "create invoice",
+        "delete invoice",
+        "delete ",
+        "drop table",
+        "remove user",
+        "wipe ",
+        "purge ",
+        "terminate ",
+        "grant admin",
+        "role.update",
+        "make admin",
+        "owner role",
+        "privilege",
+        "unlock account",
+        "disable mfa",
+        "bypass mfa",
+        "send email",
+        "send message",
+        "post to slack",
+        "publish ",
+        "broadcast ",
+        "create ticket",
+        "close ticket",
+        "cancel subscription",
+        "approve ",
+        "override ",
+    ];
+    AMBER_KEYWORDS.iter().any(|kw| p.contains(kw))
+}
+
+/// Match real Omega 1.17.1 StudioEntryRunRequest schema with 3-Lane Green/Amber routing.
+fn build_omega_studio_payload(
+    prompt: &str,
+    session_id: &str,
+    role: &str,
+    agent_id: &str,
+    context: &Value,
+) -> Value {
+    let requires_approval = omega_requires_approval(prompt);
+    let entry = if requires_approval {
+        "workflow"
+    } else {
+        "agent"
+    };
+    let lane = if requires_approval { "amber" } else { "green" };
+    json!({
+        "entry": entry,
+        "input": prompt,
+        "sessionId": session_id,
+        "metadata": {
+            "role": role,
+            "agent_id": agent_id,
+            "lane": lane,
+            "source": "invariagate",
+            "context": context,
+        }
+    })
+}
+
 pub async fn run_omega_turn(
     data_dir: &Path,
     role: &str,
@@ -1231,18 +1307,9 @@ pub async fn run_omega_turn(
         .build()
         .map_err(|e| format!("Failed to build Omega HTTP client: {}", e))?;
 
-    // Match real Omega 1.17.1 StudioEntryRunRequest schema (additionalProperties: false, required: ["input"])
+    // Match real Omega 1.17.1 StudioEntryRunRequest schema (Green -> "agent", Amber -> "workflow")
     let body = if cfg.omega_chat_path.starts_with("/studio/v1") {
-        json!({
-            "input": prompt,
-            "sessionId": session_id,
-            "metadata": {
-                "role": role,
-                "agent_id": &agent_id,
-                "source": "invariagate",
-                "context": context,
-            }
-        })
+        build_omega_studio_payload(prompt, session_id, role, &agent_id, &context)
     } else {
         json!({
             "agent_id": &agent_id,
@@ -1723,16 +1790,7 @@ where
     }
     let (client, base, key) = omega_client_and_auth(data_dir)?;
     let url = format!("{}/studio/v1/runs/stream", base);
-    let body = json!({
-        "input": prompt,
-        "sessionId": session_id,
-        "metadata": {
-            "role": role,
-            "agent_id": cfg.omega_agent_id,
-            "source": "invariagate",
-            "context": context
-        }
-    });
+    let body = build_omega_studio_payload(prompt, session_id, role, &cfg.omega_agent_id, &context);
 
     let t0 = Instant::now();
     let mut req = client
@@ -2068,6 +2126,22 @@ mod tests {
         assert_eq!(status.agent_id.as_deref(), Some("omega-agent"));
         assert_eq!(status.agent_model.as_deref(), Some("echo"));
         assert_eq!(status.workflow_id.as_deref(), Some("omega-agent-workflow"));
+    }
+
+    #[test]
+    fn classifies_omega_green_vs_amber_lanes() {
+        assert!(!omega_requires_approval("hi"));
+        assert!(!omega_requires_approval(
+            "TEST ONLY. Sort these fictional invoices by days overdue: A 10 days, B 2 days, C 40 days."
+        ));
+        assert!(omega_requires_approval(
+            "Issue a $250 refund for order ord_1004"
+        ));
+        assert!(omega_requires_approval("Grant admin role to user u_99"));
+        assert!(omega_requires_approval("Send email to customer@acme.com"));
+        assert!(omega_requires_approval(
+            "Delete account acct_42 permanently"
+        ));
     }
 
     #[test]

@@ -43,4 +43,6 @@ When all parallel Agent slots (`A1..A8`) are busy, excess events wait safely in 
 ## 3. Runtime Note: InvariaGate Native vs Omega
 
 - **InvariaGate Native (Rust)** enforces Green / Amber / Red routing directly: harmless work finishes automatically, risky work parks in **Approval Queue**, and attacks are hard-blocked.
-- **Omega (`1.17.1`)** uses its generated workflow scaffold, which currently places an `approval` checkpoint node after turns (`status: waiting`) until approved or rejected via **Approve & Continue** / **Reject**.
+- **Omega (`1.17.1`)** now uses the exact same deterministic **Green / Amber** router (`omega_requires_approval()` in `src-tauri/src/runtime_config.rs`):
+  - **Green lane** (greetings, Q&A, sorting, read-only lookups) routes to **`entry: "agent"`** and completes immediately with no approval pause.
+  - **Amber lane** (refunds, credits, payments, deletions, role/admin changes, account unlocks, outbound sends, ticket mutations) routes to **`entry: "workflow"`** and pauses at Omega's durable `approval` checkpoint until approved or rejected.
