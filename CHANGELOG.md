@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/RavinLabs/InvariaGate/compare/v0.9.1...v0.10.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** fix button contrast and build visual + syntax-colored PolicyRulesPanel ([648ab89](https://github.com/RavinLabs/InvariaGate/commit/648ab892e5b9adfaa3c51d3d7a1b5a5501875560f9f04e72e863ab401d42c04d))
+
+
+### Documentation
+
+* **changelog:** add v0.9.1 release notes [skip ci] ([205d8d2](https://github.com/RavinLabs/InvariaGate/commit/205d8d2eb650c9bf4de5b80b309164efc44098080fc8d87a169de3da9e217c6a))
+
 ## [0.9.1](https://github.com/RavinLabs/InvariaGate/compare/v0.9.0...v0.9.1) (2027-01-01)
 
 
