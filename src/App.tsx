@@ -51,6 +51,7 @@ import {
 import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
+import { AuditLedgerInspector } from "./components/AuditLedgerInspector";
 import { FutureAgiStackPanel } from "./components/FutureAgiStackPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
@@ -2174,37 +2175,21 @@ export default function App() {
               )}
 
               {activeTab === "ledger" && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-verified">
-                      {ledgerStatus?.message ?? "Ledger ready"}
-                    </span>
-                    <button
-                      onClick={() =>
-                        void api.verifyLedger().then((res) => {
-                          setLedgerStatus(res);
-                          pushToast(
-                            res.valid ? "success" : "error",
-                            res.valid ? "Chain Valid" : "Chain Tampered",
-                            res.message
-                          );
-                        })
-                      }
-                      className="rounded-lg border border-subtle px-2 py-0.5 text-[10px] hover:border-accent"
-                    >
-                      Verify
-                    </button>
-                  </div>
-                  {ledger.map((r) => (
-                    <div key={r.seq} className="glass-card rounded-xl p-2 font-mono text-[10px]">
-                      <div className="flex justify-between">
-                        <span className="text-accent">#{r.seq}</span>
-                        <span>{r.verdict}</span>
-                      </div>
-                      <div className="truncate text-muted">{r.record_hash}</div>
-                    </div>
-                  ))}
-                </div>
+                <AuditLedgerInspector
+                  ledger={ledger}
+                  ledgerStatus={ledgerStatus}
+                  onVerify={() => {
+                    void api.verifyLedger().then((res) => {
+                      setLedgerStatus(res);
+                      pushToast(
+                        res.valid ? "success" : "error",
+                        res.valid ? "Chain Valid" : "Chain Tampered",
+                        res.message
+                      );
+                    });
+                  }}
+                  onCopy={(label) => pushToast("info", "Copied", label)}
+                />
               )}
             </div>
           </motion.aside>
