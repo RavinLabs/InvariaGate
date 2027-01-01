@@ -229,7 +229,10 @@ function ToolTimelineRow({
   onToggle: (key: string) => void;
   nowMs: number;
 }) {
-  const isRunning = step.status === "running";
+  const isWaiting =
+    step.status === "waiting" ||
+    (step.status === "running" && (step.detail ?? "").toLowerCase().includes("status: waiting"));
+  const isRunning = step.status === "running" && !isWaiting;
   const liveMs = isRunning && step.started_at
     ? Math.max(0, nowMs - new Date(step.started_at).getTime())
     : step.latency_ms;
@@ -244,35 +247,39 @@ function ToolTimelineRow({
       <button
         type="button"
         onClick={() => onToggle(rowKey)}
-        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left font-mono text-[10px] transition ${
+        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left font-mono text-[10.5px] transition ${
           isRunning
-            ? "border-accent/45 bg-accent/5"
-            : step.status === "error"
-              ? "border-blocked/40 bg-blocked/5 hover:border-blocked/60"
-              : "border-subtle/70 bg-panel/70 hover:border-accent/40"
+            ? "bg-accent/8"
+            : isWaiting
+              ? "bg-amber-500/8 hover:bg-amber-500/12"
+              : step.status === "error"
+                ? "bg-blocked/8 hover:bg-blocked/12"
+                : "hover:bg-elevated/60"
         }`}
       >
         <span className="flex min-w-0 items-center gap-1.5 truncate text-primary">
           {isRunning ? (
             <Loader2 className="h-3 w-3 shrink-0 animate-spin text-accent" />
+          ) : isWaiting ? (
+            <AlertCircle className="h-3 w-3 shrink-0 text-amber-500" />
           ) : step.status === "ok" ? (
             <CheckCircle2 className="h-3 w-3 shrink-0 text-verified" />
           ) : (
             <AlertCircle className="h-3 w-3 shrink-0 text-blocked" />
           )}
           <span className={isRunning ? "ig-shimmer-text font-semibold" : "text-muted"}>
-            {getVerb(step)}
+            {isWaiting ? "Paused" : getVerb(step)}
           </span>
-          <span className="truncate font-semibold">{step.title}</span>
+          <span className="truncate font-medium">{step.title}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5 text-[9px] text-muted">
+        <span className="flex shrink-0 items-center gap-1.5 text-[9.5px] text-muted">
           {step.started_at && (
-            <span className="hidden opacity-75 sm:inline">{fmtTime(step.started_at)}</span>
+            <span className="hidden opacity-70 sm:inline">{fmtTime(step.started_at)}</span>
           )}
-          <span className={isRunning ? "font-semibold text-accent" : ""}>
-            {fmtDuration(liveMs)}
+          <span className={isRunning ? "font-semibold text-accent" : isWaiting ? "text-amber-500" : ""}>
+            {isWaiting ? "waiting" : fmtDuration(liveMs)}
           </span>
-          {expanded ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+          {expanded ? <ChevronDown className="h-2.5 w-2.5 opacity-70" /> : <ChevronRight className="h-2.5 w-2.5 opacity-70" />}
         </span>
       </button>
       <AnimatePresence initial={false}>
@@ -284,13 +291,13 @@ function ToolTimelineRow({
             transition={{ duration: 0.16 }}
             className="overflow-hidden"
           >
-            <div className="mt-1 space-y-1.5 rounded-lg border border-subtle/80 bg-canvas/80 p-2">
+            <div className="ml-4 mt-0.5 space-y-1 border-l border-subtle/60 pl-3 py-1">
               {step.args_preview && step.args_preview !== "{}" && (
-                <div className="font-mono text-[9px] text-muted">
+                <div className="font-mono text-[9.5px] text-muted">
                   <span className="font-semibold text-primary">args:</span> {step.args_preview}
                 </div>
               )}
-              <pre className="max-h-40 overflow-auto rounded-md border border-slate-700/80 bg-slate-900 p-2 font-mono text-[9px] leading-relaxed text-slate-100">
+              <pre className="max-h-40 overflow-auto rounded-md bg-elevated/45 px-2.5 py-1.5 font-mono text-[9.5px] leading-relaxed text-primary/85">
                 {step.detail || (isRunning ? "Waiting for tool result..." : "No output")}
               </pre>
             </div>
@@ -987,16 +994,16 @@ export function OpenUiChatPanel({
               transition={{ duration: 0.18 }}
               className={
                 msg.role === "user"
-                  ? "ml-6 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] text-primary"
+                  ? "ml-auto w-fit max-w-[78%] rounded-2xl rounded-br-md bg-accent/12 px-3.5 py-2 text-[12px] text-primary"
                   : "space-y-2"
               }
             >
               {msg.role === "user" ? (
                 <div>
-                  <div>{msg.text}</div>
-                  <div className="mt-1 flex items-center gap-2 font-mono text-[9px] text-muted">
+                  <div className="whitespace-pre-wrap break-words leading-relaxed">{msg.text}</div>
+                  <div className="mt-0.5 flex items-center justify-end gap-2 font-mono text-[9px] text-muted/80">
                     <span>{fmtTime(msg.createdAt)}</span>
-                    {msg.traceId && <span>· case: {msg.traceId.slice(0, 12)}</span>}
+                    {msg.traceId && <span>· {msg.traceId.slice(0, 12)}</span>}
                   </div>
                 </div>
               ) : (
