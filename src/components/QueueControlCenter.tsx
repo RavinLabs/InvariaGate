@@ -374,22 +374,65 @@ export function QueueControlCenter({
         )}
       </AnimatePresence>
 
-      {/* 4. Compact 2x2 Parallel Agents Grid */}
-      <div className="glass-card flex flex-col gap-2 rounded-2xl p-3">
-        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
-          <span className="flex items-center gap-1.5">
-            <Cpu className="h-3 w-3 text-accent" /> Agents
-          </span>
-          <span className="font-mono text-primary">
-            {activeWorkers.length}/{maxWorkers}
-          </span>
+      {/* 4. Engineering Agent Pool Grid (4-across: 1 row for 4, 2 compact rows for 8) */}
+      <div className="glass-card flex flex-col gap-2.5 rounded-2xl p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <Cpu className="h-3.5 w-3.5 text-accent" />
+            <span>Agent Pool</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-subtle/50 sm:block">
+              <div
+                className="h-full rounded-full bg-accent transition-all duration-300"
+                style={{
+                  width: `${Math.min(100, (activeWorkers.length / Math.max(1, maxWorkers)) * 100)}%`
+                }}
+              />
+            </div>
+            <span className="font-mono text-[10px] text-primary">
+              <span className={activeWorkers.length > 0 ? "font-bold text-accent" : "text-muted"}>
+                {activeWorkers.length}
+              </span>
+              <span className="text-muted">/{maxWorkers} active</span>
+            </span>
+          </div>
         </div>
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {Array.from({ length: maxWorkers }, (_, idx) => {
             const slotNum = idx + 1;
             const active = activeWorkers.find((w) => w.slot === slotNum);
             const last = slotHistory[slotNum];
             const isSelected = selectedSlot === slotNum;
+            const statusCode = active
+              ? "RUN"
+              : last
+                ? last.verdict === "VERIFIED"
+                  ? "OK"
+                  : last.verdict === "ERROR"
+                    ? "ERR"
+                    : "HELD"
+                : "IDLE";
+            const statusClass = active
+              ? "bg-accent/15 text-accent border-accent/40"
+              : last
+                ? last.verdict === "VERIFIED"
+                  ? "bg-verified/15 text-verified border-verified/40"
+                  : last.verdict === "ERROR"
+                    ? "bg-mismatch/15 text-mismatch border-mismatch/40"
+                    : "bg-blocked/15 text-blocked border-blocked/40"
+                : "bg-elevated/60 text-muted/80 border-subtle";
+            const topBarClass = active
+              ? "bg-accent"
+              : last
+                ? last.verdict === "VERIFIED"
+                  ? "bg-verified"
+                  : last.verdict === "ERROR"
+                    ? "bg-mismatch"
+                    : "bg-blocked"
+                : "bg-transparent";
+
             return (
               <motion.div
                 key={slotNum}
@@ -408,45 +451,62 @@ export function QueueControlCenter({
                   }
                 }}
                 title={`Inspect Agent #${slotNum} tool chain & graph`}
-                className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] transition ${
+                className={`relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-2.5 text-left transition ${
                   isSelected ? "ring-2 ring-accent/55 " : ""
                 }${
                   active
-                    ? "border-accent/50 bg-accent/10"
+                    ? "border-accent/50 bg-accent/8"
                     : last
                       ? last.verdict === "VERIFIED"
                         ? "border-verified/35 bg-verified/5 hover:border-verified/60"
-                        : "border-blocked/35 bg-blocked/5 hover:border-blocked/60"
-                      : "border-subtle/70 bg-canvas/45 text-muted hover:border-accent/40"
+                        : last.verdict === "ERROR"
+                          ? "border-mismatch/35 bg-mismatch/5 hover:border-mismatch/60"
+                          : "border-blocked/40 bg-blocked/6 hover:border-blocked/65"
+                      : "border-subtle/70 bg-canvas/35 hover:border-accent/35 hover:bg-canvas/60"
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      active
-                        ? "ig-live-dot bg-accent"
-                        : last
-                          ? last.verdict === "VERIFIED"
-                            ? "bg-verified"
-                            : "bg-blocked"
-                          : "bg-muted/35"
-                    }`}
-                  />
-                  <span className="truncate whitespace-nowrap font-medium text-primary">
-                    {active
-                      ? active.job.title
-                      : last
-                        ? last.title
-                        : `Agent #${slotNum}`}
+                <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-0.5 ${topBarClass}`} />
+
+                {/* Top row: permanent Slot ID + Status Badge */}
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold text-primary">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        active
+                          ? "ig-live-dot bg-accent"
+                          : last
+                            ? last.verdict === "VERIFIED"
+                              ? "bg-verified"
+                              : last.verdict === "ERROR"
+                                ? "bg-mismatch"
+                                : "bg-blocked"
+                            : "bg-muted/35"
+                      }`}
+                    />
+                    A{slotNum}
+                  </span>
+                  <span className={`rounded border px-1.5 py-0.5 font-mono text-[8.5px] font-bold ${statusClass}`}>
+                    {statusCode}
                   </span>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="whitespace-nowrap font-mono text-[9px] text-muted">
+
+                {/* Middle row: task title or quiet idle state */}
+                <div
+                  className={`mt-1.5 truncate text-[10.5px] leading-tight ${
+                    active || last ? "font-medium text-primary" : "text-muted/70"
+                  }`}
+                >
+                  {active ? active.job.title : last ? last.title : "Ready for job"}
+                </div>
+
+                {/* Bottom row: elapsed / latency + stop control */}
+                <div className="mt-2 flex items-center justify-between gap-1 font-mono text-[9px] text-muted">
+                  <span>
                     {active
-                      ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s`
+                      ? `${(Math.max(0, nowTs - active.startedAt) / 1000).toFixed(1)}s`
                       : last
-                        ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
-                        : "Idle"}
+                        ? `${last.latencyMs}ms`
+                        : "standby"}
                   </span>
                   {active && (
                     <button
@@ -456,9 +516,9 @@ export function QueueControlCenter({
                         void interruptSlot(active.job.id, active.job.title);
                       }}
                       title="Interrupt this agent job & record checkpoint"
-                      className="flex h-5 w-5 items-center justify-center rounded-md border border-blocked/40 bg-blocked/15 text-blocked transition hover:bg-blocked/25"
+                      className="flex h-4 w-4 items-center justify-center rounded border border-blocked/40 bg-blocked/15 text-blocked transition hover:bg-blocked/25"
                     >
-                      <Square className="h-2.5 w-2.5 fill-current" />
+                      <Square className="h-2 w-2 fill-current" />
                     </button>
                   )}
                 </div>
