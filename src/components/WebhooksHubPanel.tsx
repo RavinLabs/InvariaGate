@@ -16,7 +16,7 @@ import { WebhooksSettingsPanel } from "./WebhooksSettingsPanel";
 type HubTab = "inbound" | "outbound" | "channels" | "storage";
 
 interface Props {
-  onToast: (kind: "info" | "success" | "error", title: string, detail?: string) => void;
+  onToast: (kind: "info" | "success" | "error" | "warning", title: string, detail?: string) => void;
 }
 
 const TABS: Array<{
