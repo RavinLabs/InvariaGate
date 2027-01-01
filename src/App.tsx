@@ -39,7 +39,9 @@ import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import { HitlInspectorCard } from "./components/HitlInspectorCard";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
+import { InboundGatewayPanel } from "./components/InboundGatewayPanel";
 import { LiveInboxRail } from "./components/LiveInboxRail";
+import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import {
   LoginPage,
@@ -51,12 +53,14 @@ import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
 import { AuditLedgerInspector } from "./components/AuditLedgerInspector";
 import { FutureAgiStackPanel } from "./components/FutureAgiStackPanel";
-import { WebhooksHubPanel } from "./components/WebhooksHubPanel";
+import { PolicyRulesPanel } from "./components/PolicyRulesPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
+import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
 import { SystemHealthPage } from "./components/SystemHealthPage";
 import { ToolsExplorerPage } from "./components/ToolsExplorerPage";
 import { WorkflowsPage } from "./components/WorkflowsPage";
+import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
   type ActiveWorkerJob,
@@ -1522,7 +1526,7 @@ export default function App() {
                         : settingsTab === "integrations"
                           ? "Multi-Company Tenants & SaaS Connectors"
                           : settingsTab === "webhooks"
-                            ? "Webhooks, Channels & Storage"
+                            ? "Signed Webhooks (HMAC-SHA256)"
                             : settingsTab === "security"
                               ? "Security Gateway, Kill Switch & Regression"
                               : settingsTab === "policy"
@@ -1594,7 +1598,12 @@ export default function App() {
                   )}
 
                   {settingsTab === "webhooks" && (
-                    <WebhooksHubPanel onToast={pushToast} />
+                    <>
+                      <InboundGatewayPanel onToast={pushToast} />
+                      <WebhooksSettingsPanel onToast={pushToast} />
+                      <ReplyChannelsPanel onToast={pushToast} />
+                      <CloudStoragePanel onToast={pushToast} />
+                    </>
                   )}
 
                   {settingsTab === "security" && (
@@ -1602,31 +1611,17 @@ export default function App() {
                   )}
 
                   {settingsTab === "policy" && (
-                    <div className="flex h-full flex-col gap-3">
-                      <div className="flex items-center justify-between text-[11px] text-muted">
-                        <span>Rules enforced outside the LLM context by Rust.</span>
-                        <span className="font-mono">hash: {policyHash.slice(0, 16)}...</span>
-                      </div>
-                      <textarea
-                        value={policyText}
-                        onChange={(e) => setPolicyText(e.target.value)}
-                        rows={16}
-                        className="w-full flex-1 rounded-xl border border-subtle bg-canvas p-3 font-mono text-[11px] outline-none focus:border-accent"
-                      />
-                      <div>
-                        <button
-                          onClick={() =>
-                            void api.updatePolicy(policyText).then((res) => {
-                              setPolicyHash(res.hash);
-                              pushToast("success", "Policy Saved", res.hash.slice(0, 12));
-                            })
-                          }
-                          className="rounded-xl bg-verified px-5 py-2 font-semibold text-canvas hover:bg-verified/90"
-                        >
-                          Validate &amp; Save Policy
-                        </button>
-                      </div>
-                    </div>
+                    <PolicyRulesPanel
+                      policyText={policyText}
+                      policyHash={policyHash}
+                      onChange={setPolicyText}
+                      onSave={async () => {
+                        const res = await api.updatePolicy(policyText);
+                        setPolicyHash(res.hash);
+                        pushToast("success", "Policy Saved", res.hash.slice(0, 12));
+                      }}
+                      onCopy={(label) => pushToast("info", "Copied", label)}
+                    />
                   )}
 
                   {settingsTab === "data" && (

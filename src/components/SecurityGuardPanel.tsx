@@ -390,7 +390,7 @@ export function SecurityGuardPanel({ onToast }: Props) {
           <button
             onClick={runSuite}
             disabled={runningSuite}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
           >
             <Play className="h-3.5 w-3.5" />
             {runningSuite ? "Running..." : "Run Suite"}
@@ -449,7 +449,7 @@ export function SecurityGuardPanel({ onToast }: Props) {
             <button
               onClick={buildCompliance}
               disabled={loadingCompliance}
-              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/25"
+              className="rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
             >
               {loadingCompliance ? "Verifying..." : "Verify & Build Report"}
             </button>
