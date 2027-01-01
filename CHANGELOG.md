@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.2](https://github.com/RavinLabs/InvariaGate/compare/v0.7.1...v0.7.2) (2027-01-01)
+
+
+### Refactors
+
+* **ui:** rename Worker slot labels to Agent [#1](https://github.com/RavinLabs/InvariaGate/issues/1)..#N and Queue & Agents ([a46c73b](https://github.com/RavinLabs/InvariaGate/commit/a46c73b33f9055867dafe427b1ddfe719fd02b29af8d2b0b9c66b1eda99adc49))
+
+
+### Documentation
+
+* **changelog:** add v0.7.1 release notes [skip ci] ([7b3d43c](https://github.com/RavinLabs/InvariaGate/commit/7b3d43ce74d79e96759819aff69fcbde3559f47155d595af974eedc0282953ed))
+
 ## [0.7.1](https://github.com/RavinLabs/InvariaGate/compare/v0.7.0...v0.7.1) (2027-01-01)
 
 
