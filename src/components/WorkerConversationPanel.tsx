@@ -227,6 +227,14 @@ export function WorkerConversationPanel({
       setItems(rebuilt);
       // Auto-collapse work trace when finished so final answer stands clean
       setWorkOpen(false);
+    } else {
+      // Idle slot selected: clear stale items/errors from whichever slot was previously viewed
+      setItems([]);
+      setErrorMsg(null);
+      setOpenGroups({});
+      setOpenThoughts({});
+      setOpenTools({});
+      setWorkOpen(true);
     }
   }, [slot, jobId, isRunning, result]);
 
