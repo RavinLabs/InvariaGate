@@ -39,9 +39,7 @@ import { ComposerModelPicker } from "./components/ComposerModelPicker";
 import { DatabaseConnectionsPanel } from "./components/DatabaseConnectionsPanel";
 import { HitlInspectorCard } from "./components/HitlInspectorCard";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
-import { InboundGatewayPanel } from "./components/InboundGatewayPanel";
 import { LiveInboxRail } from "./components/LiveInboxRail";
-import { CloudStoragePanel } from "./components/CloudStoragePanel";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import {
   LoginPage,
@@ -54,13 +52,12 @@ import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
 import { AuditLedgerInspector } from "./components/AuditLedgerInspector";
 import { FutureAgiStackPanel } from "./components/FutureAgiStackPanel";
 import { PolicyRulesPanel } from "./components/PolicyRulesPanel";
+import { WebhooksHubPanel } from "./components/WebhooksHubPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
-import { ReplyChannelsPanel } from "./components/ReplyChannelsPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
 import { SystemHealthPage } from "./components/SystemHealthPage";
 import { ToolsExplorerPage } from "./components/ToolsExplorerPage";
 import { WorkflowsPage } from "./components/WorkflowsPage";
-import { WebhooksSettingsPanel } from "./components/WebhooksSettingsPanel";
 import {
   QueueControlCenter,
   type ActiveWorkerJob,
@@ -1526,7 +1523,7 @@ export default function App() {
                         : settingsTab === "integrations"
                           ? "Multi-Company Tenants & SaaS Connectors"
                           : settingsTab === "webhooks"
-                            ? "Signed Webhooks (HMAC-SHA256)"
+                            ? "Webhooks, Channels & Storage"
                             : settingsTab === "security"
                               ? "Security Gateway, Kill Switch & Regression"
                               : settingsTab === "policy"
@@ -1598,12 +1595,7 @@ export default function App() {
                   )}
 
                   {settingsTab === "webhooks" && (
-                    <>
-                      <InboundGatewayPanel onToast={pushToast} />
-                      <WebhooksSettingsPanel onToast={pushToast} />
-                      <ReplyChannelsPanel onToast={pushToast} />
-                      <CloudStoragePanel onToast={pushToast} />
-                    </>
+                    <WebhooksHubPanel onToast={pushToast} />
                   )}
 
                   {settingsTab === "security" && (
