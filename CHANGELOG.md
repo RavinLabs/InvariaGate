@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/RavinLabs/InvariaGate/compare/v0.10.1...v0.11.0) (2027-01-01)
+
+
+### Features
+
+* **polish:** add local eval reports, fi.alk.evals UI, slim Queue & Agents layout, 6 OpenGround actions, and skip redundant omega init ([05fc9fe](https://github.com/RavinLabs/InvariaGate/commit/05fc9fe309dd1aefa2f8c86a5af1192616420f77a75bfabbfd692a2c9e743504))
+
+
+### Documentation
+
+* **changelog:** add v0.10.1 release notes [skip ci] ([44e13e1](https://github.com/RavinLabs/InvariaGate/commit/44e13e1cd003fd37b45157099cc757bdd7c320acb0d1fe2e08c18abd4a25a509))
+
 ## [0.10.1](https://github.com/RavinLabs/InvariaGate/compare/v0.10.0...v0.10.1) (2027-01-01)
 
 
