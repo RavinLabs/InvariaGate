@@ -1036,10 +1036,10 @@ export default function App() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Zap className="h-3.5 w-3.5 text-accent" />
+                    <Zap className="h-3.5 w-3.5 text-amber-500" />
                     <span>MCP Marketplace</span>
                   </span>
-                  <span className="rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">
+                  <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-500">
                     SDK
                   </span>
                 </button>
@@ -1062,10 +1062,10 @@ export default function App() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Sparkles className="h-3.5 w-3.5 text-accent" />
+                    <Sparkles className="h-3.5 w-3.5 text-fuchsia-500" />
                     <span>OpenGround</span>
                   </span>
-                  <span className="rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">
+                  <span className="rounded-md border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 py-0.5 font-mono text-[9px] text-fuchsia-500">
                     LIVE
                   </span>
                 </button>
@@ -1088,10 +1088,10 @@ export default function App() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Layers className="h-3.5 w-3.5 text-accent" />
+                    <Layers className="h-3.5 w-3.5 text-indigo-500" />
                     <span>Future AGI</span>
                   </span>
-                  <span className="rounded-md border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-muted">
+                  <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[9px] text-indigo-500">
                     5
                   </span>
                 </button>
