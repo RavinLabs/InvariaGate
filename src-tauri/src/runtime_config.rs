@@ -1672,6 +1672,14 @@ pub async fn omega_memory_records(data_dir: &Path) -> Result<Value, String> {
     omega_json_get(data_dir, "/studio/v1/memory/records").await
 }
 
+pub async fn omega_run_memory(data_dir: &Path, run_id: &str) -> Result<Value, String> {
+    let rid = run_id.trim();
+    if rid.is_empty() {
+        return Err("run_id is required.".to_string());
+    }
+    omega_json_get(data_dir, &format!("/studio/v1/runs/{}/memory", rid)).await
+}
+
 pub async fn omega_memory_blocks(data_dir: &Path) -> Result<Value, String> {
     omega_json_get(data_dir, "/studio/v1/memory/blocks").await
 }

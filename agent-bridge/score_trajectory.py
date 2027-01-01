@@ -1,13 +1,21 @@
-"""Score an agent tool trajectory using Future AGI's Agent Learning Kit (trajectory_match).
+"""Score an agent tool trajectory or run a real local Agent Learning Kit eval.
 
 Reads JSON from stdin:
+  Trajectory mode (default, instant & deterministic):
   {
     "actual": ["omega.input", "search_docs"],
     "expected": ["omega.input", "search_docs"],
     "mode": "strict" | "unordered" | "subset" | "superset"
   }
 
-Writes a structured JSON result to stdout. Never fakes SDK availability.
+  Agent Learning Kit eval mode (invokes fi.alk.evals when "metric" is provided):
+  {
+    "metric": "contains" | "equals" | "regex" | "is_json" | "bleu_score" | "rouge_score" | "levenshtein_similarity",
+    "output": "agent response text",
+    "expected_output": "expected text or keyword"
+  }
+
+Writes a structured JSON result to stdout. Never fakes SDK availability or which scorer ran.
 """
 
 from __future__ import annotations
@@ -56,33 +64,106 @@ def local_trajectory_match(actual: list[str], expected: list[str], mode: str) ->
     }
 
 
+def detect_sdk() -> tuple[bool, str | None]:
+    try:
+        import importlib.metadata as importlib_metadata
+
+        return True, importlib_metadata.version("agent-learning-kit")
+    except Exception:
+        return False, None
+
+
+def run_alk_metric(
+    metric: str,
+    output_text: str,
+    expected_output: str,
+    extra_config: dict | None = None,
+) -> dict:
+    from fi.alk.evals import evaluate
+
+    kwargs: dict = {"output": output_text}
+    if expected_output:
+        if metric.lower() == "contains":
+            kwargs["keyword"] = expected_output
+        else:
+            kwargs["expected_output"] = expected_output
+    if extra_config:
+        kwargs.update(extra_config)
+    res = evaluate(metric, **kwargs)
+    score = getattr(res, "score", None)
+    passed = getattr(res, "passed", None)
+    reason = getattr(res, "reason", None)
+    return {
+        "ok": True,
+        "metric": metric,
+        "score": score,
+        "passed": passed,
+        "reason": str(reason) if reason is not None else None,
+        "scorer": "fi.alk.evals.evaluate",
+    }
+
+
 def main() -> None:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
-        actual = [str(x) for x in payload.get("actual", [])]
-        expected = [str(x) for x in payload.get("expected", [])]
-        mode = str(payload.get("mode", "strict"))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": f"Invalid input JSON: {exc}"}))
         sys.exit(1)
 
-    sdk_available = False
-    sdk_version = None
+    sdk_available, sdk_version = detect_sdk()
+
+    metric = str(payload.get("metric", "")).strip()
+    if metric:
+        if not sdk_available:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "error": "agent-learning-kit is not installed in this Python environment.",
+                        "sdk_available": False,
+                        "sdk_version": None,
+                    }
+                )
+            )
+            sys.exit(1)
+        try:
+            output_text = str(payload.get("output", ""))
+            expected_output = str(payload.get("expected_output", ""))
+            extra_config = payload.get("config") if isinstance(payload.get("config"), dict) else None
+            res = run_alk_metric(metric, output_text, expected_output, extra_config)
+            res.update({"sdk_available": True, "sdk_version": sdk_version})
+            print(json.dumps(res))
+            return
+        except Exception as exc:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "metric": metric,
+                        "error": str(exc),
+                        "sdk_available": True,
+                        "sdk_version": sdk_version,
+                        "scorer": "fi.alk.evals.evaluate",
+                    }
+                )
+            )
+            sys.exit(1)
+
     try:
-        import importlib.metadata as importlib_metadata
+        actual = [str(x) for x in payload.get("actual", [])]
+        expected = [str(x) for x in payload.get("expected", [])]
+        mode = str(payload.get("mode", "strict"))
+        result = local_trajectory_match(actual, expected, mode)
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        sys.exit(1)
 
-        sdk_version = importlib_metadata.version("agent-learning-kit")
-        sdk_available = True
-    except Exception:
-        sdk_available = False
-
-    result = local_trajectory_match(actual, expected, mode)
     result.update(
         {
             "ok": True,
             "sdk_available": sdk_available,
             "sdk_version": sdk_version,
-            "scorer": "agent-learning-kit" if sdk_available else "local_trajectory_match",
+            "scorer": "local_trajectory_match",
         }
     )
     print(json.dumps(result))

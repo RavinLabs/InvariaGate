@@ -1493,6 +1493,11 @@ async fn runtime_omega_memory_records() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+async fn runtime_omega_run_memory(run_id: String) -> Result<serde_json::Value, String> {
+    runtime_config::omega_run_memory(&data_dir(), &run_id).await
+}
+
+#[tauri::command]
 async fn runtime_omega_memory_blocks() -> Result<serde_json::Value, String> {
     runtime_config::omega_memory_blocks(&data_dir()).await
 }
@@ -1793,6 +1798,7 @@ pub fn run() {
             traject_find_divergence,
             traject_score_with_learning_kit,
             runtime_omega_memory_records,
+            runtime_omega_run_memory,
             runtime_omega_memory_blocks,
             runtime_omega_memory_erase,
             runtime_stop_builtin_omega,

@@ -286,6 +286,8 @@ export const api = {
     }),
   runtimeOmegaMemoryRecords: () =>
     invoke<Record<string, unknown>>("runtime_omega_memory_records"),
+  runtimeOmegaRunMemory: (runId: string) =>
+    invoke<Record<string, unknown>>("runtime_omega_run_memory", { runId }),
   runtimeOmegaMemoryBlocks: () =>
     invoke<Record<string, unknown>>("runtime_omega_memory_blocks"),
   runtimeOmegaMemoryErase: (params: {

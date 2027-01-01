@@ -37,6 +37,7 @@ export function OmegaStudioDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [memoryRecords, setMemoryRecords] = useState<Record<string, unknown> | null>(null);
+  const [runMemory, setRunMemory] = useState<Record<string, unknown> | null>(null);
   const [memoryBlocks, setMemoryBlocks] = useState<Record<string, unknown> | null>(null);
   const [threadsData, setThreadsData] = useState<Record<string, unknown> | null>(null);
   const [trajectories, setTrajectories] = useState<TrajectSummary[]>([]);
@@ -54,12 +55,14 @@ export function OmegaStudioDrawer({
     setError(null);
     try {
       if (target === "memory") {
-        const [rec, blk] = await Promise.all([
+        const [rec, blk, rm] = await Promise.all([
           api.runtimeOmegaMemoryRecords(),
-          api.runtimeOmegaMemoryBlocks()
+          api.runtimeOmegaMemoryBlocks(),
+          activeRunId ? api.runtimeOmegaRunMemory(activeRunId).catch(() => null) : Promise.resolve(null)
         ]);
         setMemoryRecords(rec);
         setMemoryBlocks(blk);
+        setRunMemory(rm);
       } else if (target === "threads") {
         const th = await api.runtimeOmegaListThreads();
         setThreadsData(th);
@@ -223,22 +226,34 @@ export function OmegaStudioDrawer({
               Querying live Omega server...
             </div>
           ) : tab === "memory" ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
-                <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
-                  Memory Records
+            <div className="space-y-2">
+              {activeRunId && (
+                <div className="rounded-lg border border-accent/30 bg-canvas/70 p-2">
+                  <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-accent">
+                    Per-Run Memory ({activeRunId.slice(0, 20)}...)
+                  </div>
+                  <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                    {JSON.stringify(runMemory ?? { records: [] }, null, 2)}
+                  </pre>
                 </div>
-                <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
-                  {JSON.stringify(memoryRecords ?? { records: [] }, null, 2)}
-                </pre>
-              </div>
-              <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
-                <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
-                  Memory Blocks
+              )}
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
+                  <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                    Global Memory Store
+                  </div>
+                  <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                    {JSON.stringify(memoryRecords ?? { records: [] }, null, 2)}
+                  </pre>
                 </div>
-                <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
-                  {JSON.stringify(memoryBlocks ?? { blocks: [] }, null, 2)}
-                </pre>
+                <div className="rounded-lg border border-subtle bg-canvas/70 p-2">
+                  <div className="mb-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted">
+                    Memory Blocks
+                  </div>
+                  <pre className="max-h-40 overflow-auto font-mono text-[10px] text-primary/85">
+                    {JSON.stringify(memoryBlocks ?? { blocks: [] }, null, 2)}
+                  </pre>
+                </div>
               </div>
             </div>
           ) : tab === "threads" ? (
