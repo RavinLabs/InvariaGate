@@ -597,102 +597,256 @@ fn strip_openui_fence(text: &str) -> String {
     trimmed.to_string()
 }
 
-/// Deterministic fallback converter: transforms ANY plain text / markdown bullets into crisp OpenUI Lang.
-/// Ensures the OpenUI chat output ALWAYS renders via @openuidev/react-lang <Renderer>, never raw markdown.
+fn clean_md_inline(s: &str) -> String {
+    s.replace("**", "").replace('`', "").trim().to_string()
+}
+
+fn split_title_detail(item: &str) -> (String, String) {
+    let cleaned = clean_md_inline(item);
+    if let Some((k, v)) = cleaned.split_once(':') {
+        let kt = k.trim();
+        let vt = v.trim();
+        if !kt.is_empty() && kt.len() <= 56 && !vt.is_empty() {
+            return (kt.to_string(), vt.to_string());
+        }
+    }
+    for sep in [" — ", " – ", " - "] {
+        if let Some((k, v)) = cleaned.split_once(sep) {
+            let kt = k.trim();
+            let vt = v.trim();
+            if !kt.is_empty() && kt.len() <= 56 && !vt.is_empty() {
+                return (kt.to_string(), vt.to_string());
+            }
+        }
+    }
+    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    if words.len() > 4 {
+        let title = words[..3].join(" ");
+        (title, cleaned)
+    } else {
+        (cleaned, String::new())
+    }
+}
+
+fn is_md_separator_row(line: &str) -> bool {
+    let trimmed = line.trim();
+    if !trimmed.contains('-') || !trimmed.contains('|') {
+        return false;
+    }
+    trimmed
+        .chars()
+        .all(|c| c == '|' || c == '-' || c == ':' || c.is_whitespace())
+}
+
+fn parse_md_table_row(line: &str) -> Vec<String> {
+    let trimmed = line.trim().trim_matches('|');
+    trimmed
+        .split('|')
+        .map(|cell| clean_md_inline(cell))
+        .collect()
+}
+
+fn is_numbered_list_item(line: &str) -> Option<&str> {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i > 0
+        && i + 1 < bytes.len()
+        && (bytes[i] == b'.' || bytes[i] == b')')
+        && bytes[i + 1] == b' '
+    {
+        Some(line[i + 2..].trim())
+    } else {
+        None
+    }
+}
+
+/// Deterministic fallback converter: transforms ANY plain text / markdown (headings, tables,
+/// bullets, numbered lists, prose) into crisp OpenUI Lang.
+/// Ensures the OpenUI chat output ALWAYS renders cleanly via @openuidev/react-lang <Renderer>.
 pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
     let cleaned = strip_openui_fence(raw);
     if looks_like_openui_lang(&cleaned) {
         return cleaned;
     }
 
+    let mut hero_title: Option<String> = None;
+    let mut hero_intro: Vec<String> = Vec::new();
     let mut bullets: Vec<(String, String)> = Vec::new();
-    let mut prose_lines: Vec<String> = Vec::new();
+    let mut table_facts: Vec<(String, String)> = Vec::new();
+    let mut extra_notes: Vec<String> = Vec::new();
+    let mut in_table = false;
+    let mut table_header_seen = false;
 
-    for line in cleaned.lines() {
-        let t = line.trim();
+    for raw_line in cleaned.lines() {
+        let t = raw_line.trim();
         if t.is_empty() {
+            in_table = false;
+            table_header_seen = false;
             continue;
         }
+        // Skip markdown horizontal rules
+        if t == "---" || t == "***" || t == "___" {
+            in_table = false;
+            table_header_seen = false;
+            continue;
+        }
+        // Markdown table rows
+        if t.starts_with('|') && t.ends_with('|') && t.matches('|').count() >= 2 {
+            if is_md_separator_row(t) {
+                in_table = true;
+                continue;
+            }
+            let cells = parse_md_table_row(t);
+            if !in_table && !table_header_seen {
+                table_header_seen = true;
+                in_table = true;
+                continue;
+            }
+            if cells.len() >= 2 && !cells[0].is_empty() {
+                table_facts.push((cells[0].clone(), cells[1..].join(" · ")));
+            }
+            continue;
+        }
+        in_table = false;
+        table_header_seen = false;
+
+        // Markdown headings become crisp section titles (never dumped into hero subtitle)
+        if t.starts_with('#') {
+            let heading = clean_md_inline(t.trim_start_matches('#').trim());
+            if !heading.is_empty() && hero_title.is_none() && hero_intro.is_empty() {
+                hero_title = Some(heading);
+            }
+            continue;
+        }
+
+        // Bullet or numbered list items
         let is_bullet = t.starts_with("- ") || t.starts_with("* ") || t.starts_with("• ");
         if is_bullet {
             let item = t[2..].trim();
-            // Extract **Title**: detail if present
-            let clean_item = item.replace("**", "");
-            if let Some((k, v)) = clean_item.split_once(':') {
-                bullets.push((k.trim().to_string(), v.trim().to_string()));
-            } else {
-                bullets.push(("Detail".to_string(), clean_item));
+            if !item.is_empty() {
+                bullets.push(split_title_detail(item));
             }
+            continue;
+        }
+        if let Some(num_item) = is_numbered_list_item(t) {
+            if !num_item.is_empty() {
+                bullets.push(split_title_detail(num_item));
+            }
+            continue;
+        }
+
+        // Regular prose
+        let plain = clean_md_inline(t);
+        if plain.is_empty() {
+            continue;
+        }
+        if hero_intro.len() < 2
+            && plain.len() <= 240
+            && bullets.is_empty()
+            && table_facts.is_empty()
+        {
+            hero_intro.push(plain);
         } else {
-            prose_lines.push(t.replace("**", ""));
+            extra_notes.push(plain);
         }
     }
 
-    let mut lines: Vec<String> = Vec::new();
-    let mut children: Vec<String> = Vec::new();
+    let final_title = hero_title
+        .or_else(|| {
+            let hint = clean_md_inline(headline_hint);
+            if !hint.is_empty() && hint.len() <= 80 {
+                Some(hint)
+            } else {
+                None
+            }
+        })
+        .or_else(|| {
+            if !hero_intro.is_empty() && hero_intro[0].len() <= 72 {
+                Some(hero_intro.remove(0))
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| "InvariaGate Response".to_string());
 
-    let hero_title = if !prose_lines.is_empty() && prose_lines[0].len() <= 72 {
-        prose_lines.remove(0)
-    } else if !headline_hint.trim().is_empty() {
-        headline_hint.trim().to_string()
+    let hero_sub = if !hero_intro.is_empty() {
+        hero_intro.join(" ")
+    } else if !table_facts.is_empty() || !bullets.is_empty() {
+        format!(
+            "{} structured item(s) returned",
+            table_facts.len() + bullets.len()
+        )
     } else {
-        "InvariaGate Response".to_string()
+        String::new()
     };
 
-    let hero_sub = if !prose_lines.is_empty() {
-        prose_lines.join(" ")
-    } else if !bullets.is_empty() {
-        format!("{} verified item(s) returned", bullets.len())
-    } else {
-        "".to_string()
-    };
-
-    let tone = if cleaned.to_lowercase().contains("blocked")
-        || cleaned.to_lowercase().contains("tampered")
-        || cleaned.to_lowercase().contains("failed")
+    // Judge tone from the headline/intro ONLY so harmless bullet lists never trigger a red alert banner
+    let tone_haystack = format!("{} {}", final_title, hero_sub).to_lowercase();
+    let tone = if tone_haystack.contains("blocked")
+        || tone_haystack.contains("tampered")
+        || tone_haystack.contains("failed")
+        || tone_haystack.contains("error")
+        || tone_haystack.contains("refused")
     {
         "blocked"
-    } else if cleaned.to_lowercase().contains("hold")
-        || cleaned.to_lowercase().contains("escalat")
-        || cleaned.to_lowercase().contains("warning")
+    } else if tone_haystack.contains("approval required")
+        || tone_haystack.contains("escalat")
+        || tone_haystack.contains("paused")
+        || tone_haystack.contains("warning")
     {
         "warn"
-    } else if cleaned.to_lowercase().contains("valid")
-        || cleaned.to_lowercase().contains("passed")
-        || cleaned.to_lowercase().contains("verified")
+    } else if tone_haystack.contains("verified")
+        || tone_haystack.contains("passed")
+        || tone_haystack.contains("healthy")
     {
         "verified"
     } else {
         "info"
     };
 
+    let mut lines: Vec<String> = Vec::new();
+    let mut children: Vec<String> = Vec::new();
+
     children.push("hero".to_string());
     lines.push(format!(
         "hero = HeroBanner({}, {}, {}, \"LIVE\")",
-        esc_json(&hero_title),
+        esc_json(&final_title),
         esc_json(&hero_sub),
         esc_json(tone)
     ));
+
+    if !table_facts.is_empty() {
+        let facts_json = Value::Array(
+            table_facts
+                .iter()
+                .map(|(k, v)| json!({ "label": k, "value": v, "status": "info" }))
+                .collect(),
+        );
+        children.push("tools_facts".to_string());
+        lines.push(format!(
+            "tools_facts = FactList({})",
+            serde_json::to_string(&facts_json).unwrap_or_else(|_| "[]".into())
+        ));
+    }
 
     if !bullets.is_empty() {
         let items_json = Value::Array(
             bullets
                 .iter()
                 .map(|(k, v)| {
-                    let item_tone = if v.to_lowercase().contains("valid")
-                        || v.to_lowercase().contains("pass")
-                        || v.to_lowercase().contains("disabled")
-                        || v.to_lowercase().contains("ok")
-                    {
-                        "verified"
-                    } else if v.to_lowercase().contains("block")
-                        || v.to_lowercase().contains("fail")
-                        || v.to_lowercase().contains("tamper")
-                    {
-                        "blocked"
-                    } else {
-                        "info"
-                    };
+                    let vl = v.to_lowercase();
+                    let item_tone =
+                        if vl.contains("valid") || vl.contains("passed") || vl.contains("verified")
+                        {
+                            "verified"
+                        } else if vl.contains("refused") || vl.contains("tamper") {
+                            "blocked"
+                        } else {
+                            "info"
+                        };
                     json!({ "title": k, "detail": v, "tone": item_tone })
                 })
                 .collect(),
@@ -701,6 +855,14 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
         lines.push(format!(
             "insights = InsightList({})",
             serde_json::to_string(&items_json).unwrap_or_else(|_| "[]".into())
+        ));
+    }
+
+    if !extra_notes.is_empty() {
+        children.push("notes".to_string());
+        lines.push(format!(
+            "notes = SectionCard(\"Summary\", {}, \"info\")",
+            esc_json(&extra_notes.join(" "))
         ));
     }
 
@@ -1449,5 +1611,56 @@ pub async fn run_copilot_turn(
         openui_lang: final_openui,
         duration_ms,
         error: last_error,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_omega_markdown_table_and_lists_to_clean_openui_lang() {
+        let sample = "\
+I'm a Reliable Local Omega Agent. Here's what I can do:
+
+## Declared Tools
+| Tool | Purpose |
+|------|---------|
+| `search_docs` | Search reviewed docs |
+| `approval_request` | Create approval request |
+
+## What I Don't Do
+- No arbitrary code execution or failed calls
+- Plan-first execution: every request gets a plan
+
+---
+1. You ask something.
+";
+        let out = ensure_openui_lang(sample, "what can you do for me?");
+        assert!(
+            out.contains("\"info\""),
+            "must not trigger red blocked tone"
+        );
+        assert!(
+            !out.contains("|------|"),
+            "must not leak raw table separator"
+        );
+        assert!(
+            !out.contains("## Declared Tools"),
+            "must not leak raw heading"
+        );
+        assert!(!out.contains("`search_docs`"), "must strip raw backticks");
+        assert!(
+            !out.contains("\"title\":\"Detail\""),
+            "must not repeat generic Detail title"
+        );
+        assert!(
+            out.contains("FactList("),
+            "must render markdown table as FactList"
+        );
+        assert!(
+            out.contains("InsightList("),
+            "must render bullets as InsightList"
+        );
     }
 }
