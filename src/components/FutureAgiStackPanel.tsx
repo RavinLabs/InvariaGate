@@ -303,7 +303,7 @@ export function FutureAgiStackPanel({
           {tab === "trajectdb" && (
             <div className="space-y-3">
               {/* Divergence Compare Card */}
-              <div className="glass-card rounded-2xl p-3.5">
+              <div className="glass-card relative z-30 rounded-2xl p-3.5">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
                   <GitCompare className="h-4 w-4 text-accent" />
                   Find Failure Divergence (Good vs Bad Run)
@@ -351,7 +351,7 @@ export function FutureAgiStackPanel({
               </div>
 
               {/* Recorded Trajectories */}
-              <div className="glass-card rounded-2xl p-3.5">
+              <div className="glass-card relative z-10 rounded-2xl p-3.5">
                 <div className="mb-2 flex items-center justify-between">
                   <div className="text-xs font-semibold text-primary">
                     SHA-256 Hash-Chained Trajectories ({trajectories.length})
@@ -416,7 +416,7 @@ export function FutureAgiStackPanel({
 
           {tab === "learning_kit" && (
             <div className="space-y-3">
-              <div className="glass-card rounded-2xl p-4">
+              <div className="glass-card relative z-30 rounded-2xl p-4">
                 <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-primary">
                   <FlaskConical className="h-4 w-4 text-accent" />
                   Agent Learning Kit Scorer (agent-learning-kit 0.3.8)
@@ -490,7 +490,7 @@ export function FutureAgiStackPanel({
               </div>
 
               {scoreResult && (
-                <div className="glass-card rounded-2xl p-4">
+                <div className="glass-card relative z-10 rounded-2xl p-4">
                   <div className="mb-1.5 flex items-center justify-between">
                     <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
                       Scorer Output
