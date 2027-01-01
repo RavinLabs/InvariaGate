@@ -921,7 +921,78 @@ fn extract_text(val: &Value) -> Option<String> {
             }
         }
     }
+    // If Omega returned empty content because it handed off or paused for approval,
+    // surface the clean human-readable reason instead of falling back to raw JSON.
+    for tool_results in [
+        val.pointer("/output/waiting/input/toolResults"),
+        val.pointer("/output/agent/toolResults"),
+        val.get("toolResults"),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(arr) = tool_results.as_array() {
+            for item in arr.iter().rev() {
+                if item.get("name").and_then(Value::as_str) == Some("omega_handoff") {
+                    if let Some(reason) = item
+                        .pointer("/content/reason")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        let target = item
+                            .pointer("/content/handoff/toAgentId")
+                            .and_then(Value::as_str)
+                            .unwrap_or("human-reviewer");
+                        return Some(format!("Handoff to `{}` requested: {}", target, reason));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(reason) = val
+        .pointer("/output/waiting/reason")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let label = val
+            .pointer("/output/waiting/label")
+            .and_then(Value::as_str)
+            .unwrap_or("Approval required");
+        return Some(format!("{}: {}", label, reason));
+    }
+    if let Some(err) = val
+        .pointer("/output/error")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(format!("Omega error: {}", err));
+    }
     None
+}
+
+fn safe_text_fallback(parsed: &Value, raw_text: &str) -> String {
+    if let Some(text) = extract_text(parsed) {
+        return text;
+    }
+    let trimmed = raw_text.trim();
+    if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        let status = parsed
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("completed");
+        let run_id = parsed
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        return format!(
+            "Omega workflow `{}` finished with status `{}` (no text message was returned).",
+            run_id, status
+        );
+    }
+    trimmed.to_string()
 }
 
 pub async fn run_omega_turn(
@@ -1027,7 +1098,7 @@ pub async fn run_omega_turn(
 
     let parsed: Value =
         serde_json::from_str(&raw_text).unwrap_or_else(|_| json!({ "output": raw_text }));
-    let text = extract_text(&parsed).unwrap_or_else(|| raw_text.trim().to_string());
+    let text = safe_text_fallback(&parsed, &raw_text);
     if text.is_empty() {
         return Err("Omega server returned HTTP 200 with an empty response body.".to_string());
     }
@@ -1208,7 +1279,7 @@ pub async fn resume_omega_run(
         .and_then(Value::as_str)
         .unwrap_or(if code == 202 { "running" } else { "unknown" })
         .to_string();
-    let text = extract_text(&parsed).unwrap_or_else(|| raw_text.trim().to_string());
+    let text = safe_text_fallback(&parsed, &raw_text);
     let trace_id = parsed
         .get("traceId")
         .or_else(|| parsed.get("trace_id"))
@@ -1304,6 +1375,45 @@ mod tests {
 
         assert!(validate_base_url("ftp://example.com").is_err());
         assert!(validate_base_url("https://omega.company.internal/").is_ok());
+    }
+
+    #[test]
+    fn never_dumps_raw_omega_json_when_content_is_empty_on_handoff() {
+        let envelope = json!({
+            "id": "workflow_run_test_handoff",
+            "status": "waiting",
+            "output": {
+                "waiting": {
+                    "kind": "approval",
+                    "label": "Policy approval",
+                    "reason": "Review the draft before external action.",
+                    "input": {
+                        "content": "",
+                        "toolResults": [
+                            {
+                                "name": "omega_handoff",
+                                "content": {
+                                    "ok": true,
+                                    "handoff": { "toAgentId": "human-reviewer" },
+                                    "reason": "The search_docs tool is stubbed and not returning actual documentation."
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        });
+        let raw = envelope.to_string();
+        let extracted = safe_text_fallback(&envelope, &raw);
+        assert!(extracted.contains("human-reviewer"));
+        assert!(extracted.contains("search_docs tool is stubbed"));
+        assert!(!extracted.contains("workflow_run_test_handoff"));
+
+        let empty_envelope =
+            json!({ "id": "workflow_run_empty", "status": "waiting", "output": {} });
+        let fallback = safe_text_fallback(&empty_envelope, &empty_envelope.to_string());
+        assert!(!fallback.starts_with('{'));
+        assert!(fallback.contains("workflow_run_empty"));
     }
 
     #[test]
