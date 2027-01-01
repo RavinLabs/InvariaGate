@@ -1371,6 +1371,16 @@ async fn runtime_omega_submit_feedback(
 }
 
 #[tauri::command]
+async fn runtime_omega_list_threads() -> Result<serde_json::Value, String> {
+    runtime_config::omega_list_threads(&data_dir()).await
+}
+
+#[tauri::command]
+async fn runtime_omega_delete_thread(thread_id: String) -> Result<serde_json::Value, String> {
+    runtime_config::omega_delete_thread(&data_dir(), &thread_id).await
+}
+
+#[tauri::command]
 async fn runtime_omega_memory_records() -> Result<serde_json::Value, String> {
     runtime_config::omega_memory_records(&data_dir()).await
 }
@@ -1667,6 +1677,8 @@ pub fn run() {
             runtime_omega_get_trace,
             runtime_omega_list_evaluations,
             runtime_omega_submit_feedback,
+            runtime_omega_list_threads,
+            runtime_omega_delete_thread,
             runtime_omega_memory_records,
             runtime_omega_memory_blocks,
             runtime_omega_memory_erase,

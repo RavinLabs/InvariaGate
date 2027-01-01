@@ -5,18 +5,21 @@ import {
   Brain,
   GitFork,
   History,
+  MessageSquare,
   RefreshCw,
   Trash2,
   X
 } from "lucide-react";
 import { api } from "../api";
 
+type DrawerTab = "memory" | "threads" | "checkpoints" | "trace";
+
 interface Props {
   open: boolean;
   onClose: () => void;
   sessionId: string;
   activeRunId?: string | null;
-  initialTab?: "memory" | "checkpoints" | "trace";
+  initialTab?: DrawerTab;
   onToast: (kind: "info" | "success" | "error", title: string, detail?: string) => void;
 }
 
@@ -28,11 +31,12 @@ export function OmegaStudioDrawer({
   initialTab = "memory",
   onToast
 }: Props) {
-  const [tab, setTab] = useState<"memory" | "checkpoints" | "trace">(initialTab);
+  const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [memoryRecords, setMemoryRecords] = useState<Record<string, unknown> | null>(null);
   const [memoryBlocks, setMemoryBlocks] = useState<Record<string, unknown> | null>(null);
+  const [threadsData, setThreadsData] = useState<Record<string, unknown> | null>(null);
   const [checkpoints, setCheckpoints] = useState<Record<string, unknown> | null>(null);
   const [traceData, setTraceData] = useState<Record<string, unknown> | null>(null);
   const [evalsData, setEvalsData] = useState<Record<string, unknown> | null>(null);
@@ -41,7 +45,7 @@ export function OmegaStudioDrawer({
     setTab(initialTab);
   }, [initialTab, open]);
 
-  const loadTab = async (target: "memory" | "checkpoints" | "trace") => {
+  const loadTab = async (target: DrawerTab) => {
     setLoading(true);
     setError(null);
     try {
@@ -52,6 +56,9 @@ export function OmegaStudioDrawer({
         ]);
         setMemoryRecords(rec);
         setMemoryBlocks(blk);
+      } else if (target === "threads") {
+        const th = await api.runtimeOmegaListThreads();
+        setThreadsData(th);
       } else if (target === "checkpoints") {
         if (!activeRunId) {
           setCheckpoints(null);
@@ -129,6 +136,7 @@ export function OmegaStudioDrawer({
               {(
                 [
                   { id: "memory", label: "Memory", icon: Brain },
+                  { id: "threads", label: "Threads", icon: MessageSquare },
                   { id: "checkpoints", label: "Checkpoints", icon: History },
                   { id: "trace", label: "Trace & Evals", icon: Activity }
                 ] as const
@@ -224,6 +232,58 @@ export function OmegaStudioDrawer({
                   {JSON.stringify(memoryBlocks ?? { blocks: [] }, null, 2)}
                 </pre>
               </div>
+            </div>
+          ) : tab === "threads" ? (
+            <div className="space-y-1.5">
+              {(() => {
+                const raw = (threadsData?.threads ?? threadsData?.items ?? []) as Array<
+                  Record<string, unknown>
+                >;
+                if (!Array.isArray(raw) || raw.length === 0) {
+                  return (
+                    <div className="rounded-lg border border-subtle bg-canvas/70 px-3 py-3 text-[11px] text-muted">
+                      No server-backed Omega threads yet.
+                    </div>
+                  );
+                }
+                return raw.slice(0, 30).map((th, idx) => {
+                  const id = String(th.id ?? th.threadId ?? `thread_${idx}`);
+                  const status = String(th.status ?? "active");
+                  const updated = String(th.updatedAt ?? th.createdAt ?? "");
+                  return (
+                    <div
+                      key={id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-canvas/70 px-2.5 py-2 font-mono text-[10px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-primary">{id}</div>
+                        <div className="truncate text-[9px] text-muted">
+                          {status}
+                          {updated ? ` · ${updated}` : ""}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            await api.runtimeOmegaDeleteThread(id);
+                            onToast("success", "Thread Deleted", id);
+                            await loadTab("threads");
+                          } catch (e) {
+                            onToast("error", "Delete Failed", String(e));
+                            setLoading(false);
+                          }
+                        }}
+                        className="rounded p-1 text-muted hover:bg-blocked/15 hover:text-blocked"
+                        title="Delete Omega thread"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           ) : tab === "checkpoints" ? (
             <pre className="max-h-48 overflow-auto rounded-lg border border-subtle bg-canvas/70 p-2 font-mono text-[10px] text-primary/85">

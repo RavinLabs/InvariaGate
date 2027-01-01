@@ -1632,6 +1632,42 @@ pub async fn omega_submit_feedback(
     .await
 }
 
+pub async fn omega_list_threads(data_dir: &Path) -> Result<Value, String> {
+    omega_json_get(data_dir, "/studio/v1/threads").await
+}
+
+pub async fn omega_delete_thread(data_dir: &Path, thread_id: &str) -> Result<Value, String> {
+    let tid = thread_id.trim();
+    if tid.is_empty() {
+        return Err("Omega thread ID is required.".to_string());
+    }
+    let (client, base, key) = omega_client_and_auth(data_dir)?;
+    let path = format!("/studio/v1/threads/{}", tid);
+    let url = format!("{}{}", base, path);
+    let mut req = client.delete(&url);
+    if !key.is_empty() {
+        req = req.bearer_auth(&key);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Omega DELETE {} failed: {}", path, e))?;
+    let status = resp.status();
+    let code = status.as_u16();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let snippet: String = body.chars().take(240).collect();
+        return Err(format!(
+            "Omega DELETE {} returned HTTP {}: {}",
+            path, code, snippet
+        ));
+    }
+    if body.trim().is_empty() {
+        return Ok(json!({ "ok": true, "deleted": tid }));
+    }
+    serde_json::from_str(&body).or_else(|_| Ok(json!({ "ok": true, "deleted": tid })))
+}
+
 pub async fn omega_memory_records(data_dir: &Path) -> Result<Value, String> {
     omega_json_get(data_dir, "/studio/v1/memory/records").await
 }

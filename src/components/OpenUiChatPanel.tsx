@@ -327,9 +327,11 @@ export function OpenUiChatPanel({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [omegaDrawerOpen, setOmegaDrawerOpen] = useState(false);
-  const [omegaDrawerTab, setOmegaDrawerTab] = useState<"memory" | "checkpoints" | "trace">("memory");
+  const [omegaDrawerTab, setOmegaDrawerTab] = useState<"memory" | "threads" | "checkpoints" | "trace">("memory");
   const [omegaDrawerRunId, setOmegaDrawerRunId] = useState<string | null>(null);
   const [omegaBusyMsgId, setOmegaBusyMsgId] = useState<string | null>(null);
+  const [steerMsgId, setSteerMsgId] = useState<string | null>(null);
+  const [steerText, setSteerText] = useState("");
   const sessionMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -1165,6 +1167,20 @@ export function OpenUiChatPanel({
                           <button
                             type="button"
                             onClick={() => {
+                              setSteerMsgId((cur) => (cur === msg.id ? null : msg.id));
+                              setSteerText("");
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 transition ${
+                              steerMsgId === msg.id
+                                ? "border-accent/50 bg-accent/12 text-accent"
+                                : "border-subtle bg-elevated text-muted hover:border-accent/40 hover:text-primary"
+                            }`}
+                          >
+                            <ArrowUp className="h-2.5 w-2.5" /> Steer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
                               setOmegaDrawerRunId(msg.omegaRunId!);
                               setOmegaDrawerTab("checkpoints");
                               setOmegaDrawerOpen(true);
@@ -1211,6 +1227,43 @@ export function OpenUiChatPanel({
                             <ThumbsDown className="h-2.5 w-2.5" />
                           </button>
                         </div>
+                      )}
+                      {msg.omegaRunId && steerMsgId === msg.id && (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const trimmed = steerText.trim();
+                            if (!trimmed) return;
+                            setOmegaBusyMsgId(msg.id);
+                            try {
+                              await api.runtimeOmegaRunAction(msg.omegaRunId!, "steer", trimmed);
+                              onToast("success", "Omega Steered", trimmed.slice(0, 120));
+                              setSteerText("");
+                              setSteerMsgId(null);
+                            } catch (err) {
+                              onToast("error", "Steer failed", String(err));
+                            } finally {
+                              setOmegaBusyMsgId(null);
+                            }
+                          }}
+                          className="mt-1.5 flex items-center gap-1.5"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            value={steerText}
+                            onChange={(e) => setSteerText(e.target.value)}
+                            placeholder="Send steering instruction to this Omega run..."
+                            className="min-w-0 flex-1 rounded-lg border border-accent/40 bg-canvas px-2.5 py-1 text-[11px] text-primary placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={omegaBusyMsgId === msg.id || !steerText.trim()}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[10px] font-semibold text-canvas transition hover:opacity-90 disabled:opacity-50"
+                          >
+                            Send
+                          </button>
+                        </form>
                       )}
                     </motion.div>
                   )}

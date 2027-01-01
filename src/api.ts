@@ -253,6 +253,10 @@ export const api = {
       score,
       comment
     }),
+  runtimeOmegaListThreads: () =>
+    invoke<Record<string, unknown>>("runtime_omega_list_threads"),
+  runtimeOmegaDeleteThread: (threadId: string) =>
+    invoke<Record<string, unknown>>("runtime_omega_delete_thread", { threadId }),
   runtimeOmegaMemoryRecords: () =>
     invoke<Record<string, unknown>>("runtime_omega_memory_records"),
   runtimeOmegaMemoryBlocks: () =>
