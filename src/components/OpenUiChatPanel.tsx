@@ -513,6 +513,18 @@ export function OpenUiChatPanel({
     liveTurn?.openuiLang.length
   ]);
 
+  // Wire clickable OpenUI QuickActions buttons into the composer
+  useEffect(() => {
+    const onPrompt = (ev: Event) => {
+      const prompt = (ev as CustomEvent<{ prompt?: string }>).detail?.prompt;
+      if (typeof prompt === "string" && prompt.trim()) {
+        setDraft(prompt.trim());
+      }
+    };
+    window.addEventListener("invariagate:openui-prompt", onPrompt);
+    return () => window.removeEventListener("invariagate:openui-prompt", onPrompt);
+  }, []);
+
   const newSession = () => {
     const s: ChatSession = {
       id: makeConvId(),

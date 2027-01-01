@@ -619,13 +619,8 @@ fn split_title_detail(item: &str) -> (String, String) {
             }
         }
     }
-    let words: Vec<&str> = cleaned.split_whitespace().collect();
-    if words.len() > 4 {
-        let title = words[..3].join(" ");
-        (title, cleaned)
-    } else {
-        (cleaned, String::new())
-    }
+    // Never invent broken 2-word titles like "Execute external" or "Store or"
+    (cleaned, String::new())
 }
 
 fn is_md_separator_row(line: &str) -> bool {
@@ -675,7 +670,9 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
     let mut hero_title: Option<String> = None;
     let mut hero_intro: Vec<String> = Vec::new();
     let mut bullets: Vec<(String, String)> = Vec::new();
-    let mut table_facts: Vec<(String, String)> = Vec::new();
+    let mut timeline_steps: Vec<(String, String)> = Vec::new();
+    let mut table_cols: Vec<String> = Vec::new();
+    let mut table_rows: Vec<Vec<String>> = Vec::new();
     let mut extra_notes: Vec<String> = Vec::new();
     let mut in_table = false;
     let mut table_header_seen = false;
@@ -693,7 +690,7 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
             table_header_seen = false;
             continue;
         }
-        // Markdown table rows
+        // Markdown table rows -> real DataTable(columns, rows)
         if t.starts_with('|') && t.ends_with('|') && t.matches('|').count() >= 2 {
             if is_md_separator_row(t) {
                 in_table = true;
@@ -701,12 +698,15 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
             }
             let cells = parse_md_table_row(t);
             if !in_table && !table_header_seen {
+                if table_cols.is_empty() {
+                    table_cols = cells;
+                }
                 table_header_seen = true;
                 in_table = true;
                 continue;
             }
-            if cells.len() >= 2 && !cells[0].is_empty() {
-                table_facts.push((cells[0].clone(), cells[1..].join(" · ")));
+            if cells.len() >= 2 {
+                table_rows.push(cells);
             }
             continue;
         }
@@ -733,7 +733,7 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
         }
         if let Some(num_item) = is_numbered_list_item(t) {
             if !num_item.is_empty() {
-                bullets.push(split_title_detail(num_item));
+                timeline_steps.push(split_title_detail(num_item));
             }
             continue;
         }
@@ -746,7 +746,8 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
         if hero_intro.len() < 2
             && plain.len() <= 240
             && bullets.is_empty()
-            && table_facts.is_empty()
+            && table_rows.is_empty()
+            && timeline_steps.is_empty()
         {
             hero_intro.push(plain);
         } else {
@@ -774,10 +775,10 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
 
     let hero_sub = if !hero_intro.is_empty() {
         hero_intro.join(" ")
-    } else if !table_facts.is_empty() || !bullets.is_empty() {
+    } else if !table_rows.is_empty() || !bullets.is_empty() || !timeline_steps.is_empty() {
         format!(
             "{} structured item(s) returned",
-            table_facts.len() + bullets.len()
+            table_rows.len() + bullets.len() + timeline_steps.len()
         )
     } else {
         String::new()
@@ -818,17 +819,60 @@ pub fn ensure_openui_lang(raw: &str, headline_hint: &str) -> String {
         esc_json(tone)
     ));
 
-    if !table_facts.is_empty() {
-        let facts_json = Value::Array(
-            table_facts
+    let section_count = [
+        !table_rows.is_empty(),
+        !bullets.is_empty(),
+        !timeline_steps.is_empty(),
+    ]
+    .iter()
+    .filter(|&&b| b)
+    .count();
+    if section_count >= 2 {
+        let mut metrics = Vec::new();
+        if !table_rows.is_empty() {
+            metrics.push(json!({ "label": "Table Rows", "value": table_rows.len().to_string(), "tone": "accent" }));
+        }
+        if !bullets.is_empty() {
+            metrics.push(json!({ "label": "Highlights", "value": bullets.len().to_string(), "tone": "info" }));
+        }
+        if !timeline_steps.is_empty() {
+            metrics.push(json!({ "label": "Steps", "value": timeline_steps.len().to_string(), "tone": "verified" }));
+        }
+        children.push("metrics".to_string());
+        lines.push(format!(
+            "metrics = MetricGrid({})",
+            serde_json::to_string(&Value::Array(metrics)).unwrap_or_else(|_| "[]".into())
+        ));
+    }
+
+    if !table_rows.is_empty() && !table_cols.is_empty() {
+        children.push("data_table".to_string());
+        lines.push(format!(
+            "data_table = DataTable({}, {})",
+            serde_json::to_string(&table_cols).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(&table_rows).unwrap_or_else(|_| "[]".into())
+        ));
+    }
+
+    if !timeline_steps.is_empty() {
+        let steps_json = Value::Array(
+            timeline_steps
                 .iter()
-                .map(|(k, v)| json!({ "label": k, "value": v, "status": "info" }))
+                .enumerate()
+                .map(|(i, (k, v))| {
+                    json!({
+                        "step": (i + 1).to_string(),
+                        "label": k,
+                        "detail": if v.is_empty() { Value::Null } else { json!(v) },
+                        "status": "accent"
+                    })
+                })
                 .collect(),
         );
-        children.push("tools_facts".to_string());
+        children.push("workflow".to_string());
         lines.push(format!(
-            "tools_facts = FactList({})",
-            serde_json::to_string(&facts_json).unwrap_or_else(|_| "[]".into())
+            "workflow = StepTimeline(\"Workflow Steps\", {})",
+            serde_json::to_string(&steps_json).unwrap_or_else(|_| "[]".into())
         ));
     }
 
@@ -897,18 +941,26 @@ Available OpenUI Lang components:
 - ResponseStack(children) — root vertical animated container
 - HeroBanner(title, subtitle, tone, badge) — tone: "verified" | "warn" | "blocked" | "info" | "accent"
 - MetricGrid(items) — items: [{"label":"...", "value":"...", "tone":"verified|warn|blocked|info|accent", "hint":"..."}]
+- BarChart(title, items) — animated chart: [{"label":"...", "value":42, "unit":"ms", "tone":"accent|verified|info|warn|blocked"}]
+- StepTimeline(title, steps) — animated workflow: [{"step":"1", "label":"...", "detail":"...", "status":"accent|verified|info|warn"}]
+- DataTable(columns, rows) — columns: ["Col1","Col2"], rows: [["v1","v2"]]
 - SectionCard(title, body, tone) — concise summary card
 - FactList(items) — items: [{"label":"...", "value":"...", "status":"verified|warn|blocked|info"}]
 - InsightList(items) — items: [{"title":"...", "detail":"...", "tone":"verified|warn|blocked|info"}]
-- DataTable(columns, rows) — columns: ["Col1","Col2"], rows: [["v1","v2"]]
 - CodeSnippet(label, code) — SQL, command, or SHA-256 hash snippet
 - ActionVerdict(action, verdict, detail) — verdict: "ALLOW" | "REQUIRE_APPROVAL" | "DENY" | "VERIFIED" | "HOLD" | "S0_BLOCKED"
+- QuickActions(title, actions) — clickable follow-up buttons: [{"label":"...", "prompt":"...", "tone":"accent"}]
+
+Be creative and vary layouts naturally — combine MetricGrid, DataTable, BarChart, StepTimeline, SectionCard, FactList, CodeSnippet, and QuickActions instead of repeating only InsightList rows!
 
 Example final answer:
-root = ResponseStack([hero, metrics, facts])
+root = ResponseStack([hero, metrics, chart, table, timeline, actions])
 hero = HeroBanner("System Healthy", "All runtime invariants verified against live Rust state.", "verified", "PASS")
 metrics = MetricGrid([{"label":"Receipts","value":"134","tone":"verified"},{"label":"Probes","value":"15/15","tone":"verified"}])
-facts = FactList([{"label":"Ledger","value":"VALID","status":"verified"},{"label":"Kill Switch","value":"Armed (disabled)","status":"info"}])
+chart = BarChart("Latency Breakdown", [{"label":"Verify","value":0.06,"unit":"ms","tone":"verified"},{"label":"HMAC","value":0.01,"unit":"ms","tone":"accent"}])
+table = DataTable(["Component","Status"], [["Ledger","VALID"],["Kill Switch","Disabled"]])
+timeline = StepTimeline("Request Flow", [{"step":"1","label":"Ingest","detail":"HMAC verified","status":"verified"},{"step":"2","label":"Guard","detail":"Policy checked","status":"accent"}])
+actions = QuickActions("Explore Next", [{"label":"Verify Ledger","prompt":"Verify the SHA-256 ledger chain","tone":"accent"}])
 "#;
 
 pub async fn run_copilot_turn(
@@ -971,11 +1023,17 @@ pub async fn run_copilot_turn(
             "case_facts": case_facts,
             "source": "invariagate_openui_copilot"
         });
+        let omega_prompt = format!(
+            "{}\n\n{}\n\nUser request:\n{}",
+            "Respond ONLY in valid OpenUI Lang (NO markdown fences, NO prose outside assignments). Start with `root = ResponseStack([...])`. Use a creative mix of components that fit the question: HeroBanner, MetricGrid, BarChart, StepTimeline, DataTable, SectionCard, FactList, InsightList, CodeSnippet, ActionVerdict, QuickActions.",
+            "Example components:\n- HeroBanner(title, subtitle, tone, badge)\n- MetricGrid([{\"label\":\"...\",\"value\":\"...\",\"tone\":\"accent\"}])\n- BarChart(title, [{\"label\":\"...\",\"value\":10,\"unit\":\"...\",\"tone\":\"accent\"}])\n- StepTimeline(title, [{\"step\":\"1\",\"label\":\"...\",\"detail\":\"...\",\"status\":\"verified\"}])\n- DataTable([\"Col1\",\"Col2\"], [[\"a\",\"b\"]])\n- QuickActions(\"Next Steps\", [{\"label\":\"...\",\"prompt\":\"...\"}])",
+            message
+        );
         match crate::runtime_config::run_omega_turn(
             data_dir,
             "openui_copilot",
             &conversation_id,
-            &message,
+            &omega_prompt,
             omega_ctx,
         )
         .await
@@ -1655,8 +1713,16 @@ I'm a Reliable Local Omega Agent. Here's what I can do:
             "must not repeat generic Detail title"
         );
         assert!(
-            out.contains("FactList("),
-            "must render markdown table as FactList"
+            out.contains("DataTable("),
+            "must render markdown table as DataTable"
+        );
+        assert!(
+            out.contains("StepTimeline("),
+            "must render numbered steps as StepTimeline"
+        );
+        assert!(
+            out.contains("MetricGrid("),
+            "must render summary MetricGrid"
         );
         assert!(
             out.contains("InsightList("),

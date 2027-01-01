@@ -31,7 +31,8 @@ function toneClasses(tone?: string) {
         border: "border-verified/35",
         bg: "bg-verified/10",
         text: "text-verified",
-        badge: "bg-verified/15 text-verified border-verified/35"
+        badge: "bg-verified/15 text-verified border-verified/35",
+        bar: "bg-verified"
       };
     case "blocked":
     case "deny":
@@ -42,7 +43,8 @@ function toneClasses(tone?: string) {
         border: "border-blocked/35",
         bg: "bg-blocked/10",
         text: "text-blocked",
-        badge: "bg-blocked/15 text-blocked border-blocked/35"
+        badge: "bg-blocked/15 text-blocked border-blocked/35",
+        bar: "bg-blocked"
       };
     case "warn":
     case "warning":
@@ -53,21 +55,24 @@ function toneClasses(tone?: string) {
         border: "border-mismatch/35",
         bg: "bg-mismatch/10",
         text: "text-mismatch",
-        badge: "bg-mismatch/15 text-mismatch border-mismatch/35"
+        badge: "bg-mismatch/15 text-mismatch border-mismatch/35",
+        bar: "bg-mismatch"
       };
     case "accent":
       return {
         border: "border-accent/35",
         bg: "bg-accent/10",
         text: "text-accent",
-        badge: "bg-accent/15 text-accent border-accent/35"
+        badge: "bg-accent/15 text-accent border-accent/35",
+        bar: "bg-accent"
       };
     default:
       return {
         border: "border-subtle",
         bg: "bg-canvas/70",
         text: "text-primary",
-        badge: "bg-elevated text-muted border-subtle"
+        badge: "bg-elevated text-muted border-subtle",
+        bar: "bg-info"
       };
   }
 }
@@ -498,6 +503,167 @@ const ReceiptCard = defineComponent({
   )
 });
 
+const BarChart = defineComponent({
+  name: "BarChart",
+  props: z.object({
+    title: z.string(),
+    items: z.array(
+      z.object({
+        label: z.string(),
+        value: z.number(),
+        unit: z.string().optional(),
+        tone: z.string().optional()
+      })
+    )
+  }),
+  description: "Animated horizontal bar chart for comparing counts, scores, or latencies.",
+  component: ({ props }) => {
+    const items = Array.isArray(props.items) ? props.items : [];
+    const maxVal = Math.max(1, ...items.map((it) => Math.abs(Number(it.value) || 0)));
+    return (
+      <motion.div
+        {...itemReveal}
+        className="rounded-xl border border-subtle bg-panel px-4 py-3 text-xs"
+      >
+        <div className="mb-2.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+          {props.title}
+        </div>
+        <div className="space-y-2.5">
+          {items.map((it, idx) => {
+            const val = Number(it.value) || 0;
+            const pct = Math.max(4, Math.min(100, (Math.abs(val) / maxVal) * 100));
+            const tc = toneClasses(it.tone);
+            return (
+              <div key={`${it.label}-${idx}`} className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="truncate font-medium text-primary">{it.label}</span>
+                  <span className={`font-mono font-semibold ${tc.text}`}>
+                    {val}
+                    {it.unit ? ` ${it.unit}` : ""}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${pct}%` }}
+                    transition={{ duration: 0.45, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                    className={`h-full rounded-full ${tc.bar}`}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
+    );
+  }
+});
+
+const StepTimeline = defineComponent({
+  name: "StepTimeline",
+  props: z.object({
+    title: z.string(),
+    steps: z.array(
+      z.object({
+        step: z.string().optional(),
+        label: z.string(),
+        detail: z.string().optional(),
+        status: z.string().optional()
+      })
+    )
+  }),
+  description: "Animated vertical workflow timeline showing sequential steps or phases.",
+  component: ({ props }) => {
+    const steps = Array.isArray(props.steps) ? props.steps : [];
+    return (
+      <motion.div
+        {...itemReveal}
+        className="rounded-xl border border-subtle bg-panel px-4 py-3 text-xs"
+      >
+        <div className="mb-3 text-[10px] font-bold uppercase tracking-wider text-muted">
+          {props.title}
+        </div>
+        <div className="relative space-y-3 pl-6">
+          <div className="absolute bottom-2 left-2.5 top-2 w-px bg-subtle" />
+          {steps.map((st, idx) => {
+            const tc = toneClasses(st.status || "info");
+            return (
+              <motion.div
+                key={`${st.label}-${idx}`}
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.22, delay: idx * 0.05 }}
+                className="relative"
+              >
+                <span
+                  className={`absolute -left-6 top-0.5 flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[9px] font-bold ${tc.badge}`}
+                >
+                  {st.step || idx + 1}
+                </span>
+                <div className="font-semibold text-primary">{st.label}</div>
+                {st.detail && (
+                  <div className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                    {st.detail}
+                  </div>
+                )}
+              </motion.div>
+            );
+          })}
+        </div>
+      </motion.div>
+    );
+  }
+});
+
+const QuickActions = defineComponent({
+  name: "QuickActions",
+  props: z.object({
+    title: z.string().optional(),
+    actions: z.array(
+      z.object({
+        label: z.string(),
+        prompt: z.string(),
+        tone: z.string().optional()
+      })
+    )
+  }),
+  description: "Clickable follow-up action buttons that launch the next OpenGround prompt.",
+  component: ({ props }) => {
+    const actions = Array.isArray(props.actions) ? props.actions : [];
+    return (
+      <motion.div
+        {...itemReveal}
+        className="rounded-xl border border-subtle bg-panel/80 px-4 py-3 text-xs"
+      >
+        {props.title && (
+          <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">
+            {props.title}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {actions.map((act, idx) => (
+            <button
+              key={`${act.label}-${idx}`}
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent("invariagate:openui-prompt", {
+                    detail: { prompt: act.prompt }
+                  })
+                );
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-accent/35 bg-accent/10 px-3 py-1.5 text-[11px] font-semibold text-accent transition hover:-translate-y-0.5 hover:border-accent hover:bg-accent/18"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>{act.label}</span>
+            </button>
+          ))}
+        </div>
+      </motion.div>
+    );
+  }
+});
+
 export const invariaGateLibrary = createLibrary({
   root: "ProofStack",
   components: [
@@ -510,6 +676,9 @@ export const invariaGateLibrary = createLibrary({
     InsightList,
     DataTable,
     CodeSnippet,
+    BarChart,
+    StepTimeline,
+    QuickActions,
     ActionVerdict,
     VerdictBanner,
     PolicyRuleCard,
