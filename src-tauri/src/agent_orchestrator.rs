@@ -668,7 +668,10 @@ fn execute_readonly_tool(
                 .unwrap_or(10)
                 .clamp(1, 50) as usize;
             let items = crate::traject_db::list_trajectories(data_dir, limit);
-            ("ok".to_string(), json!({ "count": items.len(), "trajectories": items }))
+            (
+                "ok".to_string(),
+                json!({ "count": items.len(), "trajectories": items }),
+            )
         }
         "traject_verify_run" => {
             let tid = args
@@ -700,7 +703,10 @@ fn execute_readonly_tool(
                 .unwrap_or("")
                 .trim();
             match crate::traject_db::find_failure_divergence(data_dir, good, bad) {
-                Ok(res) => ("ok".to_string(), serde_json::to_value(res).unwrap_or(json!({}))),
+                Ok(res) => (
+                    "ok".to_string(),
+                    serde_json::to_value(res).unwrap_or(json!({})),
+                ),
                 Err(e) => ("error".to_string(), json!({ "error": e })),
             }
         }

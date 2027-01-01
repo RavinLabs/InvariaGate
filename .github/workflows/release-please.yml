@@ -1,10 +1,10 @@
 name: Release Please
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  push:
     branches: [main]
+    paths-ignore:
+      - "changelog/**"
 
 permissions:
   contents: write
@@ -17,10 +17,8 @@ concurrency:
 jobs:
   release-please:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      !startsWith(github.event.workflow_run.head_commit.message, 'chore(main): release') &&
-      !startsWith(github.event.workflow_run.head_commit.message, 'docs(changelog):')
+      !startsWith(github.event.head_commit.message, 'chore(main): release') &&
+      !startsWith(github.event.head_commit.message, 'docs(changelog):')
     runs-on: ubuntu-latest
     steps:
       - name: Run Release Please (open/update release PR)
