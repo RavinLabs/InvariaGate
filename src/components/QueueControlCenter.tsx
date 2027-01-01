@@ -390,7 +390,7 @@ export function QueueControlCenter({
         <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-6">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
             <span className="flex items-center gap-1.5">
-              <Cpu className="h-3 w-3 text-accent" /> Workers
+              <Cpu className="h-3 w-3 text-accent" /> Agents
             </span>
             <span className="font-mono text-primary">
               {activeWorkers.length}/{maxWorkers}
@@ -419,7 +419,7 @@ export function QueueControlCenter({
                       onSelectWorker?.(slotNum, last?.traceId);
                     }
                   }}
-                  title={`Inspect Worker #${slotNum} tool chain & graph`}
+                  title={`Inspect Agent #${slotNum} tool chain & graph`}
                   className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] transition ${
                     isSelected ? "ring-2 ring-accent/55 " : ""
                   }${
@@ -449,7 +449,7 @@ export function QueueControlCenter({
                         ? active.job.title
                         : last
                           ? last.title
-                          : `Worker #${slotNum}`}
+                          : `Agent #${slotNum}`}
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">

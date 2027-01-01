@@ -174,8 +174,8 @@ export default function App() {
           "info",
           next === "omega" ? "Switched to Omega" : "Switched to InvariaGate Native",
           next === "omega"
-            ? "Workers & OpenGround now route through Future AGI Omega (parallel sidecar)."
-            : "Workers & OpenGround now run natively in Rust."
+            ? "Agents & OpenGround now route through Future AGI Omega (parallel sidecar)."
+            : "Agents & OpenGround now run natively in Rust."
         );
       })
       .catch((err) => {
@@ -908,7 +908,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <Workflow className="h-3.5 w-3.5 text-accent" />
-                    <span>Queue &amp; Workers</span>
+                    <span>Queue &amp; Agents</span>
                   </span>
                   {activeWorkers.length + waitingJobs.length > 0 && (
                     <span className="rounded-md bg-accent/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-accent">
@@ -1536,7 +1536,7 @@ export default function App() {
                     onClick={() => setSettingsOpen(false)}
                     className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-primary"
                     aria-label="Close settings"
-                    title="Back to Queue & Workers"
+                    title="Back to Queue & Agents"
                   >
                     <X className="h-4 w-4" />
                   </button>

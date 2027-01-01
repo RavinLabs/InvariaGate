@@ -461,7 +461,7 @@ export function WorkerConversationPanel({
   if (!isRunning && !prompt && !result && items.length === 0) {
     return (
       <div className="glass-card flex min-h-[320px] flex-1 items-center justify-center rounded-2xl px-4 py-6 text-xs text-muted">
-        Click any Scenario on the left to enqueue a customer prompt — Worker #{slot} will stream its thinking, tool calls, and answer right here.
+        Click any Scenario on the left to enqueue a customer prompt — Agent #{slot} will stream its thinking, tool calls, and answer right here.
       </div>
     );
   }
@@ -489,7 +489,7 @@ export function WorkerConversationPanel({
             }`}
           />
           <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-            Worker #{slot} · Live Agent Session
+            Agent #{slot} · Live Agent Session
           </span>
           {provider && (
             <span className="rounded-md border border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[9px] text-muted">
