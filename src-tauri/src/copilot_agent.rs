@@ -1227,6 +1227,43 @@ pub async fn run_copilot_turn(
                         .iter()
                         .any(|s| s.get("status").and_then(Value::as_str) == Some("waiting"));
 
+                // Record full OpenGround Omega trajectory into hash-chained TrajectDB
+                if let Ok(tid) = crate::traject_db::begin_trajectory(
+                    data_dir,
+                    &turn_id,
+                    "omega_openground",
+                    omega_res.model.as_deref(),
+                    "default",
+                    &message,
+                ) {
+                    let mut prev_h = "GENESIS".to_string();
+                    for (idx, st) in steps.iter().enumerate() {
+                        prev_h = crate::traject_db::record_step(
+                            data_dir,
+                            &tid,
+                            idx,
+                            &st.title,
+                            &st.kind,
+                            &st.status,
+                            st.latency_ms,
+                            Some(&st.title),
+                            "",
+                            &st.detail,
+                            &prev_h,
+                        )
+                        .unwrap_or(prev_h);
+                    }
+                    let _ = crate::traject_db::finish_trajectory(
+                        data_dir,
+                        &tid,
+                        if waiting_for_approval {
+                            "waiting"
+                        } else {
+                            "succeeded"
+                        },
+                    );
+                }
+
                 return CopilotTurnResponse {
                     turn_id,
                     conversation_id,

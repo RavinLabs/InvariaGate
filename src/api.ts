@@ -257,6 +257,33 @@ export const api = {
     invoke<Record<string, unknown>>("runtime_omega_list_threads"),
   runtimeOmegaDeleteThread: (threadId: string) =>
     invoke<Record<string, unknown>>("runtime_omega_delete_thread", { threadId }),
+  trajectList: (limit?: number) =>
+    invoke<TrajectSummary[]>("traject_list", { limit }),
+  trajectGet: (trajectoryId: string) =>
+    invoke<Record<string, unknown> | null>("traject_get", { trajectoryId }),
+  trajectVerify: (trajectoryId: string) =>
+    invoke<TrajectIntegrityResult>("traject_verify", { trajectoryId }),
+  trajectForkAtStep: (trajectoryId: string, stepIndex: number, intervention: string) =>
+    invoke<Record<string, unknown>>("traject_fork_at_step", {
+      trajectoryId,
+      stepIndex,
+      intervention
+    }),
+  trajectFindDivergence: (goodTrajectoryId: string, badTrajectoryId: string) =>
+    invoke<Record<string, unknown>>("traject_find_divergence", {
+      goodTrajectoryId,
+      badTrajectoryId
+    }),
+  trajectScoreWithLearningKit: (
+    trajectoryId: string,
+    expectedTools: string[],
+    mode: "strict" | "unordered" | "subset" | "superset" = "strict"
+  ) =>
+    invoke<Record<string, unknown>>("traject_score_with_learning_kit", {
+      trajectoryId,
+      expectedTools,
+      mode
+    }),
   runtimeOmegaMemoryRecords: () =>
     invoke<Record<string, unknown>>("runtime_omega_memory_records"),
   runtimeOmegaMemoryBlocks: () =>
@@ -1104,4 +1131,24 @@ export interface BuiltinOmegaStatus {
   agent_model?: string | null;
   workflow_id?: string | null;
   message: string;
+}
+
+export interface TrajectSummary {
+  trajectory_id: string;
+  job_id: string;
+  runtime: string;
+  model?: string | null;
+  status: string;
+  step_count: number;
+  failed_step_index?: number | null;
+  forked_from?: string | null;
+  started_at: string;
+  finished_at?: string | null;
+}
+
+export interface TrajectIntegrityResult {
+  trajectory_id: string;
+  valid: boolean;
+  steps_checked: number;
+  reason?: string | null;
 }

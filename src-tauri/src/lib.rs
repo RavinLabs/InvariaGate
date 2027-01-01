@@ -26,6 +26,7 @@ pub mod tenants;
 pub mod terminal;
 pub mod terminal_guard;
 pub mod tracing_store;
+pub mod traject_db;
 pub mod webhook;
 pub mod worker_control;
 pub mod workflows;
@@ -1397,6 +1398,96 @@ async fn runtime_omega_delete_thread(thread_id: String) -> Result<serde_json::Va
 }
 
 #[tauri::command]
+fn traject_list(limit: Option<usize>) -> Vec<traject_db::TrajectSummary> {
+    traject_db::list_trajectories(&data_dir(), limit.unwrap_or(50))
+}
+
+#[tauri::command]
+fn traject_get(trajectory_id: String) -> Option<traject_db::TrajectRecord> {
+    traject_db::get_trajectory(&data_dir(), &trajectory_id)
+}
+
+#[tauri::command]
+fn traject_verify(trajectory_id: String) -> traject_db::TrajectIntegrityResult {
+    traject_db::verify_trajectory_integrity(&data_dir(), &trajectory_id)
+}
+
+#[tauri::command]
+fn traject_fork_at_step(
+    trajectory_id: String,
+    step_index: usize,
+    intervention: String,
+) -> Result<traject_db::TrajectRecord, String> {
+    traject_db::fork_at_step(&data_dir(), &trajectory_id, step_index, &intervention)
+}
+
+#[tauri::command]
+fn traject_find_divergence(
+    good_trajectory_id: String,
+    bad_trajectory_id: String,
+) -> Result<traject_db::TrajectDivergenceResult, String> {
+    traject_db::find_failure_divergence(&data_dir(), &good_trajectory_id, &bad_trajectory_id)
+}
+
+#[tauri::command]
+fn traject_score_with_learning_kit(
+    trajectory_id: String,
+    expected_tools: Vec<String>,
+    mode: Option<String>,
+) -> Result<serde_json::Value, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let actual = traject_db::extract_tool_sequence(&data_dir(), &trajectory_id)?;
+    let payload = serde_json::json!({
+        "actual": actual,
+        "expected": expected_tools,
+        "mode": mode.unwrap_or_else(|| "strict".to_string())
+    });
+
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let venv_py = if cfg!(windows) {
+        repo_root.join(".venv").join("Scripts").join("python.exe")
+    } else {
+        repo_root.join(".venv").join("bin").join("python")
+    };
+    let script = repo_root.join("agent-bridge").join("score_trajectory.py");
+    if !venv_py.is_file() {
+        return Err("Python venv (.venv) not found for Agent Learning Kit scoring.".to_string());
+    }
+    if !script.is_file() {
+        return Err("agent-bridge/score_trajectory.py not found.".to_string());
+    }
+
+    let mut child = Command::new(&venv_py)
+        .arg(&script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn Agent Learning Kit scorer: {}", e))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(payload.to_string().as_bytes())
+            .map_err(|e| format!("Failed to write scorer stdin: {}", e))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Scorer failed: {}", e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!("Scorer exited non-zero: {} {}", stdout, stderr));
+    }
+    serde_json::from_str(&stdout)
+        .map_err(|e| format!("Invalid JSON from Agent Learning Kit scorer: {}", e))
+}
+
+#[tauri::command]
 async fn runtime_omega_memory_records() -> Result<serde_json::Value, String> {
     runtime_config::omega_memory_records(&data_dir()).await
 }
@@ -1695,6 +1786,12 @@ pub fn run() {
             runtime_omega_submit_feedback,
             runtime_omega_list_threads,
             runtime_omega_delete_thread,
+            traject_list,
+            traject_get,
+            traject_verify,
+            traject_fork_at_step,
+            traject_find_divergence,
+            traject_score_with_learning_kit,
             runtime_omega_memory_records,
             runtime_omega_memory_blocks,
             runtime_omega_memory_erase,

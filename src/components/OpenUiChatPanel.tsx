@@ -327,7 +327,9 @@ export function OpenUiChatPanel({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [omegaDrawerOpen, setOmegaDrawerOpen] = useState(false);
-  const [omegaDrawerTab, setOmegaDrawerTab] = useState<"memory" | "threads" | "checkpoints" | "trace">("memory");
+  const [omegaDrawerTab, setOmegaDrawerTab] = useState<
+    "memory" | "threads" | "checkpoints" | "trajectdb" | "trace"
+  >("memory");
   const [omegaDrawerRunId, setOmegaDrawerRunId] = useState<string | null>(null);
   const [omegaBusyMsgId, setOmegaBusyMsgId] = useState<string | null>(null);
   const [steerMsgId, setSteerMsgId] = useState<string | null>(null);

@@ -7,12 +7,14 @@ import {
   History,
   MessageSquare,
   RefreshCw,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   X
 } from "lucide-react";
-import { api } from "../api";
+import { api, type TrajectSummary } from "../api";
 
-type DrawerTab = "memory" | "threads" | "checkpoints" | "trace";
+type DrawerTab = "memory" | "threads" | "checkpoints" | "trajectdb" | "trace";
 
 interface Props {
   open: boolean;
@@ -37,6 +39,8 @@ export function OmegaStudioDrawer({
   const [memoryRecords, setMemoryRecords] = useState<Record<string, unknown> | null>(null);
   const [memoryBlocks, setMemoryBlocks] = useState<Record<string, unknown> | null>(null);
   const [threadsData, setThreadsData] = useState<Record<string, unknown> | null>(null);
+  const [trajectories, setTrajectories] = useState<TrajectSummary[]>([]);
+  const [trajectResult, setTrajectResult] = useState<Record<string, unknown> | null>(null);
   const [checkpoints, setCheckpoints] = useState<Record<string, unknown> | null>(null);
   const [traceData, setTraceData] = useState<Record<string, unknown> | null>(null);
   const [evalsData, setEvalsData] = useState<Record<string, unknown> | null>(null);
@@ -59,6 +63,9 @@ export function OmegaStudioDrawer({
       } else if (target === "threads") {
         const th = await api.runtimeOmegaListThreads();
         setThreadsData(th);
+      } else if (target === "trajectdb") {
+        const list = await api.trajectList(30);
+        setTrajectories(list);
       } else if (target === "checkpoints") {
         if (!activeRunId) {
           setCheckpoints(null);
@@ -138,6 +145,7 @@ export function OmegaStudioDrawer({
                   { id: "memory", label: "Memory", icon: Brain },
                   { id: "threads", label: "Threads", icon: MessageSquare },
                   { id: "checkpoints", label: "Checkpoints", icon: History },
+                  { id: "trajectdb", label: "TrajectDB", icon: ShieldCheck },
                   { id: "trace", label: "Trace & Evals", icon: Activity }
                 ] as const
               ).map((t) => {
@@ -284,6 +292,106 @@ export function OmegaStudioDrawer({
                   );
                 });
               })()}
+            </div>
+          ) : tab === "trajectdb" ? (
+            <div className="space-y-2">
+              {trajectories.length === 0 ? (
+                <div className="rounded-lg border border-subtle bg-canvas/70 px-3 py-3 text-[11px] text-muted">
+                  No trajectories recorded yet. Run any Worker or OpenGround turn to populate trajectories.jsonl.
+                </div>
+              ) : (
+                <div className="max-h-44 space-y-1.5 overflow-y-auto">
+                  {trajectories.map((tr) => (
+                    <div
+                      key={tr.trajectory_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle bg-canvas/70 px-2.5 py-2 font-mono text-[10px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-primary">
+                          {tr.trajectory_id}{" "}
+                          <span className="text-[9px] font-normal text-muted">
+                            ({tr.runtime} · {tr.step_count} steps · {tr.status})
+                          </span>
+                        </div>
+                        {tr.forked_from && (
+                          <div className="text-[9px] text-accent">
+                            forked from {tr.forked_from}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await api.trajectVerify(tr.trajectory_id);
+                              setTrajectResult(res as unknown as Record<string, unknown>);
+                              onToast(
+                                res.valid ? "success" : "error",
+                                res.valid ? "Chain VALID" : "Chain TAMPERED",
+                                `${res.steps_checked} steps checked`
+                              );
+                            } catch (e) {
+                              onToast("error", "Verify failed", String(e));
+                            }
+                          }}
+                          className="rounded border border-verified/35 bg-verified/10 px-1.5 py-0.5 text-[9px] font-semibold text-verified hover:bg-verified/20"
+                        >
+                          Verify
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await api.trajectForkAtStep(
+                                tr.trajectory_id,
+                                Math.min(1, tr.step_count),
+                                "Counterfactual retry from TrajectDB UI"
+                              );
+                              setTrajectResult(res);
+                              onToast("success", "Forked", String(res.trajectory_id ?? ""));
+                              await loadTab("trajectdb");
+                            } catch (e) {
+                              onToast("error", "Fork failed", String(e));
+                            }
+                          }}
+                          className="rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[9px] font-semibold text-accent hover:bg-accent/20"
+                        >
+                          Fork
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await api.trajectScoreWithLearningKit(
+                                tr.trajectory_id,
+                                ["omega.input", "omega.agent"],
+                                "subset"
+                              );
+                              setTrajectResult(res);
+                              onToast(
+                                res.matched ? "success" : "info",
+                                `Learning Kit: ${res.score}`,
+                                `mode=${res.mode} · sdk=${res.sdk_available ? "live" : "local"}`
+                              );
+                            } catch (e) {
+                              onToast("error", "Score failed", String(e));
+                            }
+                          }}
+                          className="inline-flex items-center gap-0.5 rounded border border-info/35 bg-info/10 px-1.5 py-0.5 text-[9px] font-semibold text-info hover:bg-info/20"
+                        >
+                          <Sparkles className="h-2.5 w-2.5" /> Score
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {trajectResult && (
+                <pre className="max-h-36 overflow-auto rounded-lg border border-subtle bg-canvas p-2 font-mono text-[9.5px] text-primary/85">
+                  {JSON.stringify(trajectResult, null, 2)}
+                </pre>
+              )}
             </div>
           ) : tab === "checkpoints" ? (
             <pre className="max-h-48 overflow-auto rounded-lg border border-subtle bg-canvas/70 p-2 font-mono text-[10px] text-primary/85">

@@ -952,6 +952,62 @@ pub async fn run_autonomous_worker(
                 done_ev.detail = Some(truncate_str(&omega_text, 240));
                 emit(app, tx, &mut events_log, done_ev);
 
+                // Mirror Omega worker execution into durable hash-chained TrajectDB
+                if let Ok(tid) = crate::traject_db::begin_trajectory(
+                    data_dir,
+                    &job_id,
+                    "omega",
+                    omega_res.model.as_deref(),
+                    "default",
+                    &user_request,
+                ) {
+                    let h0 = crate::traject_db::record_step(
+                        data_dir,
+                        &tid,
+                        0,
+                        "omega_workflow",
+                        "agent",
+                        if effective_verdict.as_deref() == Some("S0_BLOCKED") {
+                            "blocked"
+                        } else if omega_res.waiting_for_approval {
+                            "waiting"
+                        } else {
+                            "ok"
+                        },
+                        omega_res.latency_ms,
+                        Some("omega.run"),
+                        &user_request,
+                        &omega_text,
+                        "GENESIS",
+                    )
+                    .unwrap_or_default();
+                    let _ = crate::traject_db::record_step(
+                        data_dir,
+                        &tid,
+                        1,
+                        "rust_guard_gateway",
+                        "guard",
+                        if effective_verdict.as_deref() == Some("S0_BLOCKED") {
+                            "blocked"
+                        } else {
+                            "ok"
+                        },
+                        0,
+                        Some("guard_evaluate_action"),
+                        "omega_runtime_output",
+                        effective_verdict.as_deref().unwrap_or("UNVERIFIED"),
+                        &h0,
+                    );
+                    let final_status = if effective_verdict.as_deref() == Some("S0_BLOCKED") {
+                        "blocked"
+                    } else if omega_res.waiting_for_approval {
+                        "waiting"
+                    } else {
+                        "succeeded"
+                    };
+                    let _ = crate::traject_db::finish_trajectory(data_dir, &tid, final_status);
+                }
+
                 return AgentRunResult {
                     job_id,
                     slot,
@@ -1945,6 +2001,53 @@ pub async fn run_autonomous_worker(
     done_ev.latency_ms = Some(t0.elapsed().as_millis() as u64);
     done_ev.detail = Some(truncate_str(&final_answer, 240));
     emit(app, tx, &mut events_log, done_ev);
+
+    // Mirror Native Worker execution into durable hash-chained TrajectDB
+    if let Ok(tid) = crate::traject_db::begin_trajectory(
+        data_dir,
+        &job_id,
+        "invariagate_native",
+        Some(&model),
+        "default",
+        &user_request,
+    ) {
+        let mut prev_h = "GENESIS".to_string();
+        let mut step_idx = 0usize;
+        for ev in &events_log {
+            if ev.event == "tool.result" || ev.event == "hitl.pause" || ev.event == "turn.error" {
+                prev_h = crate::traject_db::record_step(
+                    data_dir,
+                    &tid,
+                    step_idx,
+                    ev.tool_name.as_deref().unwrap_or(&ev.event),
+                    if ev.event == "tool.result" {
+                        "tool"
+                    } else if ev.event == "hitl.pause" {
+                        "guard"
+                    } else {
+                        "error"
+                    },
+                    ev.status.as_deref().unwrap_or("ok"),
+                    ev.latency_ms.unwrap_or(0),
+                    ev.tool_name.as_deref(),
+                    ev.args_preview.as_deref().unwrap_or(""),
+                    ev.detail.as_deref().or(ev.error.as_deref()).unwrap_or(""),
+                    &prev_h,
+                )
+                .unwrap_or(prev_h);
+                step_idx += 1;
+            }
+        }
+        let _ = crate::traject_db::finish_trajectory(
+            data_dir,
+            &tid,
+            if paused_for_hitl {
+                "waiting"
+            } else {
+                "succeeded"
+            },
+        );
+    }
 
     let result = AgentRunResult {
         job_id,
