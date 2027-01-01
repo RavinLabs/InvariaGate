@@ -502,7 +502,7 @@ export function WorkerConversationPanel({
                 errorMsg
                   ? "border-mismatch/30 bg-mismatch/10 text-mismatch"
                   : result.paused_for_hitl
-                    ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
+                    ? "border-amber-600/35 bg-amber-500/15 text-amber-800 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-300"
                     : result.verdict === "VERIFIED"
                       ? "border-verified/30 bg-verified/10 text-verified"
                       : "border-subtle bg-canvas text-muted"
