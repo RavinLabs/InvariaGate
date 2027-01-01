@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.4](https://github.com/RavinLabs/InvariaGate/compare/v0.7.3...v0.7.4) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ui:** raise z-index on Future AGI Stack dropdown cards so menus never hide behind siblings ([59a71da](https://github.com/RavinLabs/InvariaGate/commit/59a71dabc322666b2c6484c2acbff945ad6c4dd8eeac1493a6ecdb3eca0875b1))
+
+
+### Documentation
+
+* **changelog:** add v0.7.3 release notes [skip ci] ([4ebef04](https://github.com/RavinLabs/InvariaGate/commit/4ebef046a16b5d9b461ba62a8801e7dfab716e275aec7771711ee0404caf928a))
+
 ## [0.7.3](https://github.com/RavinLabs/InvariaGate/compare/v0.7.2...v0.7.3) (2027-01-01)
 
 
