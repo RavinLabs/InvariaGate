@@ -52,10 +52,21 @@ export function FutureAgiStackPanel({
   const [trajectResult, setTrajectResult] = useState<Record<string, unknown> | null>(null);
 
   // Learning Kit state
+  const [lkMode, setLkMode] = useState<"trajectory" | "metric">("trajectory");
   const [scoreTrajId, setScoreTrajId] = useState("");
   const [expectedTools, setExpectedTools] = useState("omega.input, omega.agent");
   const [scoreMode, setScoreMode] = useState<"strict" | "unordered" | "subset" | "superset">("subset");
+  const [alkMetric, setAlkMetric] = useState("contains");
+  const [alkOutput, setAlkOutput] = useState("Order #ORD-9941 damaged - auto-refund approved under policy.");
+  const [alkExpected, setAlkExpected] = useState("refund approved");
   const [scoreResult, setScoreResult] = useState<Record<string, unknown> | null>(null);
+
+  // Local Future AGI / Benchmark Reports
+  const [localReports, setLocalReports] = useState<{
+    benchmark: Record<string, unknown> | null;
+    eval: Record<string, unknown> | null;
+    project_name: string;
+  } | null>(null);
 
   // Omega Runtime & Memory state
   const [runtimeCfg, setRuntimeCfg] = useState<RuntimeConfigMasked | null>(null);
@@ -98,8 +109,12 @@ export function FutureAgiStackPanel({
         setMemoryRecords(rec);
         setMemoryBlocks(blk);
       } else {
-        const cfg = await api.runtimeGetConfig().catch(() => null);
+        const [cfg, reports] = await Promise.all([
+          api.runtimeGetConfig().catch(() => null),
+          api.loadLocalEvalReports().catch(() => null)
+        ]);
         setRuntimeCfg(cfg);
+        setLocalReports(reports);
       }
     } catch (err) {
       setError(String(err));
@@ -160,6 +175,23 @@ export function FutureAgiStackPanel({
       onToast("info", "Divergence Computed", `${goodId.slice(0, 12)} vs ${badId.slice(0, 12)}`);
     } catch (err) {
       onToast("error", "Compare Failed", String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunAlkMetric = async () => {
+    setLoading(true);
+    try {
+      const res = await api.trajectRunAlkMetric(alkMetric, alkOutput, alkExpected);
+      setScoreResult(res);
+      onToast(
+        res.passed ? "success" : "info",
+        `fi.alk.evals: ${String(res.score ?? 0)}`,
+        `${alkMetric} · ${res.passed ? "PASSED" : "FAILED"}`
+      );
+    } catch (err) {
+      onToast("error", "SDK Metric Failed", String(err));
     } finally {
       setLoading(false);
     }
@@ -417,76 +449,167 @@ export function FutureAgiStackPanel({
           {tab === "learning_kit" && (
             <div className="space-y-3">
               <div className="glass-card relative z-30 rounded-2xl p-4">
-                <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-primary">
-                  <FlaskConical className="h-4 w-4 text-accent" />
-                  Agent Learning Kit Scorer (agent-learning-kit 0.3.8)
-                </div>
-                <p className="mb-3 text-[11px] text-muted">
-                  Score any recorded TrajectDB tool sequence against your expected steps using strict, unordered, subset, or superset matching via <code className="font-mono text-primary/80">agent-bridge/score_trajectory.py</code>.
-                </p>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
-                      Trajectory
-                    </label>
-                    <AnimatedSelect
-                      value={scoreTrajId}
-                      onChange={setScoreTrajId}
-                      direction="down"
-                      className="w-full"
-                      options={
-                        trajectories.length === 0
-                          ? [{ value: "", label: "Select trajectory...", disabled: true }]
-                          : trajectories.map((t) => ({
-                              value: t.trajectory_id,
-                              label: t.trajectory_id,
-                              badge: `${t.step_count} steps`
-                            }))
-                      }
-                    />
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                    <FlaskConical className="h-4 w-4 text-accent" />
+                    Agent Learning Kit Scorer (agent-learning-kit 0.3.8)
                   </div>
-                  <div>
-                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
-                      Match Mode
-                    </label>
-                    <AnimatedSelect
-                      value={scoreMode}
-                      onChange={(val) =>
-                        setScoreMode(val as "strict" | "unordered" | "subset" | "superset")
-                      }
-                      direction="down"
-                      className="w-full"
-                      options={[
-                        { value: "subset", label: "subset (expected tools present)" },
-                        { value: "strict", label: "strict (exact order & tools)" },
-                        { value: "unordered", label: "unordered (same multiset)" },
-                        { value: "superset", label: "superset (no extra tools)" }
-                      ]}
-                    />
+                  <div className="inline-flex rounded-xl border border-subtle bg-canvas p-0.5 text-[10px]">
+                    {(
+                      [
+                        { id: "trajectory", label: "Trajectory Match" },
+                        { id: "metric", label: "SDK Metric (fi.alk.evals)" }
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setLkMode(m.id);
+                          setScoreResult(null);
+                        }}
+                        className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                          lkMode === m.id
+                            ? "border border-accent/40 bg-panel text-primary shadow-sm"
+                            : "text-muted hover:text-primary"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <div className="mt-3">
-                  <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
-                    Expected Tool / Step Sequence (comma-separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={expectedTools}
-                    onChange={(e) => setExpectedTools(e.target.value)}
-                    placeholder="omega.input, omega.agent"
-                    className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary"
-                  />
-                </div>
-                <div className="mt-3 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => void handleRunScore()}
-                    disabled={loading || !scoreTrajId}
-                    className="orange-cta rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
-                  >
-                    Score Trajectory
-                  </button>
-                </div>
+                {lkMode === "trajectory" ? (
+                  <>
+                    <p className="mb-3 text-[11px] text-muted">
+                      Score any recorded TrajectDB tool sequence against your expected steps using strict, unordered, subset, or superset matching via <code className="font-mono text-primary/80">agent-bridge/score_trajectory.py</code>.
+                    </p>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                          Trajectory
+                        </label>
+                        <AnimatedSelect
+                          value={scoreTrajId}
+                          onChange={setScoreTrajId}
+                          direction="down"
+                          className="w-full"
+                          options={
+                            trajectories.length === 0
+                              ? [{ value: "", label: "Select trajectory...", disabled: true }]
+                              : trajectories.map((t) => ({
+                                  value: t.trajectory_id,
+                                  label: t.trajectory_id,
+                                  badge: `${t.step_count} steps`
+                                }))
+                          }
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                          Match Mode
+                        </label>
+                        <AnimatedSelect
+                          value={scoreMode}
+                          onChange={(val) =>
+                            setScoreMode(val as "strict" | "unordered" | "subset" | "superset")
+                          }
+                          direction="down"
+                          className="w-full"
+                          options={[
+                            { value: "subset", label: "subset (expected tools present)" },
+                            { value: "strict", label: "strict (exact order & tools)" },
+                            { value: "unordered", label: "unordered (same multiset)" },
+                            { value: "superset", label: "superset (no extra tools)" }
+                          ]}
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3">
+                      <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                        Expected Tool / Step Sequence (comma-separated)
+                      </label>
+                      <input
+                        type="text"
+                        value={expectedTools}
+                        onChange={(e) => setExpectedTools(e.target.value)}
+                        placeholder="omega.input, omega.agent"
+                        className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary"
+                      />
+                    </div>
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleRunScore()}
+                        disabled={loading || !scoreTrajId}
+                        className="orange-cta rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                      >
+                        Score Trajectory
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-3 text-[11px] text-muted">
+                      Execute a real local <code className="font-mono text-primary/80">fi.alk.evals.evaluate()</code> metric from <code className="font-mono text-primary/80">agent-learning-kit==0.3.8</code> against any agent output text.
+                    </p>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                          Metric
+                        </label>
+                        <AnimatedSelect
+                          value={alkMetric}
+                          onChange={setAlkMetric}
+                          direction="down"
+                          className="w-full"
+                          options={[
+                            { value: "contains", label: "contains (keyword check)" },
+                            { value: "equals", label: "equals (exact match)" },
+                            { value: "regex", label: "regex (pattern match)" },
+                            { value: "is_json", label: "is_json (valid JSON)" },
+                            { value: "bleu_score", label: "bleu_score (overlap)" },
+                            { value: "rouge_score", label: "rouge_score (recall)" },
+                            { value: "levenshtein_similarity", label: "levenshtein_similarity" }
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                          Expected / Keyword / Pattern
+                        </label>
+                        <input
+                          type="text"
+                          value={alkExpected}
+                          onChange={(e) => setAlkExpected(e.target.value)}
+                          placeholder="refund approved"
+                          className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary"
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3">
+                      <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted">
+                        Agent Output Text
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={alkOutput}
+                        onChange={(e) => setAlkOutput(e.target.value)}
+                        className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-primary"
+                      />
+                    </div>
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleRunAlkMetric()}
+                        disabled={loading || !alkOutput.trim()}
+                        className="orange-cta rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                      >
+                        Run fi.alk.evals Metric
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
 
               {scoreResult && (
@@ -497,12 +620,12 @@ export function FutureAgiStackPanel({
                     </span>
                     <span
                       className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                        scoreResult.matched
+                        scoreResult.matched || scoreResult.passed
                           ? "bg-verified/15 text-verified"
                           : "bg-mismatch/15 text-mismatch"
                       }`}
                     >
-                      {scoreResult.matched ? "MATCHED" : "MISMATCH"} · score={String(scoreResult.score ?? 0)}
+                      {scoreResult.matched || scoreResult.passed ? "PASS" : "CHECK"} · score={String(scoreResult.score ?? 0)}
                     </span>
                   </div>
                   <pre className="max-h-56 overflow-auto rounded-lg bg-canvas/80 p-2.5 font-mono text-[10px] text-primary/90">
@@ -672,7 +795,7 @@ export function FutureAgiStackPanel({
                     Future AGI Project
                   </div>
                   <div className="mt-1 font-mono text-sm font-semibold text-accent">
-                    invariagate-hackathon
+                    {localReports?.project_name || "invariagate-hackathon"}
                   </div>
                   <div className="mt-0.5 text-[10px] text-muted">
                     TraceAI (@traceai/fi-core) + Rust OTLP
@@ -689,6 +812,58 @@ export function FutureAgiStackPanel({
                     Live Local Spans
                   </div>
                   <div className="mt-1 text-lg font-bold text-primary">{spanCount}</div>
+                </div>
+              </div>
+
+              {/* Real Local Benchmark & Eval Reports (no hardcoded scores) */}
+              <div className="glass-card rounded-2xl p-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-primary">
+                      Latest Local Eval &amp; Benchmark Reports
+                    </div>
+                    <div className="text-[10px] text-muted">
+                      Loaded directly from benchmark-report.json and eval-report.json.
+                    </div>
+                  </div>
+                  <a
+                    href="https://app.futureagi.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1 text-[10px] font-semibold text-accent transition hover:bg-accent/20"
+                  >
+                    Open Future AGI Cloud
+                  </a>
+                </div>
+                <div className="grid gap-2.5 md:grid-cols-2">
+                  <div className="rounded-xl border border-subtle bg-canvas/70 p-3">
+                    <div className="mb-1 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-muted">
+                      benchmark-report.json
+                    </div>
+                    {localReports?.benchmark ? (
+                      <pre className="max-h-48 overflow-auto font-mono text-[9.5px] text-primary/85">
+                        {JSON.stringify(localReports.benchmark, null, 2)}
+                      </pre>
+                    ) : (
+                      <div className="text-[10px] text-muted">
+                        Not generated yet. Run <code className="font-mono">npm run benchmark</code> to populate real SLA gates.
+                      </div>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-subtle bg-canvas/70 p-3">
+                    <div className="mb-1 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-muted">
+                      eval-report.json
+                    </div>
+                    {localReports?.eval ? (
+                      <pre className="max-h-48 overflow-auto font-mono text-[9.5px] text-primary/85">
+                        {JSON.stringify(localReports.eval, null, 2)}
+                      </pre>
+                    ) : (
+                      <div className="text-[10px] text-muted">
+                        Not generated yet. Run the eval harness to populate real scenario scores.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 

@@ -298,228 +298,188 @@ export function QueueControlCenter({
         </div>
       </div>
 
-      {/* 2. 4 Real-Time KPIs (consistent height, single-line labels) */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
-          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
-            Waiting
-          </div>
-          <div className="mt-1 font-mono text-xl font-bold text-primary">
-            {waitingJobs.length}
-          </div>
-        </div>
-        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
-          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
-            Running
-          </div>
-          <div className="mt-1 font-mono text-xl font-bold text-accent">
-            {activeWorkers.length}
-            <span className="text-sm font-medium text-muted">/{maxWorkers}</span>
-          </div>
-        </div>
-        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
-          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
-            Verified
-          </div>
-          <div className="mt-1 font-mono text-xl font-bold text-verified">
-            {doneCount}
-          </div>
-        </div>
-        <div className="glass-card flex flex-col justify-between rounded-2xl px-3.5 py-2.5">
-          <div className="truncate whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
-            Pending HITL
-          </div>
-          <div className="mt-1 font-mono text-xl font-bold text-blocked">
-            {pendingHitl.length}
-          </div>
-        </div>
-      </div>
-
-      {/* 3. 3-Column Live Board: Waiting Queue | Parallel Workers | Done & Held */}
-      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-        {/* Left: Waiting Queue */}
-        <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-3">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
-            <span>Queue</span>
-            <span className="font-mono text-primary">{waitingJobs.length}</span>
-          </div>
-          <div className="max-h-40 min-h-[112px] space-y-1.5 overflow-y-auto pr-0.5">
-            <AnimatePresence initial={false}>
-              {waitingJobs.length === 0 ? (
-                <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-subtle/80 text-[11px] text-muted">
-                  Queue empty
-                </div>
-              ) : (
-                waitingJobs.map((job) => (
-                  <motion.div
-                    key={job.id}
-                    layout
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 8 }}
-                    transition={{ duration: 0.16 }}
-                    className="rounded-xl border border-subtle bg-canvas/70 px-2.5 py-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[11px] font-medium text-primary">
-                        {job.title}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded px-1 py-0.5 font-mono text-[8.5px] font-bold ${
-                          (job.priority ?? 2) === 0
-                            ? "bg-mismatch/15 text-mismatch"
-                            : (job.priority ?? 2) === 1
-                              ? "bg-blocked/15 text-blocked"
-                              : "bg-elevated text-muted"
-                        }`}
-                      >
-                        P{job.priority ?? 2}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 font-mono text-[9px] uppercase text-muted">
-                      {job.chaosMode}
-                    </div>
-                  </motion.div>
-                ))
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        {/* Center: Live Parallel Workers */}
-        <div className="glass-card flex flex-col gap-2 rounded-2xl p-3 lg:col-span-6">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
-            <span className="flex items-center gap-1.5">
-              <Cpu className="h-3 w-3 text-accent" /> Agents
-            </span>
-            <span className="font-mono text-primary">
+      {/* 2. Slim Unified Telemetry Strip (no duplicate DONE/BLOCKED or empty QUEUE cards) */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            RUNNING
+            <span className="font-bold text-accent">
               {activeWorkers.length}/{maxWorkers}
             </span>
-          </div>
-          <div className="grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5">
-            {Array.from({ length: maxWorkers }, (_, idx) => {
-              const slotNum = idx + 1;
-              const active = activeWorkers.find((w) => w.slot === slotNum);
-              const last = slotHistory[slotNum];
-              const isSelected = selectedSlot === slotNum;
-              return (
-                <motion.div
-                  key={slotNum}
-                  layout
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    setSelectedSlot(isSelected ? null : slotNum);
-                    onSelectWorker?.(slotNum, last?.traceId);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedSlot(isSelected ? null : slotNum);
-                      onSelectWorker?.(slotNum, last?.traceId);
-                    }
-                  }}
-                  title={`Inspect Agent #${slotNum} tool chain & graph`}
-                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] transition ${
-                    isSelected ? "ring-2 ring-accent/55 " : ""
-                  }${
-                    active
-                      ? "border-accent/50 bg-accent/10"
-                      : last
-                        ? last.verdict === "VERIFIED"
-                          ? "border-verified/35 bg-verified/5 hover:border-verified/60"
-                          : "border-blocked/35 bg-blocked/5 hover:border-blocked/60"
-                        : "border-subtle/70 bg-canvas/45 text-muted hover:border-accent/40"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        active
-                          ? "ig-live-dot bg-accent"
-                          : last
-                            ? last.verdict === "VERIFIED"
-                              ? "bg-verified"
-                              : "bg-blocked"
-                            : "bg-muted/35"
-                      }`}
-                    />
-                    <span className="truncate whitespace-nowrap font-medium text-primary">
-                      {active
-                        ? active.job.title
-                        : last
-                          ? last.title
-                          : `Agent #${slotNum}`}
-                    </span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="whitespace-nowrap font-mono text-[9px] text-muted">
-                      {active
-                        ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s`
-                        : last
-                          ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
-                          : "Idle"}
-                    </span>
-                    {active && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void interruptSlot(active.job.id, active.job.title);
-                        }}
-                        title="Interrupt this worker job & record checkpoint"
-                        className="flex h-5 w-5 items-center justify-center rounded-md border border-blocked/40 bg-blocked/15 text-blocked transition hover:bg-blocked/25"
-                      >
-                        <Square className="h-2.5 w-2.5 fill-current" />
-                      </button>
-                    )}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right: Done & Held Tallies */}
-        <div className="flex flex-col gap-2.5 lg:col-span-3">
-          <div className="glass-card flex flex-1 flex-col justify-between rounded-2xl p-3">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-verified">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Done
-            </div>
-            <div className="font-mono text-2xl font-bold text-primary">
-              {doneCount}
-            </div>
-          </div>
-          <div className="glass-card flex flex-1 flex-col justify-between rounded-2xl p-3">
-            <div className="flex items-center gap-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-mismatch">
-              <XCircle className="h-3.5 w-3.5 shrink-0" /> Blocked
-            </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-1">
-              <span className="font-mono text-2xl font-bold text-mismatch">
-                {failedCount}
-              </span>
-              <span
-                className={`whitespace-nowrap font-mono text-[9px] font-semibold ${
-                  ledgerStatus?.valid !== false ? "text-verified" : "text-mismatch"
-                }`}
-              >
-                {ledgerStatus?.valid !== false ? "LEDGER OK" : "TAMPERED"}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Live Queue Depth Sparkline */}
-      <div className="glass-card rounded-2xl px-4 pb-2.5 pt-3">
-        <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
-          <span>Queue Depth (Real-Time)</span>
-          <span className="font-mono text-primary">
-            now: {waitingJobs.length} waiting · {activeWorkers.length} active
+          </span>
+          {waitingJobs.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-accent/12 px-2 py-0.5 text-accent">
+              WAITING <span className="font-bold">{waitingJobs.length}</span>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            VERIFIED <span className="font-bold text-verified">{doneCount}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            BLOCKED <span className="font-bold text-mismatch">{failedCount}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            PENDING HITL <span className="font-bold text-blocked">{pendingHitl.length}</span>
           </span>
         </div>
-        <Sparkline data={depthHistory} />
+        <span
+          className={`inline-flex items-center gap-1.5 text-[10px] font-semibold ${
+            ledgerStatus?.valid !== false ? "text-verified" : "text-mismatch"
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              ledgerStatus?.valid !== false ? "bg-verified" : "bg-mismatch"
+            }`}
+          />
+          {ledgerStatus?.valid !== false ? "LEDGER OK" : "LEDGER TAMPERED"}
+        </span>
       </div>
+
+      {/* 3. Live Overflow Queue (only shown when jobs are actually waiting) */}
+      <AnimatePresence initial={false}>
+        {waitingJobs.length > 0 && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="glass-card overflow-hidden rounded-2xl p-2.5"
+          >
+            <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
+              <span>Waiting Queue</span>
+              <span className="font-mono text-primary">{waitingJobs.length}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {waitingJobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-subtle bg-canvas/70 px-2.5 py-1 text-[11px]"
+                >
+                  <span className="truncate font-medium text-primary">{job.title}</span>
+                  <span
+                    className={`rounded px-1 py-0.5 font-mono text-[8.5px] font-bold ${
+                      (job.priority ?? 2) === 0
+                        ? "bg-mismatch/15 text-mismatch"
+                        : (job.priority ?? 2) === 1
+                          ? "bg-blocked/15 text-blocked"
+                          : "bg-elevated text-muted"
+                    }`}
+                  >
+                    P{job.priority ?? 2}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 4. Compact 2x2 Parallel Agents Grid */}
+      <div className="glass-card flex flex-col gap-2 rounded-2xl p-3">
+        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
+          <span className="flex items-center gap-1.5">
+            <Cpu className="h-3 w-3 text-accent" /> Agents
+          </span>
+          <span className="font-mono text-primary">
+            {activeWorkers.length}/{maxWorkers}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {Array.from({ length: maxWorkers }, (_, idx) => {
+            const slotNum = idx + 1;
+            const active = activeWorkers.find((w) => w.slot === slotNum);
+            const last = slotHistory[slotNum];
+            const isSelected = selectedSlot === slotNum;
+            return (
+              <motion.div
+                key={slotNum}
+                layout
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setSelectedSlot(isSelected ? null : slotNum);
+                  onSelectWorker?.(slotNum, last?.traceId);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedSlot(isSelected ? null : slotNum);
+                    onSelectWorker?.(slotNum, last?.traceId);
+                  }
+                }}
+                title={`Inspect Agent #${slotNum} tool chain & graph`}
+                className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] transition ${
+                  isSelected ? "ring-2 ring-accent/55 " : ""
+                }${
+                  active
+                    ? "border-accent/50 bg-accent/10"
+                    : last
+                      ? last.verdict === "VERIFIED"
+                        ? "border-verified/35 bg-verified/5 hover:border-verified/60"
+                        : "border-blocked/35 bg-blocked/5 hover:border-blocked/60"
+                      : "border-subtle/70 bg-canvas/45 text-muted hover:border-accent/40"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      active
+                        ? "ig-live-dot bg-accent"
+                        : last
+                          ? last.verdict === "VERIFIED"
+                            ? "bg-verified"
+                            : "bg-blocked"
+                          : "bg-muted/35"
+                    }`}
+                  />
+                  <span className="truncate whitespace-nowrap font-medium text-primary">
+                    {active
+                      ? active.job.title
+                      : last
+                        ? last.title
+                        : `Agent #${slotNum}`}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="whitespace-nowrap font-mono text-[9px] text-muted">
+                    {active
+                      ? `${((Math.max(0, nowTs - active.startedAt)) / 1000).toFixed(1)}s`
+                      : last
+                        ? `${last.verdict === "VERIFIED" ? "OK" : last.verdict === "ERROR" ? "ERR" : "HELD"} · ${last.latencyMs}ms`
+                        : "Idle"}
+                  </span>
+                  {active && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void interruptSlot(active.job.id, active.job.title);
+                      }}
+                      title="Interrupt this agent job & record checkpoint"
+                      className="flex h-5 w-5 items-center justify-center rounded-md border border-blocked/40 bg-blocked/15 text-blocked transition hover:bg-blocked/25"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 5. Live Queue Depth Sparkline (shown only when activity has occurred) */}
+      {depthHistory.some((v) => v > 0) && (
+        <div className="glass-card rounded-2xl px-4 pb-2.5 pt-3">
+          <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <span>Queue Depth (Real-Time)</span>
+            <span className="font-mono text-primary">
+              now: {waitingJobs.length} waiting · {activeWorkers.length} active
+            </span>
+          </div>
+          <Sparkline data={depthHistory} />
+        </div>
+      )}
 
       {/* 5. Live Worker Conversation Stream (Coding-agent style: prompt -> thinking -> tools -> answer) */}
       {(() => {
@@ -572,7 +532,7 @@ export function QueueControlCenter({
       {checkpoints.length > 0 && (
         <div className="glass-card rounded-2xl p-3">
           <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
-            <span>Worker Checkpoints & Interrupt Log</span>
+            <span>Agent Checkpoints &amp; Interrupt Log</span>
             <span className="font-mono text-primary">{checkpoints.length}</span>
           </div>
           <div className="max-h-32 space-y-1.5 overflow-y-auto pr-0.5">

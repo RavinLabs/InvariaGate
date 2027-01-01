@@ -488,8 +488,8 @@ pub async fn start_builtin_omega(data_dir: &Path) -> Result<RuntimeProbeResult, 
     let proj = builtin_project_dir(data_dir);
     fs::create_dir_all(&proj).map_err(|e| format!("Failed to create omega-agent dir: {}", e))?;
 
-    // Initialize workspace once if omega.studio.json is missing
-    if !proj.join("omega.studio.json").exists() {
+    // Initialize workspace once if omega.agent.json is missing (avoids overwrite noise in omega-server.log)
+    if !proj.join("omega.agent.json").exists() {
         let (init_out, init_err) = open_omega_log_stdio(&proj);
         let mut init_cmd = Command::new(&bin_path);
         init_cmd

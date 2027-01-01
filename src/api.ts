@@ -284,6 +284,18 @@ export const api = {
       expectedTools,
       mode
     }),
+  trajectRunAlkMetric: (metric: string, output: string, expectedOutput?: string) =>
+    invoke<Record<string, unknown>>("traject_run_alk_metric", {
+      metric,
+      output,
+      expectedOutput: expectedOutput ?? ""
+    }),
+  loadLocalEvalReports: () =>
+    invoke<{
+      benchmark: Record<string, unknown> | null;
+      eval: Record<string, unknown> | null;
+      project_name: string;
+    }>("load_local_eval_reports"),
   runtimeOmegaMemoryRecords: () =>
     invoke<Record<string, unknown>>("runtime_omega_memory_records"),
   runtimeOmegaRunMemory: (runId: string) =>

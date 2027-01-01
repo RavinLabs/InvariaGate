@@ -150,7 +150,7 @@ export function LiveInboxRail({
               onClick={() => void handleSend()}
               className="w-full rounded-lg bg-verified py-1.5 text-[10.5px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
             >
-              {sending ? "Ingesting..." : "Ingest & Dispatch Worker"}
+              {sending ? "Ingesting..." : "Ingest & Dispatch Agent"}
             </button>
           </div>
         )}

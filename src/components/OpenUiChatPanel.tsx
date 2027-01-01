@@ -959,25 +959,28 @@ export function OpenUiChatPanel({
 
         {activeSession?.messages.length === 0 && !initialOpenUiLang && !sending && (
           <div className="space-y-3 rounded-2xl border border-dashed border-subtle bg-panel/40 p-4 text-center">
-            <div className="text-[11px] font-medium text-primary">
-              InvariaGate Agentic OpenUI Ready
+            <div className="text-[11px] font-semibold text-primary">
+              OpenGround Ready · Real Tools &amp; Live Proof
             </div>
             <div className="text-[10px] leading-relaxed text-muted">
-              Real-time thinking stream, live tool execution timeline, SQL &amp; terminal guard tools, and animated OpenUI Lang output (no raw markdown answers).
+              Click any real action below to run SQLite diagnostics, SHA-256 verification, security probes, or terminal guard checks with animated OpenUI Lang output.
             </div>
-            <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+            <div className="grid grid-cols-1 gap-1.5 pt-1 sm:grid-cols-2">
               {[
-                "Check system health & ledger",
-                "List tables and recent traces",
-                "Test terminal guard on rm -rf /"
-              ].map((prompt) => (
+                { label: "Verify SHA-256 Ledger Chain", prompt: "Verify the SHA-256 audit ledger chain and summarize integrity" },
+                { label: "Check System Health & Tables", prompt: "Check system health, SQLite table counts, and recent traces" },
+                { label: "Run 502 Silent-Success Check", prompt: "Check recent SILENT_SUCCESS_BLOCKED cases and explain the DB read-back proof" },
+                { label: "Inspect Open Approvals (HITL)", prompt: "List open pending approvals in hitl_queue and summarize risk levels" },
+                { label: "Verify Latest TrajectDB Run", prompt: "List recent TrajectDB runs and verify hash-chain integrity of the latest one" },
+                { label: "Test Terminal Guard (rm -rf /)", prompt: "Test terminal guard on rm -rf / and show the risk classification" }
+              ].map((item) => (
                 <button
-                  key={prompt}
+                  key={item.label}
                   type="button"
-                  onClick={() => void sendMessage(prompt)}
-                  className="rounded-lg border border-subtle bg-canvas px-2.5 py-1 text-[10px] font-medium text-primary transition hover:border-accent/50 hover:text-accent"
+                  onClick={() => void sendMessage(item.prompt)}
+                  className="rounded-lg border border-subtle bg-canvas px-2.5 py-2 text-left text-[10.5px] font-medium text-primary transition hover:border-accent/50 hover:text-accent"
                 >
-                  {prompt}
+                  {item.label}
                 </button>
               ))}
             </div>

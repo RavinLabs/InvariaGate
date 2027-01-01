@@ -1488,6 +1488,85 @@ fn traject_score_with_learning_kit(
 }
 
 #[tauri::command]
+fn traject_run_alk_metric(
+    metric: String,
+    output: String,
+    expected_output: Option<String>,
+) -> Result<serde_json::Value, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let payload = serde_json::json!({
+        "metric": metric.trim(),
+        "output": output,
+        "expected_output": expected_output.unwrap_or_default()
+    });
+
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let venv_py = if cfg!(windows) {
+        repo_root.join(".venv").join("Scripts").join("python.exe")
+    } else {
+        repo_root.join(".venv").join("bin").join("python")
+    };
+    let script = repo_root.join("agent-bridge").join("score_trajectory.py");
+    if !venv_py.is_file() {
+        return Err("Python venv (.venv) not found for Agent Learning Kit evals.".to_string());
+    }
+    if !script.is_file() {
+        return Err("agent-bridge/score_trajectory.py not found.".to_string());
+    }
+
+    let mut child = Command::new(&venv_py)
+        .arg(&script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn fi.alk.evals runner: {}", e))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(payload.to_string().as_bytes())
+            .map_err(|e| format!("Failed to write eval runner stdin: {}", e))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("fi.alk.evals runner failed: {}", e))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!("Eval exited non-zero: {} {}", stdout, stderr));
+    }
+    serde_json::from_str(&stdout).map_err(|e| format!("Invalid JSON from fi.alk.evals: {}", e))
+}
+
+#[tauri::command]
+fn load_local_eval_reports() -> serde_json::Value {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+
+    let read_json = |name: &str| -> Option<serde_json::Value> {
+        let path = repo_root.join(name);
+        let raw = std::fs::read_to_string(path).ok()?;
+        serde_json::from_str(&raw).ok()
+    };
+
+    serde_json::json!({
+        "benchmark": read_json("benchmark-report.json"),
+        "eval": read_json("eval-report.json"),
+        "project_name": std::env::var("FI_PROJECT_NAME")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "invariagate-hackathon".to_string())
+    })
+}
+
+#[tauri::command]
 async fn runtime_omega_memory_records() -> Result<serde_json::Value, String> {
     runtime_config::omega_memory_records(&data_dir()).await
 }
@@ -1797,6 +1876,8 @@ pub fn run() {
             traject_fork_at_step,
             traject_find_divergence,
             traject_score_with_learning_kit,
+            traject_run_alk_metric,
+            load_local_eval_reports,
             runtime_omega_memory_records,
             runtime_omega_run_memory,
             runtime_omega_memory_blocks,
