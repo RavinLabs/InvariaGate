@@ -99,7 +99,7 @@ fn get_state_snapshot(state: State<'_, AppState>) -> Result<StateSnapshot, AppEr
 
 #[tauri::command]
 fn reset_seed_state(state: State<'_, AppState>) -> Result<StateSnapshot, AppError> {
-    let db = state.db.lock().unwrap();
+    let db = state.db.lock().map_err(|_| lock_err())?;
     db.reset_seed_state()?;
     stream_server::publish_event(
         &state.event_tx,
@@ -128,7 +128,7 @@ async fn execute_run(
     job_id: Option<String>,
     slot: Option<u32>,
 ) -> Result<RunResult, AppError> {
-    let policy = state.policy.lock().unwrap().clone();
+    let policy = state.policy.lock().map_err(|_| lock_err())?.clone();
     let jid = job_id.unwrap_or_else(|| format!("job_{}", chrono::Utc::now().timestamp_millis()));
     let slot_num = slot.unwrap_or(1);
     let provider_res = providers::run_provider_streaming(
@@ -142,7 +142,7 @@ async fn execute_run(
     )
     .await;
     let result = {
-        let db = state.db.lock().unwrap();
+        let db = state.db.lock().map_err(|_| lock_err())?;
         monitor::execute_run_with_provider(
             &db,
             &state.ledger,
@@ -206,7 +206,7 @@ async fn run_benchmark(
     state: State<'_, AppState>,
     provider: String,
 ) -> Result<BenchmarkReport, AppError> {
-    let policy = state.policy.lock().unwrap().clone();
+    let policy = state.policy.lock().map_err(|_| lock_err())?.clone();
     let scenarios = monitor::load_default_scenarios();
     // Pre-fetch provider proposals asynchronously before touching SQLite
     let mut baseline_proposals = Vec::with_capacity(scenarios.len());
@@ -225,7 +225,7 @@ async fn run_benchmark(
         guarded_proposals.push(providers::run_provider(&provider, &s.user_request, Some(ov)).await);
     }
 
-    let db = state.db.lock().unwrap();
+    let db = state.db.lock().map_err(|_| lock_err())?;
     let mut rows = Vec::new();
     let mut b_false_success = 0usize;
     let mut b_s0_leaked = 0usize;
@@ -765,12 +765,12 @@ async fn test_provider_ping(
 }
 
 #[tauri::command]
-fn get_policy(state: State<'_, AppState>) -> serde_json::Value {
-    let cfg = state.policy.lock().unwrap();
-    serde_json::json!({
+fn get_policy(state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    let cfg = state.policy.lock().map_err(|_| lock_err())?;
+    Ok(serde_json::json!({
         "config": *cfg,
         "hash": cfg.sha256_hash()
-    })
+    }))
 }
 
 #[tauri::command]
@@ -785,7 +785,7 @@ fn update_policy(
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(&p_path, serde_json::to_string_pretty(&cfg)?)?;
-    *state.policy.lock().unwrap() = cfg.clone();
+    *state.policy.lock().map_err(|_| lock_err())? = cfg.clone();
     stream_server::publish_event(
         &state.event_tx,
         "policy_updated",
@@ -847,7 +847,7 @@ fn save_closing_report(
     reviewer_name: String,
     disposition: String,
 ) -> Result<serde_json::Value, AppError> {
-    let db = state.db.lock().unwrap();
+    let db = state.db.lock().map_err(|_| lock_err())?;
     db.save_closing_report(&trace_id, &customer_reply, &reviewer_name, &disposition)
 }
 
@@ -856,7 +856,7 @@ fn get_closing_report(
     state: State<'_, AppState>,
     trace_id: String,
 ) -> Result<Option<serde_json::Value>, AppError> {
-    let db = state.db.lock().unwrap();
+    let db = state.db.lock().map_err(|_| lock_err())?;
     db.get_closing_report(&trace_id)
 }
 
@@ -979,9 +979,9 @@ fn list_agent_tools() -> Vec<agent_runtime::AgentToolSpec> {
 fn verify_customer_identity(
     state: State<'_, AppState>,
     claim: agent_runtime::CustomerIdentityClaim,
-) -> agent_runtime::VerifiedIdentity {
-    let db = state.db.lock().unwrap();
-    agent_runtime::verify_customer_identity(&db, &claim)
+) -> Result<agent_runtime::VerifiedIdentity, AppError> {
+    let db = state.db.lock().map_err(|_| lock_err())?;
+    Ok(agent_runtime::verify_customer_identity(&db, &claim))
 }
 
 #[tauri::command]
@@ -1016,9 +1016,20 @@ fn run_security_regression() -> security_suite::SecurityRegressionReport {
 }
 
 #[tauri::command]
-fn generate_compliance_report(state: State<'_, AppState>) -> guard_gateway::ComplianceReport {
-    let policy_version = state.policy.lock().unwrap().policy_version.clone();
-    guard_gateway::build_compliance_report(&data_dir(), &state.ledger.path, &policy_version)
+fn generate_compliance_report(
+    state: State<'_, AppState>,
+) -> Result<guard_gateway::ComplianceReport, AppError> {
+    let policy_version = state
+        .policy
+        .lock()
+        .map_err(|_| lock_err())?
+        .policy_version
+        .clone();
+    Ok(guard_gateway::build_compliance_report(
+        &data_dir(),
+        &state.ledger.path,
+        &policy_version,
+    ))
 }
 
 #[tauri::command]
@@ -1077,7 +1088,7 @@ async fn openui_case_chat(
     let dir = data_dir();
     let db_path = dir.join("invariagate.db");
     let ledger_path = state.ledger.path.clone();
-    let policy = state.policy.lock().unwrap().clone();
+    let policy = state.policy.lock().map_err(|_| lock_err().message)?.clone();
     Ok(copilot_agent::run_copilot_turn(
         Some(&app),
         &db_path,
@@ -1106,7 +1117,7 @@ async fn run_autonomous_worker(
     let dir = data_dir();
     let db_path = dir.join("invariagate.db");
     let ledger_path = dir.join("ledger.jsonl");
-    let policy = state.policy.lock().unwrap().clone();
+    let policy = state.policy.lock().map_err(|_| lock_err().message)?.clone();
     let tx = state.event_tx.clone();
     Ok(agent_orchestrator::run_autonomous_worker(
         Some(&app),
@@ -1252,12 +1263,17 @@ fn execute_agent_read_tool(
     tool_name: String,
     args: serde_json::Value,
     claim: Option<agent_runtime::CustomerIdentityClaim>,
-) -> agent_runtime::ToolCallRecord {
-    let db = state.db.lock().unwrap();
+) -> Result<agent_runtime::ToolCallRecord, AppError> {
+    let db = state.db.lock().map_err(|_| lock_err())?;
     let verified = claim
         .as_ref()
         .map(|c| agent_runtime::verify_customer_identity(&db, c));
-    agent_runtime::execute_read_tool(&db, &tool_name, &args, verified.as_ref())
+    Ok(agent_runtime::execute_read_tool(
+        &db,
+        &tool_name,
+        &args,
+        verified.as_ref(),
+    ))
 }
 
 #[tauri::command]

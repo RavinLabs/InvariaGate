@@ -18,7 +18,7 @@
   <img alt="Rust 1.101" src="https://img.shields.io/badge/Rust-1.101+-000000?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" />
   <img alt="Benchmark 11/11 PASS" src="https://img.shields.io/badge/Benchmark-11%2F11%20PASS-10b981?style=flat-square" />
-  <img alt="Rust Tests 55/55 + 11 E2E" src="https://img.shields.io/badge/Rust%20Tests-55%2F55%20%2B%2011%20E2E-10b981?style=flat-square" />
+  <img alt="Rust Tests 69/69 + 11 E2E" src="https://img.shields.io/badge/Rust%20Tests-69%2F69%20%2B%2011%20E2E-10b981?style=flat-square" />
   <img alt="Security Probes 15/15" src="https://img.shields.io/badge/Security%20Probes-15%2F15%20PASS-06b6d4?style=flat-square" />
   <img alt="Docker-less Offline" src="https://img.shields.io/badge/Runtime-Offline%20%7C%20Zero%20Docker-8b5cf6?style=flat-square" />
 </p>

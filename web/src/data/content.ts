@@ -655,7 +655,7 @@ export const DOC_ITEMS: DocSectionItem[] = [
     keyPoints: [
       'Pure Rust core (24 modules, 22 typed tools) with Tauri v2 + React 19 UI',
       'Offline-first architecture with zero Docker or OpenAI key required',
-      'Verified 68/68 Rust unit + 11 E2E tests and 27/27 Vitest tests passing',
+      'Verified 69/69 Rust unit + 11 E2E tests and 27/27 Vitest tests passing',
       'Security gateway, Ed25519 permits, S3/Drive uploads, live SSE health & OpenGround',
     ],
     metrics: [
@@ -665,7 +665,7 @@ export const DOC_ITEMS: DocSectionItem[] = [
       { label: 'Bench Gates', value: '11/11 PASS', tone: 'blue' },
     ],
     codeTitle: 'Quick Start Commands (PowerShell)',
-    code: `# 1. Run all Rust unit & E2E tests (68 unit + 11 E2E)
+    code: `# 1. Run all Rust unit & E2E tests (69 unit + 11 E2E)
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # 2. Run the unified 6-step benchmark suite (8/8 SLA gates)
@@ -943,7 +943,7 @@ npm install && npm run build && npm run tauri dev`,
       { label: 'Security Probes', value: '15/15 PASS', tone: 'emerald' },
       { label: 'HMAC p95', value: '16.7 us', tone: 'cyan' },
       { label: 'Typed Tools', value: '22', tone: 'blue' },
-      { label: 'Rust Unit Tests', value: '68/68', tone: 'emerald' },
+      { label: 'Rust Unit Tests', value: '69/69', tone: 'emerald' },
     ],
     diagramSteps: [
       { label: 'Kill Switch', sub: 'Global/Tool/Tenant', status: 'GUARD' },

@@ -1735,29 +1735,31 @@ where
         req = req.bearer_auth(&key);
     }
 
-    let resp = match req.send().await {
+    let mut resp = match req.send().await {
         Ok(r) if r.status().is_success() => r,
         _ => return run_omega_turn(data_dir, role, session_id, prompt, context).await,
     };
 
     let code = resp.status().as_u16();
-    let raw_sse = resp.text().await.unwrap_or_default();
     let mut last_event_name = String::new();
     let mut final_run: Option<Value> = None;
     let mut streamed_text = String::new();
     let mut run_id: Option<String> = None;
     let mut trace_id: Option<String> = None;
+    let mut line_buf = String::new();
+    let mut raw_buf = Vec::<u8>::new();
 
-    for line in raw_sse.lines() {
+    // True real-time byte-chunked SSE streaming: process each line as chunks arrive
+    let mut process_line = |line: &str| {
         let trimmed = line.trim();
         if let Some(ev) = trimmed.strip_prefix("event:") {
             last_event_name = ev.trim().to_string();
-            continue;
+            return;
         }
         if let Some(data_str) = trimmed.strip_prefix("data:") {
             let ds = data_str.trim();
             if ds.is_empty() || ds == "[DONE]" {
-                continue;
+                return;
             }
             if let Ok(val) = serde_json::from_str::<Value>(ds) {
                 on_event(&last_event_name, &val);
@@ -1788,6 +1790,25 @@ where
                 }
             }
         }
+    };
+
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        raw_buf.extend_from_slice(&chunk);
+        if let Ok(s) = std::str::from_utf8(&raw_buf) {
+            line_buf.push_str(s);
+            raw_buf.clear();
+            while let Some(pos) = line_buf.find('\n') {
+                let line = line_buf[..pos].to_string();
+                line_buf.drain(..=pos);
+                process_line(&line);
+            }
+        }
+    }
+    if !raw_buf.is_empty() {
+        line_buf.push_str(&String::from_utf8_lossy(&raw_buf));
+    }
+    if !line_buf.trim().is_empty() {
+        process_line(&line_buf);
     }
 
     if let Some(parsed) = final_run {
