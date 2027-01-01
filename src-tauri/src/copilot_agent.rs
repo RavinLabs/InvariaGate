@@ -580,9 +580,39 @@ fn esc_json(s: &str) -> String {
 /// Checks whether text looks like OpenUI Lang syntax (has `root = ...`).
 fn looks_like_openui_lang(text: &str) -> bool {
     let trimmed = text.trim();
-    trimmed
+    let has_root = trimmed
         .lines()
-        .any(|l| l.trim_start().starts_with("root =") || l.trim_start().starts_with("root="))
+        .any(|l| l.trim_start().starts_with("root =") || l.trim_start().starts_with("root="));
+    if !has_root {
+        return false;
+    }
+    const KNOWN_COMPONENTS: &[&str] = &[
+        "HeroBanner(",
+        "MetricGrid(",
+        "BarChart(",
+        "StepTimeline(",
+        "DataTable(",
+        "SectionCard(",
+        "FactList(",
+        "InsightList(",
+        "CodeSnippet(",
+        "ActionVerdict(",
+        "QuickActions(",
+        "VerdictBanner(",
+        "PolicyRuleCard(",
+        "StateComparisonCard(",
+        "ReceiptCard(",
+    ];
+    let has_component = KNOWN_COMPONENTS.iter().any(|c| trimmed.contains(c));
+    // Require at least 2 assignment lines (root + component) so broken single-line responses don't render blank
+    let assign_count = trimmed
+        .lines()
+        .filter(|l| {
+            let t = l.trim();
+            t.contains(" = ") && !t.starts_with("root")
+        })
+        .count();
+    has_component && assign_count >= 1
 }
 
 /// Strip markdown code fences around OpenUI Lang if the LLM wrapped it.
@@ -1097,10 +1127,16 @@ pub async fn run_copilot_turn(
                     };
                     let mapped_status = if st_status == "failed" {
                         "error"
-                    } else if st_status == "waiting" {
-                        "running"
                     } else {
+                        // Completed nodes and paused "waiting" nodes must NOT spin forever as "running"
                         "ok"
+                    };
+                    let verb_done_label = if st_status == "waiting" {
+                        "Paused"
+                    } else if st_status == "failed" {
+                        "Failed"
+                    } else {
+                        "Ran"
                     };
                     let call_id = format!("omega_step_{}_{}", idx, node_id);
                     let mut detail_parts = vec![format!("status: {}", st_status)];
@@ -1131,7 +1167,7 @@ pub async fn run_copilot_turn(
                     te.call_id = Some(call_id.clone());
                     te.tool_name = Some(format!("omega.{}", node_id));
                     te.verb_active = Some("Running".to_string());
-                    te.verb_done = Some("Ran".to_string());
+                    te.verb_done = Some(verb_done_label.to_string());
                     te.status = Some(mapped_status.to_string());
                     te.latency_ms = Some(step_ms);
                     te.detail = Some(detail.clone());
@@ -1142,7 +1178,7 @@ pub async fn run_copilot_turn(
                         call_id: Some(call_id),
                         title: format!("omega.{}", node_id),
                         verb_active: Some("Running".to_string()),
-                        verb_done: Some("Ran".to_string()),
+                        verb_done: Some(verb_done_label.to_string()),
                         status: mapped_status.to_string(),
                         started_at,
                         ended_at,
@@ -1185,6 +1221,12 @@ pub async fn run_copilot_turn(
                 done.openui_lang = Some(openui_lang.clone());
                 emit_event(app, done);
 
+                let waiting_for_approval = omega_res.waiting_for_approval
+                    || omega_res
+                        .steps
+                        .iter()
+                        .any(|s| s.get("status").and_then(Value::as_str) == Some("waiting"));
+
                 return CopilotTurnResponse {
                     turn_id,
                     conversation_id,
@@ -1200,7 +1242,7 @@ pub async fn run_copilot_turn(
                     duration_ms,
                     error: None,
                     omega_run_id: omega_res.run_id,
-                    waiting_for_approval: omega_res.waiting_for_approval,
+                    waiting_for_approval,
                 };
             }
             Err(omega_err) => {

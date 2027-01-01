@@ -1075,7 +1075,12 @@ export function OpenUiChatPanel({
                       )}
                       {msg.omegaRunId && (
                         <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-subtle/60 pt-2 text-[10px]">
-                          {msg.waitingForApproval && (
+                          {(msg.waitingForApproval ||
+                            msg.steps?.some(
+                              (st) =>
+                                st.title === "omega.approval" &&
+                                st.detail.toLowerCase().includes("waiting")
+                            )) && (
                             <>
                               <button
                                 type="button"
