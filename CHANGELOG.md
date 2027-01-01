@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/RavinLabs/InvariaGate/compare/v0.12.3...v0.13.0) (2027-01-01)
+
+
+### Features
+
+* **omega:** align Omega with deterministic Green/Amber 3-lane routing ([6e5f1b7](https://github.com/RavinLabs/InvariaGate/commit/6e5f1b7d2b31f6d9c39ca77b9d5d9dbd186c8de1bd8c54c69b5dcae03d6e2d86))
+
+
+### Documentation
+
+* **changelog:** add v0.12.3 release notes [skip ci] ([acf3d39](https://github.com/RavinLabs/InvariaGate/commit/acf3d39c3b5114d956e28e11ec2e97f46e85a675cf2abc9256f1fc0750492349))
+
 ## [0.12.3](https://github.com/RavinLabs/InvariaGate/compare/v0.12.2...v0.12.3) (2027-01-01)
 
 
