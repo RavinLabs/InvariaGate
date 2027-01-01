@@ -75,7 +75,18 @@ Registered components in `src/lib/openui-invariagate.tsx` (**17 total**):
 
 ## 5. Verification Summary
 
-- Rust unit tests: **69/69 PASS** (`cargo test --lib`)
+- Rust unit tests: **71/71 PASS** (`cargo test --lib`) plus **4** and **7** integration test binaries (**82 total**)
+- Vitest frontend suite: **27/27 PASS** (including all **17** OpenUI Lang components)
 - Frontend main build: **0 errors, 0 chunk warnings**
 - Landing page (`web/`) build: **0 errors, 0 chunk warnings**
 - Security hardening: all 14 `state.db` / `state.policy` `.lock().unwrap()` sites in `src-tauri/src/lib.rs` converted to clean `lock_err()` error returns; UTF-8 byte-slice panics fixed in `copilot_agent.rs`.
+
+---
+
+## 6. TrajectDB, Agent Learning Kit & Unified Future AGI Hub
+
+- **Pure-Rust TrajectDB (`src-tauri/src/traject_db.rs`):** Auto-records **InvariaGate Native**, **Omega Worker**, and **OpenGround Omega** runs into SHA-256 hash-chained `trajectories.jsonl` with `fork_at_step`, `verify_trajectory_integrity`, and `find_failure_divergence`.
+- **Agent Learning Kit `0.3.8` (`agent-bridge/score_trajectory.py`):** Supports deterministic `local_trajectory_match` (`strict`, `unordered`, `subset`, `superset`) and real **`fi.alk.evals.evaluate`** metrics (`contains`, `equals`, `regex`, `is_json`, `bleu_score`, `rouge_score`, `levenshtein_similarity`).
+- **Native LLM Tool Exposure (`agent_orchestrator.rs`):** Autonomous Workers can invoke `traject_list_runs`, `traject_verify_run`, `traject_find_divergence`, and `learning_kit_score` directly during reasoning.
+- **Per-Run & Global Omega Memory:** Added `runtime_omega_run_memory` (`GET /studio/v1/runs/{runId}/memory`) alongside global `/studio/v1/memory/records` and `/studio/v1/memory/erase`.
+- **Unified Left-Nav Hub (`src/components/FutureAgiStackPanel.tsx`):** Single **`Future AGI` (`5`)** sidebar page organizing **TrajectDB**, **Learning Kit**, **Omega Runtime**, **Omega Memory**, and **Future AGI Evals** into one clean 5-tab workspace.

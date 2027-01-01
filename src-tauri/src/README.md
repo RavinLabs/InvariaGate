@@ -5,10 +5,11 @@ Contains the pure Rust backend modules compiled into the **Tauri v2** desktop bi
 ```text
 src-tauri/src/
 ├── main.rs            # Binary entry point -> invariagate_lib::run()
-├── lib.rs             # Tauri IPC commands (incl. openui_case_chat, run_autonomous_worker, runtime_omega_*, inbound sources, MCP registry, scheduler), AppState, poisoned-mutex error returns, and unit tests (69/69 + 11 E2E)
-├── runtime_config.rs  # Pluggable runtime switcher (InvariaGate Native / Future AGI Omega), parallel sidecar manager, --memory-store, real tools.ts installer, byte-chunked SSE streaming, and Studio API client
+├── lib.rs             # Tauri IPC commands (incl. openui_case_chat, run_autonomous_worker, runtime_omega_*, traject_*, inbound sources, MCP registry, scheduler), AppState, poisoned-mutex error returns, and unit tests (71/71 + 11 E2E)
+├── runtime_config.rs  # Pluggable runtime switcher (InvariaGate Native / Future AGI Omega), parallel sidecar manager, --memory-store, per-run & global memory, real tools.ts installer, byte-chunked SSE streaming, and Studio API client
+├── traject_db.rs      # Pure-Rust SHA-256 hash-chained TrajectDB (trajectories.jsonl, fork_at_step, verify_trajectory_integrity, find_failure_divergence)
 ├── scheduler.rs       # Production Cron poller + Heartbeat Engine (scheduler.db, 5 job kinds, 15s Tokio loop, SSE heartbeat & alerts, admin alert dispatch)
-├── agent_orchestrator.rs # Domain-agnostic 10-round streaming LLM worker loop, durable SQLite auto-checkpoint/interrupt/resume, parallel subagents (tokio::join!), email/workflow/MCP tools, and Omega output guard
+├── agent_orchestrator.rs # Domain-agnostic 10-round streaming LLM worker loop, durable SQLite auto-checkpoint/interrupt/resume, parallel subagents (tokio::join!), email/workflow/MCP/TrajectDB/Learning Kit tools, and Omega output guard
 ├── mcp_registry.rs    # Composio v3 API pagination (1,000+ toolkits), MCP stdio JSON-RPC 2.0 (initialize, tools/list, tools/call), HTTP/SSE probes, and Worker MCP prompt context
 ├── copilot_agent.rs   # OpenGround A4 OpenUI Lang copilot (17 native components) with reasoning_content streaming, Omega step timeline forwarding, and UTF-8-safe markdown fallback
 ├── worker_control.rs  # Worker interrupt flags and SQLite checkpoints (worker_checkpoints.db)

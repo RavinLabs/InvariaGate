@@ -746,6 +746,110 @@ export const ArchitecturePage: React.FC = () => {
           </table>
         </div>
       </section>
+
+      {/* UNIFIED 5-LAYER FUTURE AGI STACK INFOGRAPHIC */}
+      <section className="mt-16 border-t border-white/12 pt-14">
+        <div className="mb-8 max-w-3xl">
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-300">
+            Unified Future AGI Stack
+          </span>
+          <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.02em] text-white sm:text-4xl">
+            Five systems working as <span className="text-gradient-accent">one verified cockpit.</span>
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-400">
+            Every autonomous job flows through deterministic Rust safety guards and records end-to-end
+            traces, trajectories, memories, and evaluation scores inside one left-nav hub.
+          </p>
+        </div>
+
+        {/* Visual Pipeline Infographic Flow */}
+        <div className="mb-8 rounded-2xl border border-white/10 bg-white/[0.02] p-5 sm:p-6">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-5 md:items-center">
+            {[
+              { step: '01', label: 'Trigger & Route', sub: 'Native Rust or Omega 1.17.1', accent: 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200' },
+              { step: '02', label: 'Guard & Execute', sub: 'guard_gateway + DB Read-Back', accent: 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' },
+              { step: '03', label: 'Persist Memory', sub: 'Per-run & Global Omega Memory', accent: 'border-violet-400/40 bg-violet-500/10 text-violet-200' },
+              { step: '04', label: 'Chain Trajectory', sub: 'TrajectDB SHA-256 JSONL', accent: 'border-amber-400/40 bg-amber-500/10 text-amber-200' },
+              { step: '05', label: 'Score & Trace', sub: 'Learning Kit 0.3.8 + TraceAI', accent: 'border-sky-400/40 bg-sky-500/10 text-sky-200' },
+            ].map((node, idx) => (
+              <div key={node.step} className="relative flex flex-col">
+                <div className={`rounded-xl border px-3.5 py-3 ${node.accent}`}>
+                  <div className="font-mono text-[10px] opacity-75">STAGE {node.step}</div>
+                  <div className="mt-1 text-xs font-bold text-white">{node.label}</div>
+                  <div className="mt-0.5 text-[11px] opacity-85">{node.sub}</div>
+                </div>
+                {idx < 4 && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden md:flex absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-[#090d16] font-mono text-[10px] text-slate-300"
+                  >
+                    -&gt;
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 5 Visual Subsystem Cards */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            {
+              title: 'TrajectDB',
+              badge: 'SHA-256 JSONL',
+              detail: 'Pure-Rust trajectories.jsonl engine with step hash-chaining, forkAtStep counterfactuals, verifyIntegrity, and good-vs-bad divergence diffing.',
+              metric: 'Auto-recorded across Native & Omega',
+            },
+            {
+              title: 'Agent Learning Kit',
+              badge: 'v0.3.8',
+              detail: 'Fast strict/unordered/subset/superset trajectory matching plus live fi.alk.evals.evaluate scoring (contains, regex, bleu, rouge, levenshtein).',
+              metric: '4 LLM-callable diagnostic tools',
+            },
+            {
+              title: 'Omega Runtime',
+              badge: 'v1.17.1',
+              detail: 'Parallel local sidecar on 127.0.0.1:4100 with byte-chunked SSE streaming, real tools.ts, checkpointed approval resume, and server-backed threads.',
+              metric: 'Live header switch: InvariaGate | Omega',
+            },
+            {
+              title: 'Omega Memory',
+              badge: 'Per-Run + Global',
+              detail: 'Inspects both per-run memory records (/studio/v1/runs/{id}/memory) and global memory store blocks with one-click session forget.',
+              metric: 'Built into Future AGI Hub & Drawer',
+            },
+            {
+              title: 'TraceAI & Evals',
+              badge: 'OTLP / HTTP',
+              detail: 'Exports redacted 5-span OpenTelemetry traces to invariagate-hackathon via @traceai/fi-core and Rust fi_exporter.rs with Turing Large PASS evals.',
+              metric: '71/71 Rust unit + 27/27 Vitest PASS',
+            },
+            {
+              title: 'OpenGround UI',
+              badge: '17 Components',
+              detail: 'A4 portrait OpenUI Lang workspace rendering BarChart, DataTable, StepTimeline, MetricGrid, and clickable QuickActions with live step traces.',
+              metric: 'Zero raw JSON leaks on screen',
+            },
+          ].map((card) => (
+            <div
+              key={card.title}
+              onMouseMove={handleSpotlightMove}
+              className="spotlight-card rounded-2xl border border-white/10 bg-white/[0.025] p-5 transition hover:border-cyan-400/35"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-white">{card.title}</h3>
+                <span className="rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+                  {card.badge}
+                </span>
+              </div>
+              <p className="mt-2.5 text-xs leading-relaxed text-slate-400">{card.detail}</p>
+              <div className="mt-3 border-t border-white/8 pt-2.5 font-mono text-[10px] text-emerald-300">
+                {card.metric}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };
