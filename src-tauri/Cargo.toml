@@ -1,6 +1,6 @@
 [package]
 name = "invariagate"
-version = "0.7.2"
+version = "0.7.3"
 description = "Offline-first runtime verification and reference monitor for autonomous AI agents"
 edition = "2021"
 

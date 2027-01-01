@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.3](https://github.com/RavinLabs/InvariaGate/compare/v0.7.2...v0.7.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ui:** use theme-aware AnimatedSelect dropdowns in Future AGI Stack hub ([e5e7780](https://github.com/RavinLabs/InvariaGate/commit/e5e7780075776bcdb783e55239eeeb98f6ec4487b1385632b3a49ee4d91d60cf))
+
+
+### Documentation
+
+* **changelog:** add v0.7.2 release notes [skip ci] ([f385001](https://github.com/RavinLabs/InvariaGate/commit/f38500132dfc211881357dc578787c8b808aebc264139f15943e520dacbe5eb2))
+
 ## [0.7.2](https://github.com/RavinLabs/InvariaGate/compare/v0.7.1...v0.7.2) (2027-01-01)
 
 
