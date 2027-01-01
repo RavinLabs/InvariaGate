@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/RavinLabs/InvariaGate/compare/v0.7.0...v0.7.1) (2027-01-01)
+
+
+### Documentation
+
+* **changelog:** add v0.7.0 release notes [skip ci] ([e34f7de](https://github.com/RavinLabs/InvariaGate/commit/e34f7de2969d89dca61d252d70af54c24d86fc7055e9ed305bd0ba0c5d238885))
+* **web:** sync README, backend docs, and add Future AGI Stack visual infographic ([695f363](https://github.com/RavinLabs/InvariaGate/commit/695f363512254b4e7adf4d7f802be5a99043bad701f8b3eba3c0f929eca894d3))
+
 ## [0.7.0](https://github.com/RavinLabs/InvariaGate/compare/v0.6.0...v0.7.0) (2027-01-01)
 
 
