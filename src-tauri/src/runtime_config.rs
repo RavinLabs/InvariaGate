@@ -572,6 +572,8 @@ pub struct OmegaTurnResult {
     pub verdict: Option<String>,
     pub latency_ms: u64,
     pub raw_status: u16,
+    #[serde(default)]
+    pub steps: Vec<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1117,9 +1119,15 @@ pub async fn run_omega_turn(
         .or_else(|| parsed.get("runId").and_then(Value::as_str))
         .map(str::to_string);
     let trace_id = parsed
-        .get("trace_id")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+        .get("traceId")
+        .or_else(|| parsed.get("trace_id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let steps = parsed
+        .get("steps")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let verdict = parsed
         .get("verdict")
         .and_then(|v| v.as_str())
@@ -1149,6 +1157,7 @@ pub async fn run_omega_turn(
         verdict,
         latency_ms,
         raw_status: code,
+        steps,
     })
 }
 

@@ -1042,6 +1042,110 @@ pub async fn run_copilot_turn(
         .await
         {
             Ok(omega_res) => {
+                // Surface Omega's REAL workflow nodes & tool calls with timestamps and latency ms
+                let mut tool_summary_lines: Vec<String> = Vec::new();
+                for (idx, step) in omega_res.steps.iter().enumerate() {
+                    let node_id = step
+                        .get("nodeId")
+                        .or_else(|| step.get("kind"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("node");
+                    let st_status = step.get("status").and_then(Value::as_str).unwrap_or("ok");
+                    let started_at = step
+                        .get("startedAt")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .unwrap_or_else(now_iso);
+                    let ended_at = step
+                        .get("endedAt")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    let step_ms = match (
+                        chrono::DateTime::parse_from_rfc3339(&started_at).ok(),
+                        ended_at
+                            .as_deref()
+                            .and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok()),
+                    ) {
+                        (Some(s), Some(e)) => (e - s).num_milliseconds().max(0) as u64,
+                        _ => 0,
+                    };
+                    let mapped_status = if st_status == "failed" {
+                        "error"
+                    } else if st_status == "waiting" {
+                        "running"
+                    } else {
+                        "ok"
+                    };
+                    let call_id = format!("omega_step_{}_{}", idx, node_id);
+                    let mut detail_parts = vec![format!("status: {}", st_status)];
+                    if let Some(tools) = step
+                        .pointer("/output/toolResults")
+                        .and_then(Value::as_array)
+                    {
+                        if !tools.is_empty() {
+                            let names: Vec<&str> = tools
+                                .iter()
+                                .filter_map(|t| t.get("name").and_then(Value::as_str))
+                                .collect();
+                            detail_parts.push(format!("tools: {}", names.join(", ")));
+                        }
+                    }
+                    let detail = detail_parts.join(" · ");
+                    tool_summary_lines
+                        .push(format!("- `{}` ({} · {} ms)", node_id, st_status, step_ms));
+
+                    let mut ts = base_payload("tool_start", &conversation_id, &turn_id);
+                    ts.call_id = Some(call_id.clone());
+                    ts.tool_name = Some(format!("omega.{}", node_id));
+                    ts.verb_active = Some("Running".to_string());
+                    ts.verb_done = Some("Ran".to_string());
+                    emit_event(app, ts);
+
+                    let mut te = base_payload("tool_done", &conversation_id, &turn_id);
+                    te.call_id = Some(call_id.clone());
+                    te.tool_name = Some(format!("omega.{}", node_id));
+                    te.verb_active = Some("Running".to_string());
+                    te.verb_done = Some("Ran".to_string());
+                    te.status = Some(mapped_status.to_string());
+                    te.latency_ms = Some(step_ms);
+                    te.detail = Some(detail.clone());
+                    emit_event(app, te);
+
+                    steps.push(CopilotStep {
+                        kind: "tool".to_string(),
+                        call_id: Some(call_id),
+                        title: format!("omega.{}", node_id),
+                        verb_active: Some("Running".to_string()),
+                        verb_done: Some("Ran".to_string()),
+                        status: mapped_status.to_string(),
+                        started_at,
+                        ended_at,
+                        latency_ms: step_ms,
+                        args_preview: None,
+                        detail,
+                    });
+                }
+
+                let thinking_summary = format!(
+                    "Omega run `{}` finished in **{} ms** across **{}** workflow node(s) (status: `{}`).\n\n{}",
+                    omega_res.run_id.as_deref().unwrap_or("unknown"),
+                    omega_res.latency_ms,
+                    steps.len(),
+                    omega_res.workflow_status.as_deref().unwrap_or("ok"),
+                    if tool_summary_lines.is_empty() {
+                        "- No step records returned by Omega.".to_string()
+                    } else {
+                        tool_summary_lines.join("\n")
+                    }
+                );
+                let mut td = base_payload("thinking_delta", &conversation_id, &turn_id);
+                td.delta = Some(thinking_summary.clone());
+                td.elapsed_ms = Some(omega_res.latency_ms);
+                emit_event(app, td);
+                let mut tdone = base_payload("thinking_done", &conversation_id, &turn_id);
+                tdone.elapsed_ms = Some(omega_res.latency_ms);
+                emit_event(app, tdone);
+
                 let openui_lang = omega_res
                     .openui_lang
                     .unwrap_or_else(|| ensure_openui_lang(&omega_res.text, &message));
@@ -1061,7 +1165,7 @@ pub async fn run_copilot_turn(
                     trace_id: omega_res.trace_id.or(trace_id),
                     provider: "omega".to_string(),
                     model: omega_res.model.or_else(|| Some(rt_cfg.omega_agent_id)),
-                    thinking: None,
+                    thinking: Some(thinking_summary),
                     thinking_ms: omega_res.latency_ms,
                     narrations,
                     steps,
