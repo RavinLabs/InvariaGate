@@ -152,6 +152,9 @@ function sendJson(res, status, data) {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   });
   res.end(body);
 }
@@ -258,6 +261,15 @@ export function createApp({
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const p = url.pathname;
     const method = req.method || "GET";
+
+    if (method === "OPTIONS") {
+      res.writeHead(204, {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+      });
+      return res.end();
+    }
 
     try {
       if (method === "GET" && p === "/health") {
