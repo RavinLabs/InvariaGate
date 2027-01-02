@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.1](https://github.com/RavinLabs/InvariaGate/compare/v0.24.0...v0.24.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **sse:** guard local 127.0.0.1:8787 EventSource behind Tauri runtime check with bounded backoff ([5b43efc](https://github.com/RavinLabs/InvariaGate/commit/5b43efc1bab1fd923327d7cec3a880f75f321e12aa833e3b873c6399585c2774))
+
+
+### Documentation
+
+* **changelog:** add v0.24.0 release notes [skip ci] ([8286879](https://github.com/RavinLabs/InvariaGate/commit/828687969abc70b6806dc5037122bf26f81ca98fe857b456c6372d2881cbec70))
+
 ## [0.24.0](https://github.com/RavinLabs/InvariaGate/compare/v0.23.4...v0.24.0) (2027-01-02)
 
 
