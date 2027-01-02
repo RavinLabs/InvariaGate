@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/RavinLabs/InvariaGate/compare/v0.20.0...v0.21.0) (2027-01-02)
+
+
+### Features
+
+* **auth:** real Password/Email OTP/TOTP login card with small Use Demo Account button + server CORS ([b3a2a89](https://github.com/RavinLabs/InvariaGate/commit/b3a2a89c7d952a88f8633c9b7794843c23efa7de8da154a554c54f0676959a47))
+
+
+### Documentation
+
+* **changelog:** add v0.20.0 release notes [skip ci] ([21b7e83](https://github.com/RavinLabs/InvariaGate/commit/21b7e83f47bbc3288bb76e046854623b6a58fa927588651accaa4f83e75355fb))
+
 ## [0.20.0](https://github.com/RavinLabs/InvariaGate/compare/v0.19.0...v0.20.0) (2027-01-02)
 
 
