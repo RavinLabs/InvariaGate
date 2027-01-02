@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.0](https://github.com/RavinLabs/InvariaGate/compare/v0.19.0...v0.20.0) (2027-01-02)
+
+
+### Features
+
+* **email:** add branded FaiMatrix / InvariaGate HTML OTP email template and server .env.example ([9760556](https://github.com/RavinLabs/InvariaGate/commit/9760556281de39db80c8d5fad301192de0ebcb4b5df5046a3a34f6af8556f6ba))
+
+
+### Documentation
+
+* **changelog:** add v0.19.0 release notes [skip ci] ([a10b1d0](https://github.com/RavinLabs/InvariaGate/commit/a10b1d03d70ce868e753705200d86f40e2a63bb418c38c2754a49570945ce10e))
+
 ## [0.19.0](https://github.com/RavinLabs/InvariaGate/compare/v0.18.0...v0.19.0) (2027-01-02)
 
 
