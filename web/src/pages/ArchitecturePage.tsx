@@ -910,6 +910,55 @@ export const ArchitecturePage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* HYBRID OFFLINE-FIRST + PRIVACY-FIRST DIAGNOSTICS */}
+      <section className="mt-16 border-t border-white/12 pt-14">
+        <div className="mb-6 max-w-3xl">
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-indigo-300">
+            Privacy &amp; Hybrid Deployment
+          </span>
+          <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.02em] text-white sm:text-4xl">
+            Offline by default. <span className="text-gradient-accent">Opt-in diagnostics only.</span>
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-400">
+            Run InvariaGate 100% locally with zero login, or opt into redacted failure metadata
+            reporting when you want engineering support. Prompts, emails, API keys, and company DB
+            rows never leave the tenant machine.
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {[
+            {
+              title: 'Local Offline Mode',
+              badge: 'ZERO LOGIN',
+              detail: 'Full Tauri desktop app runs locally with SQLite, SHA-256 ledger, TrajectDB, Omega sidecar, and Learning Kit.',
+            },
+            {
+              title: 'Strict Allow-List Telemetry',
+              badge: 'OPT-IN OFF BY DEFAULT',
+              detail: 'diagnostics.rs enforces deny_unknown_fields and sanitizes error codes before any HTTPS POST is allowed.',
+            },
+            {
+              title: 'Multi-Tenant Isolation',
+              badge: 'SCOPED PER TENANT',
+              detail: 'Every company runs isolated by tenant_id with separate policy caps, ledgers, and GDPR-ready metadata minimization.',
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="rounded-2xl border border-white/10 bg-white/[0.025] p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-white">{item.title}</h3>
+                <span className="rounded-md border border-indigo-400/30 bg-indigo-500/10 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-indigo-200">
+                  {item.badge}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">{item.detail}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };

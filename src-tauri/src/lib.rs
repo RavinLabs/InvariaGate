@@ -5,6 +5,7 @@ pub mod cloud_storage;
 pub mod copilot_agent;
 pub mod db;
 pub mod db_connectors;
+pub mod diagnostics;
 pub mod fi_exporter;
 pub mod guard_gateway;
 pub mod ingest;
@@ -1488,6 +1489,29 @@ fn traject_score_with_learning_kit(
 }
 
 #[tauri::command]
+fn diagnostics_get_config() -> diagnostics::DiagnosticsConfig {
+    diagnostics::load_config(&data_dir())
+}
+
+#[tauri::command]
+fn diagnostics_save_config(
+    opt_in: bool,
+    endpoint_url: String,
+) -> Result<diagnostics::DiagnosticsConfig, String> {
+    diagnostics::save_config(&data_dir(), opt_in, &endpoint_url)
+}
+
+#[tauri::command]
+fn diagnostics_preview_report() -> diagnostics::RedactedFailureReport {
+    diagnostics::preview_failure_report(&data_dir())
+}
+
+#[tauri::command]
+async fn diagnostics_send_report() -> Result<diagnostics::SendReportResult, String> {
+    diagnostics::send_failure_report(&data_dir()).await
+}
+
+#[tauri::command]
 fn traject_run_alk_metric(
     metric: String,
     output: String,
@@ -1878,6 +1902,10 @@ pub fn run() {
             traject_score_with_learning_kit,
             traject_run_alk_metric,
             load_local_eval_reports,
+            diagnostics_get_config,
+            diagnostics_save_config,
+            diagnostics_preview_report,
+            diagnostics_send_report,
             runtime_omega_memory_records,
             runtime_omega_run_memory,
             runtime_omega_memory_blocks,

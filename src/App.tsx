@@ -50,6 +50,7 @@ import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
 import { AuditLedgerInspector } from "./components/AuditLedgerInspector";
+import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { FutureAgiStackPanel } from "./components/FutureAgiStackPanel";
 import { PolicyRulesPanel } from "./components/PolicyRulesPanel";
 import { WebhooksHubPanel } from "./components/WebhooksHubPanel";
@@ -1617,7 +1618,8 @@ export default function App() {
                   )}
 
                   {settingsTab === "data" && (
-                    <div className="max-w-lg space-y-3">
+                    <div className="max-w-2xl space-y-3">
+                      <DiagnosticsPanel onToast={pushToast} />
                       <div className="rounded-xl border border-subtle bg-canvas p-4">
                         <div className="font-semibold text-primary">Reset Operational Seed DB</div>
                         <p className="mt-1 text-[11px] text-muted">

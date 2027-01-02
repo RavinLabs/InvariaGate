@@ -296,6 +296,21 @@ export const api = {
       eval: Record<string, unknown> | null;
       project_name: string;
     }>("load_local_eval_reports"),
+  diagnosticsGetConfig: () =>
+    invoke<{ opt_in: boolean; endpoint_url: string; install_id: string }>(
+      "diagnostics_get_config"
+    ),
+  diagnosticsSaveConfig: (optIn: boolean, endpointUrl: string) =>
+    invoke<{ opt_in: boolean; endpoint_url: string; install_id: string }>(
+      "diagnostics_save_config",
+      { optIn, endpointUrl }
+    ),
+  diagnosticsPreviewReport: () =>
+    invoke<Record<string, unknown>>("diagnostics_preview_report"),
+  diagnosticsSendReport: () =>
+    invoke<{ sent: boolean; http_status: number | null; message: string }>(
+      "diagnostics_send_report"
+    ),
   runtimeOmegaMemoryRecords: () =>
     invoke<Record<string, unknown>>("runtime_omega_memory_records"),
   runtimeOmegaRunMemory: (runId: string) =>
