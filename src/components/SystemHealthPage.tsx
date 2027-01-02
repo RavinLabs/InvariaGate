@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { openLocalSse } from "../lib/sse";
 import { SchedulerPanel } from "./SchedulerPanel";
 import { motion } from "framer-motion";
 import {
@@ -106,33 +107,25 @@ export function SystemHealthPage({ onOpenSettingsTab, onToast }: Props) {
     }
   }, []);
 
-  // Initial load + TRUE real-time SSE event stream (zero polling!)
+  // Initial load + TRUE real-time SSE event stream (guarded for browser & bounded retries)
   useEffect(() => {
     void loadAll();
-    const es = new EventSource("http://127.0.0.1:8787/api/events/sse");
-
-    es.addEventListener("connected", () => {
-      setSseConnected(true);
+    return openLocalSse({
+      onConnected: () => setSseConnected(true),
+      onOffline: () => setSseConnected(false),
+      onMonitor: (ev) => {
+        setSseConnected(true);
+        setLiveEvents((n) => n + 1);
+        try {
+          const parsed = JSON.parse(ev.data || "{}");
+          if (parsed?.event) setLastEventName(String(parsed.event));
+          if (parsed?.event === "agent_stream") return;
+        } catch {
+          // ignore malformed event preview
+        }
+        void loadAll();
+      },
     });
-    es.addEventListener("monitor", (ev) => {
-      setSseConnected(true);
-      setLiveEvents((n) => n + 1);
-      try {
-        const parsed = JSON.parse((ev as MessageEvent).data || "{}");
-        if (parsed?.event) setLastEventName(String(parsed.event));
-        if (parsed?.event === "agent_stream") return;
-      } catch {
-        // ignore malformed event preview
-      }
-      void loadAll();
-    });
-    es.onerror = () => {
-      setSseConnected(false);
-    };
-
-    return () => {
-      es.close();
-    };
   }, [loadAll]);
 
   const runSuite = async () => {

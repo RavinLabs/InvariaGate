@@ -41,6 +41,7 @@ import { HitlInspectorCard } from "./components/HitlInspectorCard";
 import { HistoryReviewPage } from "./components/HistoryReviewPage";
 import { LiveInboxRail } from "./components/LiveInboxRail";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
+import { openLocalSse } from "./lib/sse";
 import {
   LoginPage,
   SERVER_JWT_STORAGE_KEY,
@@ -420,14 +421,13 @@ export default function App() {
 
   useEffect(() => {
     void refreshAll();
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource("http://127.0.0.1:8787/api/events/sse");
-      es.addEventListener("connected", () => setLiveSync("live"));
-      es.addEventListener("monitor", (ev) => {
+    return openLocalSse({
+      onConnected: () => setLiveSync("live"),
+      onOffline: () => setLiveSync("offline"),
+      onMonitor: (ev) => {
         setLiveSync("live");
         try {
-          const parsed = JSON.parse((ev as MessageEvent).data) as {
+          const parsed = JSON.parse(ev.data) as {
             event?: string;
             data?: InboundEvent;
           };
@@ -482,14 +482,8 @@ export default function App() {
           // ignore
         }
         void refreshAll();
-      });
-      es.onerror = () => setLiveSync("offline");
-    } catch {
-      setLiveSync("offline");
-    }
-    return () => {
-      if (es) es.close();
-    };
+      },
+    });
   }, []);
 
   // Sample real queue depth for live SVG sparkline every 2s

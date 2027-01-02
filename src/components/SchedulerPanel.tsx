@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openLocalSse } from "../lib/sse";
 import {
   Activity,
   AlertTriangle,
@@ -50,10 +51,8 @@ export function SchedulerPanel({ onToast }: Props) {
 
   useEffect(() => {
     void load();
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource("http://127.0.0.1:8787/api/events/sse");
-      es.addEventListener("message", (ev) => {
+    return openLocalSse({
+      onMessage: (ev) => {
         try {
           const parsed = JSON.parse(ev.data);
           if (parsed.event === "scheduler_heartbeat" && parsed.data) {
@@ -64,13 +63,8 @@ export function SchedulerPanel({ onToast }: Props) {
         } catch {
           // ignore
         }
-      });
-    } catch {
-      // ignore offline SSE
-    }
-    return () => {
-      if (es) es.close();
-    };
+      },
+    });
   }, [load]);
 
   const handlePulse = async () => {
