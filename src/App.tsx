@@ -53,6 +53,7 @@ import { AuditLedgerInspector } from "./components/AuditLedgerInspector";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { FutureAgiStackPanel } from "./components/FutureAgiStackPanel";
 import { PolicyRulesPanel } from "./components/PolicyRulesPanel";
+import { ProfilePanel } from "./components/ProfilePanel";
 import { WebhooksHubPanel } from "./components/WebhooksHubPanel";
 import { OpenUiChatPanel } from "./components/OpenUiChatPanel";
 import { SecurityGuardPanel } from "./components/SecurityGuardPanel";
@@ -193,7 +194,7 @@ export default function App() {
   });
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
   const [settingsTab, setSettingsTab] = useState<
-    "providers" | "runtime" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "data"
+    "providers" | "runtime" | "databases" | "integrations" | "webhooks" | "security" | "policy" | "profile" | "data"
   >("providers");
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalSpansSignal, setTerminalSpansSignal] = useState(0);
@@ -1451,6 +1452,7 @@ export default function App() {
                       { id: "webhooks", label: "Webhooks & Channels", icon: Webhook, color: "text-violet-400" },
                       { id: "security", label: "Security & Guard", icon: ShieldAlert, color: "text-rose-400" },
                       { id: "policy", label: "Policy Rules", icon: ShieldCheck, color: "text-emerald-400" },
+                      { id: "profile", label: "Profile & 2FA", icon: Compass, color: "text-fuchsia-400" },
                       { id: "data", label: "Data & Reset", icon: HardDrive, color: "text-sky-400" }
                     ] as const
                   ).map((item) => {
@@ -1529,7 +1531,9 @@ export default function App() {
                               ? "Security Gateway, Kill Switch & Regression"
                               : settingsTab === "policy"
                                 ? "Policy-as-Code (invariants.json)"
-                                : "Data & Local Storage"}
+                                : settingsTab === "profile"
+                                  ? "Cloud Account, Profile & Google Authenticator 2FA"
+                                  : "Data & Local Storage"}
                     </h2>
                   )}
                   <button
@@ -1615,6 +1619,10 @@ export default function App() {
                       }}
                       onCopy={(label) => pushToast("info", "Copied", label)}
                     />
+                  )}
+
+                  {settingsTab === "profile" && (
+                    <ProfilePanel onToast={pushToast} />
                   )}
 
                   {settingsTab === "data" && (
