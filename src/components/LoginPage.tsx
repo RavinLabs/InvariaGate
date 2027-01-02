@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, Globe, KeyRound, Lock, Mail, Play, ShieldCheck, Smartphone } from "lucide-react";
 import brandLogo from "../../assets/logo.svg";
+import loginScifiHero from "../assets/login-scifi-hero.jpg";
 
 export interface DemoSession {
   email: string;
@@ -25,10 +26,10 @@ interface Props {
 }
 
 /**
- * Self-contained offline-safe animated sci-fi neural/starfield canvas loop.
- * Runs cleanly at 60fps with zero external assets or network calls.
+ * Subtle floating atmospheric dust motes layered over the photorealistic sci-fi render.
+ * Zero wireframe lines — purely delicate volumetric light specks at 60fps.
  */
-function SciFiWallpaperCanvas() {
+function SciFiMotesCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -41,18 +42,19 @@ function SciFiWallpaperCanvas() {
     let width = 0;
     let height = 0;
 
-    interface Particle {
+    interface Mote {
       x: number;
       y: number;
       vx: number;
       vy: number;
       r: number;
-      hue: number;
+      warm: boolean;
       alpha: number;
+      phase: number;
     }
 
-    const particles: Particle[] = [];
-    const COUNT = 56;
+    const motes: Mote[] = [];
+    const COUNT = 44;
 
     const resize = () => {
       const parent = canvas.parentElement;
@@ -68,14 +70,15 @@ function SciFiWallpaperCanvas() {
 
     resize();
     for (let i = 0; i < COUNT; i++) {
-      particles.push({
+      motes.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.35,
-        vy: -0.15 - Math.random() * 0.3,
-        r: 1 + Math.random() * 2,
-        hue: i % 3 === 0 ? 192 : i % 3 === 1 ? 232 : 24,
-        alpha: 0.35 + Math.random() * 0.5,
+        vx: (Math.random() - 0.5) * 0.22,
+        vy: -0.14 - Math.random() * 0.28,
+        r: 0.7 + Math.random() * 1.9,
+        warm: i % 5 === 0,
+        alpha: 0.18 + Math.random() * 0.45,
+        phase: Math.random() * Math.PI * 2,
       });
     }
 
@@ -83,90 +86,32 @@ function SciFiWallpaperCanvas() {
       const t = time * 0.001;
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle animated horizon glow sweep
-      const glowX = width * (0.5 + Math.sin(t * 0.35) * 0.16);
-      const glowY = height * 0.58;
-      const rad = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, Math.max(width, height) * 0.52);
-      rad.addColorStop(0, "rgba(34, 211, 238, 0.22)");
-      rad.addColorStop(0.42, "rgba(99, 102, 241, 0.12)");
-      rad.addColorStop(1, "rgba(6, 10, 22, 0)");
-      ctx.fillStyle = rad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Moving perspective sci-fi grid on lower horizon
-      const horizonY = height * 0.62;
-      const vanishX = width * 0.5;
-      ctx.save();
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
-      ctx.lineWidth = 1;
-
-      const cols = 14;
-      for (let i = -cols; i <= cols; i++) {
-        const bottomX = vanishX + i * (width / 7);
-        ctx.beginPath();
-        ctx.moveTo(vanishX, horizonY);
-        ctx.lineTo(bottomX, height + 20);
-        ctx.stroke();
-      }
-
-      const speed = (t * 0.45) % 1;
-      const rows = 11;
-      for (let r = 0; r < rows; r++) {
-        const p = (r + speed) / rows;
-        const curve = p * p;
-        const y = horizonY + curve * (height - horizonY + 24);
-        ctx.strokeStyle = `rgba(99, 102, 241, ${0.06 + curve * 0.22})`;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
-      }
-
-      // Crisp horizon laser line
-      const lineGrad = ctx.createLinearGradient(0, horizonY, width, horizonY);
-      lineGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
-      lineGrad.addColorStop(0.5, "rgba(34, 211, 238, 0.65)");
-      lineGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
-      ctx.strokeStyle = lineGrad;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY);
-      ctx.lineTo(width, horizonY);
-      ctx.stroke();
-      ctx.restore();
-
-      // Particle constellation + connecting lines
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.y < -12) {
-          p.y = height + 12;
-          p.x = Math.random() * width;
+      for (const m of motes) {
+        m.x += m.vx + Math.sin(t * 0.7 + m.phase) * 0.08;
+        m.y += m.vy;
+        if (m.y < -10) {
+          m.y = height + 10;
+          m.x = Math.random() * width;
         }
-        if (p.x < -12) p.x = width + 12;
-        if (p.x > width + 12) p.x = -12;
+        if (m.x < -10) m.x = width + 10;
+        if (m.x > width + 10) m.x = -10;
 
+        const twinkle = 0.55 + 0.45 * Math.sin(t * 1.8 + m.phase);
+        const a = m.alpha * twinkle;
+        const glow = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 3.4);
+        if (m.warm) {
+          glow.addColorStop(0, `rgba(253, 186, 116, ${a})`);
+          glow.addColorStop(0.45, `rgba(249, 115, 22, ${a * 0.35})`);
+          glow.addColorStop(1, "rgba(249, 115, 22, 0)");
+        } else {
+          glow.addColorStop(0, `rgba(224, 242, 254, ${a})`);
+          glow.addColorStop(0.45, `rgba(56, 189, 248, ${a * 0.35})`);
+          glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+        }
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.fillStyle = `hsla(${p.hue}, 92%, 70%, ${p.alpha})`;
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, m.r * 3.4, 0, Math.PI * 2);
         ctx.fill();
-
-        for (let j = i + 1; j < particles.length; j++) {
-          const q = particles[j];
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          const distSq = dx * dx + dy * dy;
-          if (distSq < 11500) {
-            const fade = 1 - Math.sqrt(distSq) / 107;
-            ctx.strokeStyle = `rgba(94, 234, 212, ${fade * 0.16})`;
-            ctx.lineWidth = 0.7;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.stroke();
-          }
-        }
       }
 
       rafId = requestAnimationFrame(draw);
@@ -402,80 +347,44 @@ export function LoginPage({ onLogin }: Props) {
 
   return (
     <div className="flex min-h-screen w-full overflow-hidden bg-canvas text-primary">
-      {/* LEFT COLUMN: Dynamic Animated Sci-Fi Tech Wallpaper Loop */}
+      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper with Live Atmospheric Motion */}
       <section className="relative hidden min-h-screen flex-col justify-between overflow-hidden bg-[#050814] p-10 text-white lg:flex lg:w-[56%] xl:w-[58%]">
-        {/* Animated deep gradient base */}
-        <motion.div
+        {/* Photorealistic quantum cryptographic core render with slow Ken Burns loop */}
+        <motion.img
+          src={loginScifiHero}
+          alt=""
           aria-hidden="true"
           animate={{
-            backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
+            scale: [1.02, 1.09, 1.02],
+            y: ["0%", "-1.5%", "0%"],
           }}
-          transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
-          className="pointer-events-none absolute inset-0"
+          transition={{ duration: 28, repeat: Infinity, ease: "easeInOut" }}
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center"
+        />
+
+        {/* Subtle pulsing ambient core energy bloom */}
+        <motion.div
+          aria-hidden="true"
+          animate={{ opacity: [0.35, 0.65, 0.35] }}
+          transition={{ duration: 6.5, repeat: Infinity, ease: "easeInOut" }}
+          className="pointer-events-none absolute inset-0 mix-blend-screen"
           style={{
-            backgroundImage:
-              "radial-gradient(circle at 20% 25%, rgba(14,165,233,0.30), transparent 46%), radial-gradient(circle at 82% 72%, rgba(99,102,241,0.34), transparent 50%), radial-gradient(circle at 52% 92%, rgba(249,115,22,0.20), transparent 45%)",
-            backgroundSize: "180% 180%",
+            background:
+              "radial-gradient(circle at 50% 42%, rgba(34,211,238,0.22) 0%, rgba(99,102,241,0.10) 26%, rgba(249,115,22,0.08) 42%, transparent 62%)",
           }}
         />
 
-        {/* Animated canvas horizon grid + constellation particles */}
-        <SciFiWallpaperCanvas />
+        {/* Subtle floating volumetric dust motes */}
+        <SciFiMotesCanvas />
 
-        {/* Rotating holographic orbital rings */}
+        {/* Soft top & bottom cinematic vignette for crisp typography contrast */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-[44%] h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 opacity-50"
-        >
-          <motion.svg
-            viewBox="0 0 400 400"
-            className="h-full w-full"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 48, repeat: Infinity, ease: "linear" }}
-          >
-            <circle
-              cx="200"
-              cy="200"
-              r="182"
-              fill="none"
-              stroke="rgba(56,189,248,0.26)"
-              strokeWidth="1"
-              strokeDasharray="6 10"
-            />
-            <circle
-              cx="200"
-              cy="200"
-              r="142"
-              fill="none"
-              stroke="rgba(129,140,248,0.32)"
-              strokeWidth="1.2"
-              strokeDasharray="60 22 14 22"
-            />
-          </motion.svg>
-          <motion.svg
-            viewBox="0 0 400 400"
-            className="absolute inset-0 h-full w-full"
-            animate={{ rotate: -360 }}
-            transition={{ duration: 32, repeat: Infinity, ease: "linear" }}
-          >
-            <circle
-              cx="200"
-              cy="200"
-              r="102"
-              fill="none"
-              stroke="rgba(249,115,22,0.28)"
-              strokeWidth="1.1"
-              strokeDasharray="3 9"
-            />
-            <circle cx="200" cy="98" r="3.5" fill="rgba(56,189,248,0.9)" />
-            <circle cx="302" cy="200" r="3" fill="rgba(249,115,22,0.85)" />
-          </motion.svg>
-        </div>
-
-        {/* Soft bottom vignette for crisp text readability */}
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#03060f]/95 via-[#03060f]/15 to-[#03060f]/55"
+        />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#040711]/90 via-transparent to-[#040711]/45"
+          className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#03060f]/45 to-transparent"
         />
 
         {/* Top Brand + Live Pill */}
