@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.2](https://github.com/RavinLabs/InvariaGate/compare/v0.23.1...v0.23.2) (2027-01-02)
+
+
+### Documentation
+
+* **changelog:** add v0.23.1 release notes [skip ci] ([3d6bcad](https://github.com/RavinLabs/InvariaGate/commit/3d6bcad9beb611c9414671b58ebf4444980ffc7549088beb89375d53ccb37e87))
+
 ## [0.23.1](https://github.com/RavinLabs/InvariaGate/compare/v0.23.0...v0.23.1) (2027-01-02)
 
 
