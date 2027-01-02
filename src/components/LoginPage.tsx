@@ -348,7 +348,7 @@ export function LoginPage({ onLogin }: Props) {
   return (
     <div className="ambient-backdrop flex min-h-screen w-full overflow-hidden bg-canvas text-primary lg:gap-4 lg:p-3.5">
       {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper (static rounded card) */}
-      <section className="relative hidden min-h-[calc(100vh-1.75rem)] flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-[#050814] p-10 text-white shadow-2xl lg:flex lg:w-[56%] xl:w-[58%]">
+      <section className="relative hidden min-h-[calc(100vh-1.75rem)] flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-[#050814] p-10 text-white shadow-[0_24px_64px_-12px_rgba(0,0,0,0.58),0_10px_28px_-6px_rgba(0,0,0,0.38)] lg:flex lg:w-[56%] xl:w-[58%]">
         {/* Static edge-to-edge photorealistic quantum cryptographic core render */}
         <img
           src={loginScifiHero}
@@ -438,7 +438,7 @@ export function LoginPage({ onLogin }: Props) {
           initial={{ opacity: 0, y: 14, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.25 }}
-          className="glass-surface w-full max-w-md rounded-2xl border border-subtle p-7 shadow-2xl"
+          className="glass-surface w-full max-w-md rounded-2xl border border-subtle p-7 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.28),0_6px_18px_-4px_rgba(0,0,0,0.14)]"
         >
           <div className="flex items-center gap-3">
             <img
