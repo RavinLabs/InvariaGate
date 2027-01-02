@@ -39,8 +39,72 @@ function loadDotEnvIfPresent() {
   }
 }
 
-/** Real Resend API Email OTP dispatcher. Never logs secrets or OTP codes. */
+/** Real Resend API Email OTP dispatcher with branded FaiMatrix / InvariaGate HTML template. Never logs secrets or OTP codes. */
 export async function sendResendOtpEmail({ email, code, apiKey, from }) {
+  const digits = String(code).split("");
+  const digitCells = digits
+    .map(
+      (d) =>
+        `<td style="width:42px;height:52px;text-align:center;vertical-align:middle;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:26px;font-weight:700;color:#ffffff;background:#0f172a;border:1px solid #334155;border-radius:10px;">${d}</td>`
+    )
+    .join('<td style="width:8px;"></td>');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /><title>InvariaGate Verification Code</title></head>
+<body style="margin:0;padding:0;background:#070b14;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#e2e8f0;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#070b14;padding:36px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#0c1322;border:1px solid #1e293b;border-radius:18px;overflow:hidden;">
+          <tr>
+            <td style="height:4px;background:linear-gradient(90deg,#22d3ee 0%,#6366f1 55%,#f97316 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 18px 32px;border-bottom:1px solid #1e293b;">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="width:40px;height:40px;border-radius:12px;background:#111c32;border:1px solid #22d3ee44;text-align:center;vertical-align:middle;">
+                    <span style="font-size:18px;font-weight:800;color:#22d3ee;">IG</span>
+                  </td>
+                  <td style="padding-left:12px;">
+                    <div style="font-size:17px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">InvariaGate <span style="font-weight:500;color:#64748b;font-size:12px;">by FaiMatrix</span></div>
+                    <div style="font-size:11px;color:#38bdf8;letter-spacing:0.12em;text-transform:uppercase;font-weight:600;margin-top:2px;">Zero-Trust Agent Control Plane</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:30px 32px 28px 32px;">
+              <h1 style="margin:0 0 10px;font-size:21px;font-weight:700;color:#f8fafc;">Your verification code</h1>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#94a3b8;">
+                Use the one-time 6-digit code below to verify your sign-in on <strong style="color:#e2e8f0;">invertia.faimatrix.com</strong>.
+              </p>
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 24px auto;">
+                <tr>${digitCells}</tr>
+              </table>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#111827;border:1px solid #1f2937;border-radius:12px;">
+                <tr>
+                  <td style="padding:12px 16px;font-size:12px;line-height:1.5;color:#94a3b8;">
+                    <strong style="color:#f59e0b;">Security notice:</strong> This code expires in <strong style="color:#f8fafc;">10 minutes</strong>. Never share it with anyone. If you did not request this email, you can safely ignore it.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background:#080d18;border-top:1px solid #1e293b;font-size:11px;color:#64748b;text-align:center;">
+              Sent securely by <strong style="color:#94a3b8;">InvariaGate · FaiMatrix</strong> · <span style="color:#38bdf8;">invertia.faimatrix.com</span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -51,13 +115,8 @@ export async function sendResendOtpEmail({ email, code, apiKey, from }) {
       from: from || DEFAULT_FROM_EMAIL,
       to: [email],
       subject: `Your InvariaGate verification code: ${code}`,
-      text: `Your 6-digit InvariaGate verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`,
-      html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;padding:24px;color:#0f172a;">
-        <h2 style="margin:0 0 8px;">InvariaGate Verification Code</h2>
-        <p style="margin:0 0 16px;color:#475569;">Use this 6-digit code to verify your account on <strong>invertia.faimatrix.com</strong>:</p>
-        <div style="display:inline-block;font-family:ui-monospace,monospace;font-size:28px;font-weight:700;letter-spacing:6px;padding:12px 20px;border-radius:10px;background:#f1f5f9;color:#0f172a;">${code}</div>
-        <p style="margin:16px 0 0;font-size:12px;color:#64748b;">Expires in 10 minutes. If you did not request this code, you can safely ignore this email.</p>
-      </div>`,
+      text: `InvariaGate by FaiMatrix\n\nYour 6-digit verification code is: ${code}\n\nUse this code to verify your sign-in on invertia.faimatrix.com. It expires in 10 minutes.\n\nIf you did not request this, ignore this email.`,
+      html,
     }),
   });
   if (!res.ok) {
