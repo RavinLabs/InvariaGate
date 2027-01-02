@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/RavinLabs/InvariaGate/compare/v0.18.0...v0.19.0) (2027-01-02)
+
+
+### Features
+
+* **server:** wire real Resend Email OTP delivery for invertia.faimatrix.com ([cec81b4](https://github.com/RavinLabs/InvariaGate/commit/cec81b4c3a12bc53d8e7e2f7d6faead266754731c300125e2604cb9a2bafe08e))
+
+
+### Documentation
+
+* **changelog:** add v0.18.0 release notes [skip ci] ([965db7b](https://github.com/RavinLabs/InvariaGate/commit/965db7b98165d7eccf0a55ee108f6fae9dfb31f0d6b77d12e946769918d98d4e))
+
 ## [0.18.0](https://github.com/RavinLabs/InvariaGate/compare/v0.17.0...v0.18.0) (2027-01-02)
 
 
