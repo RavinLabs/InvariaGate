@@ -385,16 +385,22 @@ export function LoginPage({ onLogin }: Props) {
           className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#03060f]/45 to-transparent"
         />
 
-        {/* Top Brand + Live Pill */}
+        {/* Top Brand (clickable link back to landing page) + Live Pill */}
         <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+          <a
+            href={DEFAULT_SERVER_URL}
+            title="Back to InvariaGate landing page"
+            className="group flex items-center gap-2.5 rounded-xl px-1 py-0.5 transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
+          >
             <img
               src={brandLogo}
               alt="InvariaGate"
-              className="h-9 w-9 select-none object-contain"
+              className="h-9 w-9 select-none object-contain transition group-hover:scale-105"
             />
-            <span className="text-sm font-bold tracking-tight text-white">InvariaGate</span>
-          </div>
+            <span className="text-sm font-bold tracking-tight text-white group-hover:text-cyan-200 transition">
+              InvariaGate
+            </span>
+          </a>
           <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-cyan-200 backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
             ZERO-TRUST RUNTIME · OFFLINE-SAFE
