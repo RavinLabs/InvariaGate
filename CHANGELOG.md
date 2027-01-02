@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/RavinLabs/InvariaGate/compare/v0.17.0...v0.18.0) (2027-01-02)
+
+
+### Features
+
+* **profile:** add Settings -&gt; Profile & 2FA wired to multi-tenant server (Onboarding, locked DOB/Org, GDPR opt-in, Google Auth TOTP) ([72bf3c3](https://github.com/RavinLabs/InvariaGate/commit/72bf3c3e0d6ff1f94fcb9b5960d912d801dabc5e57aec92534f5f006c3f6aa45))
+
+
+### Documentation
+
+* **changelog:** add v0.17.0 release notes [skip ci] ([7fb7b8b](https://github.com/RavinLabs/InvariaGate/commit/7fb7b8b157c249486fbb1711cafd9e18aa6e4adcadc5d0f0854c15d3b356e367))
+
 ## [0.17.0](https://github.com/RavinLabs/InvariaGate/compare/v0.16.0...v0.17.0) (2027-01-02)
 
 
