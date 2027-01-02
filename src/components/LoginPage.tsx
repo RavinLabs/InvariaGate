@@ -347,8 +347,13 @@ export function LoginPage({ onLogin }: Props) {
 
   return (
     <div className="ambient-backdrop flex min-h-screen w-full overflow-hidden bg-canvas text-primary lg:gap-4 lg:p-3.5">
-      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper (static rounded card) */}
-      <section className="relative hidden min-h-[calc(100vh-1.75rem)] flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-[#050814] p-10 text-white shadow-[0_24px_64px_-12px_rgba(0,0,0,0.58),0_10px_28px_-6px_rgba(0,0,0,0.38)] lg:flex lg:w-[56%] xl:w-[58%]">
+      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper (static rounded card + colored gradient glow) */}
+      <div className="relative hidden lg:flex lg:w-[56%] xl:w-[58%]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-1.5 rounded-[28px] bg-gradient-to-br from-cyan-400/40 via-indigo-500/35 to-orange-400/40 opacity-80 blur-2xl"
+        />
+        <section className="relative flex min-h-[calc(100vh-1.75rem)] w-full flex-col justify-between overflow-hidden rounded-3xl border border-white/15 bg-[#050814] p-10 text-white shadow-[0_24px_64px_-12px_rgba(0,0,0,0.58),0_10px_28px_-6px_rgba(0,0,0,0.38)]">
         {/* Static edge-to-edge photorealistic quantum cryptographic core render */}
         <img
           src={loginScifiHero}
@@ -430,16 +435,22 @@ export function LoginPage({ onLogin }: Props) {
             ))}
           </div>
         </div>
-      </section>
+        </section>
+      </div>
 
       {/* RIGHT COLUMN: Real Login Card + Small Demo Button */}
       <section className="relative flex min-h-screen w-full flex-1 items-center justify-center p-6 sm:p-10 lg:min-h-[calc(100vh-1.75rem)]">
-        <motion.div
-          initial={{ opacity: 0, y: 14, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.25 }}
-          className="glass-surface w-full max-w-md rounded-2xl border border-subtle p-7 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.28),0_6px_18px_-4px_rgba(0,0,0,0.14)]"
-        >
+        <div className="relative w-full max-w-md">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-2 rounded-[26px] bg-gradient-to-br from-cyan-400/20 via-indigo-500/20 to-orange-400/25 opacity-70 blur-2xl"
+          />
+          <motion.div
+            initial={{ opacity: 0, y: 14, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.25 }}
+            className="glass-surface relative w-full rounded-2xl border border-subtle p-7 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.28),0_6px_18px_-4px_rgba(0,0,0,0.14)]"
+          >
           <div className="flex items-center gap-3">
             <img
               src={brandLogo}
@@ -700,7 +711,8 @@ export function LoginPage({ onLogin }: Props) {
               </div>
             )}
           </div>
-        </motion.div>
+          </motion.div>
+        </div>
       </section>
     </div>
   );
