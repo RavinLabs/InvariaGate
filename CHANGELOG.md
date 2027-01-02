@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.23.0](https://github.com/RavinLabs/InvariaGate/compare/v0.22.0...v0.23.0) (2027-01-02)
+
+
+### Features
+
+* **auth:** wire post-login OnboardingSetupScreen gate, unify server URL storage key, and clear JWT on sign out ([28bce0d](https://github.com/RavinLabs/InvariaGate/commit/28bce0d83b37bc33615b787a700bc9d0e2ad83f725dd2ac02d15b09d2eeeead6))
+
+
+### Documentation
+
+* **changelog:** add v0.22.0 release notes [skip ci] ([4812ee9](https://github.com/RavinLabs/InvariaGate/commit/4812ee9e6086762885e06e5e9e91e22221069ddfdfdf7a552652a8eaad15926c))
+
 ## [0.22.0](https://github.com/RavinLabs/InvariaGate/compare/v0.21.0...v0.22.0) (2027-01-02)
 
 
