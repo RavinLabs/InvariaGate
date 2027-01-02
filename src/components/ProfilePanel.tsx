@@ -252,7 +252,7 @@ export function ProfilePanel({ onToast }: Props) {
             type="text"
             value={serverUrl}
             onChange={(e) => setServerUrl(e.target.value)}
-            placeholder="https://api.your-domain.com"
+            placeholder="https://invertia.faimatrix.com"
             className="w-full rounded-lg border border-subtle bg-panel px-3 py-1.5 font-mono text-[11px] text-primary outline-none focus:border-accent"
           />
         </label>

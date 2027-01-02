@@ -16,11 +16,13 @@ cd server
 npm test
 ```
 
-## Deploy with PM2 (No Docker)
+## Deploy with PM2 on `invertia.faimatrix.com` (No Docker)
 ```bash
 export IG_JWT_SECRET="$(openssl rand -hex 32)"
-export IG_SUPER_ADMIN_EMAIL="admin@your-domain.com"
+export IG_SUPER_ADMIN_EMAIL="admin@invertia.faimatrix.com"
 export IG_SUPER_ADMIN_PASSWORD="your-strong-password"
+export RESEND_API_KEY="re_..."
+export RESEND_FROM="InvariaGate <noreply@invertia.faimatrix.com>"
 pm2 start ecosystem.config.cjs
 ```
-Put Nginx / Caddy in front with HTTPS (TLS 1.3) pointing to `http://127.0.0.1:4200`.
+Put Nginx / Caddy in front with HTTPS (TLS 1.3) for `https://invertia.faimatrix.com` pointing to `http://127.0.0.1:4200`. Make sure `invertia.faimatrix.com` (or `faimatrix.com`) is verified inside Resend so OTP emails deliver cleanly.

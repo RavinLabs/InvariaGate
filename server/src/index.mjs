@@ -17,6 +17,55 @@ import { openDatabase } from "./db.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN_HTML_PATH = path.resolve(__dirname, "../public/admin.html");
+const DEFAULT_FROM_EMAIL = "InvariaGate <noreply@invertia.faimatrix.com>";
+
+/** Load repo-root .env variables without overwriting explicit process.env values (never logs values). */
+function loadDotEnvIfPresent() {
+  const envPath = path.resolve(__dirname, "../../.env");
+  if (!fs.existsSync(envPath)) return;
+  for (const rawLine of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+
+/** Real Resend API Email OTP dispatcher. Never logs secrets or OTP codes. */
+export async function sendResendOtpEmail({ email, code, apiKey, from }) {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: from || DEFAULT_FROM_EMAIL,
+      to: [email],
+      subject: `Your InvariaGate verification code: ${code}`,
+      text: `Your 6-digit InvariaGate verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`,
+      html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;padding:24px;color:#0f172a;">
+        <h2 style="margin:0 0 8px;">InvariaGate Verification Code</h2>
+        <p style="margin:0 0 16px;color:#475569;">Use this 6-digit code to verify your account on <strong>invertia.faimatrix.com</strong>:</p>
+        <div style="display:inline-block;font-family:ui-monospace,monospace;font-size:28px;font-weight:700;letter-spacing:6px;padding:12px 20px;border-radius:10px;background:#f1f5f9;color:#0f172a;">${code}</div>
+        <p style="margin:16px 0 0;font-size:12px;color:#64748b;">Expires in 10 minutes. If you did not request this code, you can safely ignore this email.</p>
+      </div>`,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Resend API HTTP ${res.status}: ${body.slice(0, 180)}`);
+  }
+  return true;
+}
 
 const ALLOWED_FAILURE_KEYS = new Set([
   "install_id",
@@ -464,10 +513,19 @@ export function createApp({
 // Start directly when invoked via `node src/index.mjs`
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
+  loadDotEnvIfPresent();
   const port = Number(process.env.PORT || 4200);
   const host = process.env.HOST || "127.0.0.1";
-  const { server } = createApp();
+  const resendKey = (process.env.RESEND_API_KEY || "").trim();
+  const resendFrom = (process.env.RESEND_FROM || DEFAULT_FROM_EMAIL).trim();
+  const { server } = createApp({
+    onOtpDispatch: resendKey
+      ? async ({ email, code }) => sendResendOtpEmail({ email, code, apiKey: resendKey, from: resendFrom })
+      : null,
+  });
   server.listen(port, host, () => {
-    console.log(`InvariaGate Server listening on http://${host}:${port} (admin: /admin, health: /health)`);
+    console.log(
+      `InvariaGate Server listening on http://${host}:${port} (admin: /admin, health: /health, resend_otp: ${resendKey ? "configured" : "not_configured"})`
+    );
   });
 }
