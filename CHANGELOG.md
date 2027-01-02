@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.2](https://github.com/RavinLabs/InvariaGate/compare/v0.24.1...v0.24.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **runtime:** guard built-in Omega and Future AGI IPC calls outside Tauri desktop runtime ([d31fb13](https://github.com/RavinLabs/InvariaGate/commit/d31fb133cf5b9e00a22e22ede3f5b3e86c86649f553804a3fcd4e53f47e3a7d7))
+
+
+### Documentation
+
+* **changelog:** add v0.24.1 release notes [skip ci] ([2e9f33b](https://github.com/RavinLabs/InvariaGate/commit/2e9f33b13e46b6bb265e77c2f4a3de953a395cf29809cac2aef5b559edc3be45))
+
 ## [0.24.1](https://github.com/RavinLabs/InvariaGate/compare/v0.24.0...v0.24.1) (2027-01-02)
 
 
