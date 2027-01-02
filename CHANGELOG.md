@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/RavinLabs/InvariaGate/compare/v0.14.0...v0.15.0) (2027-01-02)
+
+
+### Features
+
+* **privacy:** add consent-first redacted TrajectDB failure diagnostics, UI, and docs ([6d4209d](https://github.com/RavinLabs/InvariaGate/commit/6d4209d0557b90e9d060e8299ca2edf7869364d8bd80a801a05a91cdcf66ed08))
+
+
+### Documentation
+
+* **changelog:** add v0.14.0 release notes [skip ci] ([893bd57](https://github.com/RavinLabs/InvariaGate/commit/893bd5700abe5ebdc064a58cc8272460ca4fda64728bba74edfde48f29127e8f))
+
 ## [0.14.0](https://github.com/RavinLabs/InvariaGate/compare/v0.13.0...v0.14.0) (2027-01-01)
 
 
