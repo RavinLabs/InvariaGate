@@ -346,9 +346,9 @@ export function LoginPage({ onLogin }: Props) {
   };
 
   return (
-    <div className="flex min-h-screen w-full overflow-hidden bg-canvas text-primary">
-      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper (static, crisp edge-to-edge) */}
-      <section className="relative hidden min-h-screen flex-col justify-between overflow-hidden bg-[#050814] p-10 text-white lg:flex lg:w-[56%] xl:w-[58%]">
+    <div className="ambient-backdrop flex min-h-screen w-full overflow-hidden bg-canvas text-primary lg:gap-4 lg:p-3.5">
+      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper (static rounded card) */}
+      <section className="relative hidden min-h-[calc(100vh-1.75rem)] flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-[#050814] p-10 text-white shadow-2xl lg:flex lg:w-[56%] xl:w-[58%]">
         {/* Static edge-to-edge photorealistic quantum cryptographic core render */}
         <img
           src={loginScifiHero}
@@ -433,7 +433,7 @@ export function LoginPage({ onLogin }: Props) {
       </section>
 
       {/* RIGHT COLUMN: Real Login Card + Small Demo Button */}
-      <section className="ambient-backdrop relative flex min-h-screen w-full flex-1 items-center justify-center p-6 sm:p-10">
+      <section className="relative flex min-h-screen w-full flex-1 items-center justify-center p-6 sm:p-10 lg:min-h-[calc(100vh-1.75rem)]">
         <motion.div
           initial={{ opacity: 0, y: 14, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
