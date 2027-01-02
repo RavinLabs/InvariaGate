@@ -1,0 +1,473 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  buildOtpAuthUri,
+  generateTotpSecret,
+  hashPassword,
+  sha256,
+  signJwt,
+  verifyJwt,
+  verifyPassword,
+  verifyTotp,
+} from "./crypto.mjs";
+import { openDatabase } from "./db.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ADMIN_HTML_PATH = path.resolve(__dirname, "../public/admin.html");
+
+const ALLOWED_FAILURE_KEYS = new Set([
+  "install_id",
+  "app_version",
+  "os",
+  "runtime",
+  "failed_step_tool",
+  "status",
+  "error_code",
+  "policy_rule_id",
+  "latency_ms",
+  "timestamp_utc",
+]);
+
+function sanitizeCode(raw) {
+  const cleaned = String(raw || "")
+    .replace(/[^a-zA-Z0-9_.\-]/g, "")
+    .slice(0, 64);
+  return cleaned || "UNKNOWN";
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.end(body);
+}
+
+function readJson(req, maxBytes = 65_536) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error("BODY_TOO_LARGE"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      if (!raw.trim()) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error("INVALID_JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function publicProfile(user, tenant) {
+  return {
+    id: user.id,
+    tenant_id: user.tenant_id,
+    email: user.email,
+    display_name: user.display_name,
+    dob: user.dob,
+    avatar_url: user.avatar_url,
+    role: user.role,
+    totp_enabled: Boolean(user.totp_enabled),
+    diagnostics_opt_in: Boolean(user.diagnostics_opt_in),
+    created_at: user.created_at,
+    last_login_at: user.last_login_at,
+    organization: {
+      name: tenant.name,
+      account_type: tenant.account_type,
+      use_case: tenant.use_case,
+      status: tenant.status,
+    },
+  };
+}
+
+/**
+ * Create the multi-tenant InvariaGate server instance.
+ * Exported so integration tests can spin it up on an ephemeral port with :memory: SQLite.
+ */
+export function createApp({
+  dbPath = process.env.IG_DB_PATH || path.resolve(__dirname, "../data/invariagate-server.db"),
+  jwtSecret = process.env.IG_JWT_SECRET || crypto.randomBytes(32).toString("hex"),
+  superAdminEmail = process.env.IG_SUPER_ADMIN_EMAIL || "",
+  superAdminPassword = process.env.IG_SUPER_ADMIN_PASSWORD || "",
+  onOtpDispatch = null,
+} = {}) {
+  const db = openDatabase(dbPath);
+
+  // Optionally bootstrap Super Admin ONLY from explicit environment variables (never hardcoded!)
+  if (superAdminEmail && superAdminPassword) {
+    const emailNorm = superAdminEmail.trim().toLowerCase();
+    const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(emailNorm);
+    if (!existing) {
+      const now = new Date().toISOString();
+      const tenantId = `org_admin_${crypto.randomUUID().slice(0, 8)}`;
+      db.prepare(
+        "INSERT INTO tenants (id, name, account_type, use_case, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)"
+      ).run(tenantId, "InvariaGate Platform", "organization", "super_admin", now);
+      db.prepare(
+        `INSERT INTO users (id, tenant_id, email, display_name, role, password_hash, diagnostics_opt_in, created_at)
+         VALUES (?, ?, ?, 'Super Admin', 'super_admin', ?, 0, ?)`
+      ).run(`usr_${crypto.randomUUID().slice(0, 12)}`, tenantId, emailNorm, hashPassword(superAdminPassword), now);
+    }
+  }
+
+  function authClaims(req) {
+    const hdr = req.headers.authorization || "";
+    const match = hdr.match(/^Bearer\s+(.+)$/i);
+    if (!match) return null;
+    const claims = verifyJwt(match[1], jwtSecret);
+    if (!claims) return null;
+    // Always re-check live tenant/user existence & active status so suspend/delete take effect instantly!
+    const user = db.prepare("SELECT * FROM users WHERE id = ?").get(claims.sub);
+    if (!user) return null;
+    const tenant = db.prepare("SELECT * FROM tenants WHERE id = ?").get(user.tenant_id);
+    if (!tenant || tenant.status !== "active") return null;
+    return { claims, user, tenant };
+  }
+
+  function auditAdmin(adminUserId, action, targetTenantId, detail = "") {
+    db.prepare(
+      "INSERT INTO admin_audit_log (id, admin_user_id, action, target_tenant_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run(`aud_${crypto.randomUUID().slice(0, 12)}`, adminUserId, action, targetTenantId, detail, new Date().toISOString());
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    const p = url.pathname;
+    const method = req.method || "GET";
+
+    try {
+      if (method === "GET" && p === "/health") {
+        return sendJson(res, 200, { status: "ok", service: "invariagate-server" });
+      }
+
+      if (method === "GET" && p === "/admin") {
+        if (!fs.existsSync(ADMIN_HTML_PATH)) {
+          return sendJson(res, 404, { error: "Admin portal HTML not found." });
+        }
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(fs.readFileSync(ADMIN_HTML_PATH, "utf8"));
+      }
+
+      // ---- AUTH: REGISTER (creates isolated tenant + owner user) ----
+      if (method === "POST" && p === "/v1/auth/register") {
+        const body = await readJson(req);
+        const email = String(body.email || "").trim().toLowerCase();
+        const password = String(body.password || "");
+        const displayName = String(body.display_name || "").trim();
+        const accountType = body.account_type === "organization" ? "organization" : "personal";
+        const orgName = String(body.organization_name || displayName || "Personal Workspace").trim();
+        const useCase = String(body.use_case || "").trim().slice(0, 200);
+        const dob = body.dob ? String(body.dob).trim().slice(0, 32) : null;
+        const optIn = Boolean(body.diagnostics_opt_in);
+
+        if (!email || !email.includes("@")) {
+          return sendJson(res, 400, { error: "Valid email is required." });
+        }
+        if (password.length < 8) {
+          return sendJson(res, 400, { error: "Password must be at least 8 characters." });
+        }
+        if (!displayName) {
+          return sendJson(res, 400, { error: "display_name is required." });
+        }
+        const exists = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+        if (exists) {
+          return sendJson(res, 409, { error: "Email is already registered." });
+        }
+
+        const now = new Date().toISOString();
+        const tenantId = `org_${crypto.randomUUID().slice(0, 12)}`;
+        const userId = `usr_${crypto.randomUUID().slice(0, 12)}`;
+
+        db.prepare(
+          "INSERT INTO tenants (id, name, account_type, use_case, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)"
+        ).run(tenantId, orgName, accountType, useCase, now);
+
+        db.prepare(
+          `INSERT INTO users (id, tenant_id, email, display_name, dob, role, password_hash, diagnostics_opt_in, created_at, last_login_at)
+           VALUES (?, ?, ?, ?, ?, 'owner', ?, ?, ?, ?)`
+        ).run(userId, tenantId, email, displayName, dob, hashPassword(password), optIn ? 1 : 0, now, now);
+
+        const user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+        const tenant = db.prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId);
+        const token = signJwt({ sub: userId, tenant_id: tenantId, role: "owner" }, jwtSecret, 3600);
+        return sendJson(res, 201, { token, profile: publicProfile(user, tenant) });
+      }
+
+      // ---- AUTH: LOGIN (password + optional TOTP 2FA + suspended check) ----
+      if (method === "POST" && p === "/v1/auth/login") {
+        const body = await readJson(req);
+        const email = String(body.email || "").trim().toLowerCase();
+        const password = String(body.password || "");
+        const totpCode = body.totp_code ? String(body.totp_code).trim() : "";
+
+        const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+        if (!user || !verifyPassword(password, user.password_hash)) {
+          return sendJson(res, 401, { error: "Invalid email or password." });
+        }
+        const tenant = db.prepare("SELECT * FROM tenants WHERE id = ?").get(user.tenant_id);
+        if (!tenant || tenant.status !== "active") {
+          return sendJson(res, 403, { error: "Account is suspended." });
+        }
+        if (user.totp_enabled) {
+          if (!totpCode) {
+            return sendJson(res, 401, { error: "TOTP code required.", totp_required: true });
+          }
+          if (!verifyTotp(user.totp_secret, totpCode)) {
+            return sendJson(res, 401, { error: "Invalid 6-digit authenticator code." });
+          }
+        }
+
+        const now = new Date().toISOString();
+        db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(now, user.id);
+        user.last_login_at = now;
+        const token = signJwt({ sub: user.id, tenant_id: user.tenant_id, role: user.role }, jwtSecret, 3600);
+        return sendJson(res, 200, { token, profile: publicProfile(user, tenant) });
+      }
+
+      // ---- AUTH: EMAIL OTP (hashed, 10-min expiry; honest delivery status) ----
+      if (method === "POST" && p === "/v1/auth/otp/request") {
+        const body = await readJson(req);
+        const email = String(body.email || "").trim().toLowerCase();
+        if (!email || !email.includes("@")) {
+          return sendJson(res, 400, { error: "Valid email is required." });
+        }
+        const code = String(crypto.randomInt(100_000, 1_000_000));
+        const expiresAt = Date.now() + 10 * 60 * 1000;
+        db.prepare("INSERT INTO otp_codes (id, email, code_hash, expires_at, used) VALUES (?, ?, ?, ?, 0)").run(
+          `otp_${crypto.randomUUID().slice(0, 12)}`,
+          email,
+          sha256(code),
+          expiresAt
+        );
+        if (typeof onOtpDispatch === "function") {
+          await onOtpDispatch({ email, code });
+          return sendJson(res, 200, { ok: true, delivery: "dispatched" });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          delivery: "not_configured",
+          note: "Configure SMTP / Resend on the VPS to email OTP codes to users.",
+        });
+      }
+
+      if (method === "POST" && p === "/v1/auth/otp/verify") {
+        const body = await readJson(req);
+        const email = String(body.email || "").trim().toLowerCase();
+        const code = String(body.code || "").trim();
+        const row = db
+          .prepare("SELECT * FROM otp_codes WHERE email = ? AND used = 0 ORDER BY expires_at DESC LIMIT 1")
+          .get(email);
+        if (!row || row.expires_at < Date.now() || row.code_hash !== sha256(code)) {
+          return sendJson(res, 401, { error: "Invalid or expired OTP code." });
+        }
+        db.prepare("UPDATE otp_codes SET used = 1 WHERE id = ?").run(row.id);
+        const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+        if (!user) {
+          return sendJson(res, 200, { ok: true, verified: true, registered: false });
+        }
+        const tenant = db.prepare("SELECT * FROM tenants WHERE id = ?").get(user.tenant_id);
+        if (!tenant || tenant.status !== "active") {
+          return sendJson(res, 403, { error: "Account is suspended." });
+        }
+        const token = signJwt({ sub: user.id, tenant_id: user.tenant_id, role: user.role }, jwtSecret, 3600);
+        return sendJson(res, 200, { ok: true, verified: true, registered: true, token, profile: publicProfile(user, tenant) });
+      }
+
+      // ---- PROFILE (scoped strictly to authenticated user; dob & organization IMMUTABLE) ----
+      if (method === "GET" && p === "/v1/profile") {
+        const auth = authClaims(req);
+        if (!auth) return sendJson(res, 401, { error: "Unauthorized." });
+        return sendJson(res, 200, { profile: publicProfile(auth.user, auth.tenant) });
+      }
+
+      if (method === "PATCH" && p === "/v1/profile") {
+        const auth = authClaims(req);
+        if (!auth) return sendJson(res, 401, { error: "Unauthorized." });
+        const body = await readJson(req);
+        if ("dob" in body || "organization" in body || "organization_name" in body || "tenant_id" in body || "role" in body) {
+          return sendJson(res, 400, {
+            error: "dob, organization, tenant_id, and role are locked and cannot be modified.",
+          });
+        }
+        const nextName =
+          body.display_name !== undefined
+            ? String(body.display_name).trim().slice(0, 100)
+            : auth.user.display_name;
+        const nextAvatar =
+          body.avatar_url !== undefined
+            ? String(body.avatar_url || "").trim().slice(0, 500) || null
+            : auth.user.avatar_url;
+        const nextOptIn =
+          body.diagnostics_opt_in !== undefined
+            ? body.diagnostics_opt_in
+              ? 1
+              : 0
+            : auth.user.diagnostics_opt_in;
+        if (!nextName) return sendJson(res, 400, { error: "display_name cannot be empty." });
+
+        db.prepare(
+          "UPDATE users SET display_name = ?, avatar_url = ?, diagnostics_opt_in = ? WHERE id = ?"
+        ).run(nextName, nextAvatar, nextOptIn, auth.user.id);
+        const updated = db.prepare("SELECT * FROM users WHERE id = ?").get(auth.user.id);
+        return sendJson(res, 200, { profile: publicProfile(updated, auth.tenant) });
+      }
+
+      // ---- REAL RFC 6238 GOOGLE AUTHENTICATOR (TOTP) 2FA ----
+      if (method === "POST" && p === "/v1/auth/totp/setup") {
+        const auth = authClaims(req);
+        if (!auth) return sendJson(res, 401, { error: "Unauthorized." });
+        const secret = generateTotpSecret();
+        db.prepare("UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?").run(secret, auth.user.id);
+        return sendJson(res, 200, {
+          secret,
+          otpauth_uri: buildOtpAuthUri({ secret, account: auth.user.email }),
+        });
+      }
+
+      if (method === "POST" && p === "/v1/auth/totp/enable") {
+        const auth = authClaims(req);
+        if (!auth) return sendJson(res, 401, { error: "Unauthorized." });
+        const body = await readJson(req);
+        if (!auth.user.totp_secret) {
+          return sendJson(res, 400, { error: "Run /v1/auth/totp/setup first." });
+        }
+        if (!verifyTotp(auth.user.totp_secret, body.code)) {
+          return sendJson(res, 400, { error: "Invalid 6-digit authenticator code." });
+        }
+        db.prepare("UPDATE users SET totp_enabled = 1 WHERE id = ?").run(auth.user.id);
+        return sendJson(res, 200, { ok: true, totp_enabled: true });
+      }
+
+      if (method === "POST" && p === "/v1/auth/totp/disable") {
+        const auth = authClaims(req);
+        if (!auth) return sendJson(res, 401, { error: "Unauthorized." });
+        db.prepare("UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?").run(auth.user.id);
+        return sendJson(res, 200, { ok: true, totp_enabled: false });
+      }
+
+      // ---- STRICT ALLOW-LIST OPT-IN FAILURE REPORT ENDPOINT ----
+      if (method === "POST" && p === "/v1/failure-reports") {
+        const body = await readJson(req);
+        for (const key of Object.keys(body)) {
+          if (!ALLOWED_FAILURE_KEYS.has(key)) {
+            return sendJson(res, 400, {
+              error: `Forbidden or unknown field rejected: ${key}. Only redacted failure metadata is accepted.`,
+            });
+          }
+        }
+        const auth = authClaims(req);
+        const id = `rep_${crypto.randomUUID().slice(0, 12)}`;
+        db.prepare(
+          `INSERT INTO failure_reports
+           (id, tenant_id, install_id, app_version, os, runtime, failed_step_tool, status, error_code, policy_rule_id, latency_ms, timestamp_utc)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          id,
+          auth ? auth.tenant.id : null,
+          sanitizeCode(body.install_id),
+          sanitizeCode(body.app_version),
+          sanitizeCode(body.os),
+          sanitizeCode(body.runtime),
+          sanitizeCode(body.failed_step_tool),
+          sanitizeCode(body.status),
+          sanitizeCode(body.error_code),
+          body.policy_rule_id ? sanitizeCode(body.policy_rule_id) : null,
+          Number.isFinite(Number(body.latency_ms)) ? Math.max(0, Math.floor(Number(body.latency_ms))) : 0,
+          new Date().toISOString()
+        );
+        return sendJson(res, 201, { ok: true, id });
+      }
+
+      // ---- SUPER ADMIN ROUTES (metadata & opt-in failure reports ONLY — zero tenant business data!) ----
+      if (p.startsWith("/v1/admin/")) {
+        const auth = authClaims(req);
+        if (!auth) return sendJson(res, 401, { error: "Unauthorized." });
+        if (auth.user.role !== "super_admin") {
+          return sendJson(res, 403, { error: "Super Admin access required." });
+        }
+
+        if (method === "GET" && p === "/v1/admin/tenants") {
+          const rows = db
+            .prepare(
+              `SELECT t.id, t.name, t.account_type, t.use_case, t.status, t.created_at,
+                      u.email AS owner_email, u.last_login_at, u.diagnostics_opt_in, u.totp_enabled
+               FROM tenants t
+               LEFT JOIN users u ON u.tenant_id = t.id AND u.role = 'owner'
+               WHERE t.use_case != 'super_admin'
+               ORDER BY t.created_at DESC`
+            )
+            .all();
+          return sendJson(res, 200, { tenants: rows });
+        }
+
+        const suspendMatch = p.match(/^\/v1\/admin\/tenants\/([^/]+)\/(suspend|restore)$/);
+        if (method === "POST" && suspendMatch) {
+          const [, tenantId, action] = suspendMatch;
+          const nextStatus = action === "suspend" ? "suspended" : "active";
+          const info = db.prepare("UPDATE tenants SET status = ? WHERE id = ? AND use_case != 'super_admin'").run(nextStatus, tenantId);
+          if (info.changes === 0) return sendJson(res, 404, { error: "Tenant not found." });
+          auditAdmin(auth.user.id, action, tenantId, `status=${nextStatus}`);
+          return sendJson(res, 200, { ok: true, tenant_id: tenantId, status: nextStatus });
+        }
+
+        const delMatch = p.match(/^\/v1\/admin\/tenants\/([^/]+)$/);
+        if (method === "DELETE" && delMatch) {
+          const tenantId = delMatch[1];
+          const info = db.prepare("DELETE FROM tenants WHERE id = ? AND use_case != 'super_admin'").run(tenantId);
+          if (info.changes === 0) return sendJson(res, 404, { error: "Tenant not found." });
+          auditAdmin(auth.user.id, "gdpr_delete", tenantId, "cascading tenant erasure");
+          return sendJson(res, 200, { ok: true, deleted: tenantId });
+        }
+
+        if (method === "GET" && p === "/v1/admin/failure-reports") {
+          const rows = db
+            .prepare("SELECT * FROM failure_reports ORDER BY timestamp_utc DESC LIMIT 200")
+            .all();
+          return sendJson(res, 200, { reports: rows });
+        }
+
+        if (method === "GET" && p === "/v1/admin/audit") {
+          const rows = db
+            .prepare("SELECT * FROM admin_audit_log ORDER BY created_at DESC LIMIT 100")
+            .all();
+          return sendJson(res, 200, { audit: rows });
+        }
+      }
+
+      return sendJson(res, 404, { error: "Not found." });
+    } catch (err) {
+      if (err?.message === "BODY_TOO_LARGE") return sendJson(res, 413, { error: "Payload too large." });
+      if (err?.message === "INVALID_JSON") return sendJson(res, 400, { error: "Invalid JSON body." });
+      return sendJson(res, 500, { error: "Internal server error." });
+    }
+  });
+
+  return { server, db };
+}
+
+// Start directly when invoked via `node src/index.mjs`
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const port = Number(process.env.PORT || 4200);
+  const host = process.env.HOST || "127.0.0.1";
+  const { server } = createApp();
+  server.listen(port, host, () => {
+    console.log(`InvariaGate Server listening on http://${host}:${port} (admin: /admin, health: /health)`);
+  });
+}

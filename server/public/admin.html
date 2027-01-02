@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InvariaGate Super Admin</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #070b14; color: #e2e8f0; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px; }
+    .card { background: #0d1424; border: 1px solid #1e293b; border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    h2 { margin: 0 0 12px; font-size: 14px; color: #94a3b8; text-transform: uppercase; letter-spacing: .08em; }
+    input, button { font: inherit; border-radius: 9px; border: 1px solid #334155; padding: 9px 12px; }
+    input { background: #060a14; color: #f8fafc; width: 100%; }
+    button { background: #ea580c; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button.sec { background: #1e293b; color: #e2e8f0; }
+    button.danger { background: #be123c; color: #fff; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #1e293b; }
+    th { color: #94a3b8; font-weight: 600; font-size: 11px; text-transform: uppercase; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+    .active { background: rgba(16,185,129,.18); color: #34d399; }
+    .suspended { background: rgba(244,63,94,.2); color: #fb7185; }
+    .muted { color: #94a3b8; font-size: 12px; }
+    .err { color: #fb7185; font-size: 12px; margin-top: 8px; }
+    .hidden { display: none; }
+    code { font-family: ui-monospace, monospace; font-size: 11px; color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="loginBox" class="card" style="max-width:420px;margin:80px auto;">
+      <h1>InvariaGate Super Admin</h1>
+      <p class="muted">GDPR-minimized metadata &amp; opt-in redacted failure reports only.</p>
+      <div style="display:grid;gap:10px;margin-top:16px;">
+        <input id="email" type="email" placeholder="Admin email" />
+        <input id="password" type="password" placeholder="Password" />
+        <input id="totp" type="text" maxlength="6" placeholder="6-digit Google Auth code (if enabled)" />
+        <button id="loginBtn">Sign In</button>
+      </div>
+      <div id="loginErr" class="err"></div>
+    </div>
+
+    <div id="dash" class="hidden">
+      <div class="row" style="justify-content:space-between;margin-bottom:16px;">
+        <div>
+          <h1>InvariaGate Super Admin Portal</h1>
+          <div class="muted">Zero access to tenant prompts, customer rows, or API keys.</div>
+        </div>
+        <div class="row">
+          <button class="sec" id="refreshBtn">Refresh</button>
+          <button class="sec" id="logoutBtn">Log Out</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Tenants (Metadata Only)</h2>
+        <table>
+          <thead>
+            <tr><th>Organization</th><th>Owner Email</th><th>Type</th><th>Status</th><th>Last Login</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="tenantsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Opt-In Redacted Failure Reports</h2>
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Version</th><th>OS / Runtime</th><th>Failed Step</th><th>Code</th><th>Latency</th></tr>
+          </thead>
+          <tbody id="reportsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Super Admin Audit Log</h2>
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Action</th><th>Target Tenant</th><th>Detail</th></tr>
+          </thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = sessionStorage.getItem("ig_admin_jwt") || "";
+    const $ = (id) => document.getElementById(id);
+
+    async function apiFetch(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      if (token) headers.Authorization = "Bearer " + token;
+      const r = await fetch(path, { ...opts, headers });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "HTTP " + r.status);
+      return data;
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    async function loadAll() {
+      const [t, f, a] = await Promise.all([
+        apiFetch("/v1/admin/tenants"),
+        apiFetch("/v1/admin/failure-reports"),
+        apiFetch("/v1/admin/audit"),
+      ]);
+      $("tenantsBody").innerHTML = (t.tenants || []).map((row) => `
+        <tr>
+          <td><strong>${esc(row.name)}</strong><br/><code>${esc(row.id)}</code></td>
+          <td>${esc(row.owner_email || "-")}</td>
+          <td>${esc(row.account_type)}</td>
+          <td><span class="badge ${row.status === "active" ? "active" : "suspended"}">${esc(row.status)}</span></td>
+          <td>${esc((row.last_login_at || "").slice(0, 19).replace("T", " ") || "-")}</td>
+          <td class="row">
+            <button class="sec" onclick="toggleTenant('${esc(row.id)}','${row.status === "active" ? "suspend" : "restore"}')">
+              ${row.status === "active" ? "Suspend" : "Restore"}
+            </button>
+            <button class="danger" onclick="deleteTenant('${esc(row.id)}')">Delete</button>
+          </td>
+        </tr>`).join("") || `<tr><td colspan="6" class="muted">No tenants registered yet.</td></tr>`;
+
+      $("reportsBody").innerHTML = (f.reports || []).map((r) => `
+        <tr>
+          <td>${esc((r.timestamp_utc || "").slice(0, 19).replace("T", " "))}</td>
+          <td><code>${esc(r.app_version)}</code></td>
+          <td>${esc(r.os)} / <code>${esc(r.runtime)}</code></td>
+          <td><code>${esc(r.failed_step_tool)}</code></td>
+          <td><code>${esc(r.error_code)}</code></td>
+          <td>${esc(r.latency_ms)} ms</td>
+        </tr>`).join("") || `<tr><td colspan="6" class="muted">No opted-in failure reports received yet.</td></tr>`;
+
+      $("auditBody").innerHTML = (a.audit || []).map((x) => `
+        <tr>
+          <td>${esc((x.created_at || "").slice(0, 19).replace("T", " "))}</td>
+          <td><code>${esc(x.action)}</code></td>
+          <td><code>${esc(x.target_tenant_id || "-")}</code></td>
+          <td>${esc(x.detail || "")}</td>
+        </tr>`).join("") || `<tr><td colspan="4" class="muted">No admin actions yet.</td></tr>`;
+    }
+
+    window.toggleTenant = async (id, action) => {
+      await apiFetch(`/v1/admin/tenants/${id}/${action}`, { method: "POST" });
+      await loadAll();
+    };
+    window.deleteTenant = async (id) => {
+      if (!confirm("Permanently delete tenant " + id + " (GDPR erasure)?")) return;
+      await apiFetch(`/v1/admin/tenants/${id}`, { method: "DELETE" });
+      await loadAll();
+    };
+
+    $("loginBtn").onclick = async () => {
+      $("loginErr").textContent = "";
+      try {
+        const res = await apiFetch("/v1/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: $("email").value,
+            password: $("password").value,
+            totp_code: $("totp").value || undefined,
+          }),
+        });
+        if (res.profile.role !== "super_admin") throw new Error("Super Admin account required.");
+        token = res.token;
+        sessionStorage.setItem("ig_admin_jwt", token);
+        $("loginBox").classList.add("hidden");
+        $("dash").classList.remove("hidden");
+        await loadAll();
+      } catch (e) {
+        $("loginErr").textContent = e.message;
+      }
+    };
+    $("refreshBtn").onclick = () => loadAll();
+    $("logoutBtn").onclick = () => {
+      token = "";
+      sessionStorage.removeItem("ig_admin_jwt");
+      $("dash").classList.add("hidden");
+      $("loginBox").classList.remove("hidden");
+    };
+
+    if (token) {
+      loadAll().then(() => {
+        $("loginBox").classList.add("hidden");
+        $("dash").classList.remove("hidden");
+      }).catch(() => { token = ""; });
+    }
+  </script>
+</body>
+</html>

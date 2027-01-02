@@ -1,0 +1,14 @@
+{
+  "name": "invariagate-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-tenant Auth, Opt-In Redacted Failure Reports, and Super Admin API for InvariaGate (zero-dependency Node 22+/24+).",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test test/server.test.mjs"
+  }
+}
