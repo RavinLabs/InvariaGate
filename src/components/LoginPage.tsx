@@ -347,27 +347,20 @@ export function LoginPage({ onLogin }: Props) {
 
   return (
     <div className="flex min-h-screen w-full overflow-hidden bg-canvas text-primary">
-      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper with Live Atmospheric Motion */}
+      {/* LEFT COLUMN: Photorealistic Hi-Fi Sci-Fi Wallpaper (static, crisp edge-to-edge) */}
       <section className="relative hidden min-h-screen flex-col justify-between overflow-hidden bg-[#050814] p-10 text-white lg:flex lg:w-[56%] xl:w-[58%]">
-        {/* Photorealistic quantum cryptographic core render with slow Ken Burns loop */}
-        <motion.img
+        {/* Static edge-to-edge photorealistic quantum cryptographic core render */}
+        <img
           src={loginScifiHero}
           alt=""
           aria-hidden="true"
-          animate={{
-            scale: [1.02, 1.09, 1.02],
-            y: ["0%", "-1.5%", "0%"],
-          }}
-          transition={{ duration: 28, repeat: Infinity, ease: "easeInOut" }}
           className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center"
         />
 
-        {/* Subtle pulsing ambient core energy bloom */}
-        <motion.div
+        {/* Subtle ambient core energy bloom */}
+        <div
           aria-hidden="true"
-          animate={{ opacity: [0.35, 0.65, 0.35] }}
-          transition={{ duration: 6.5, repeat: Infinity, ease: "easeInOut" }}
-          className="pointer-events-none absolute inset-0 mix-blend-screen"
+          className="pointer-events-none absolute inset-0 opacity-45 mix-blend-screen"
           style={{
             background:
               "radial-gradient(circle at 50% 42%, rgba(34,211,238,0.22) 0%, rgba(99,102,241,0.10) 26%, rgba(249,115,22,0.08) 42%, transparent 62%)",
@@ -377,10 +370,10 @@ export function LoginPage({ onLogin }: Props) {
         {/* Subtle floating volumetric dust motes */}
         <SciFiMotesCanvas />
 
-        {/* Soft top & bottom cinematic vignette for crisp typography contrast */}
+        {/* Soft bottom vignette for crisp headline contrast */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#03060f]/95 via-[#03060f]/15 to-[#03060f]/55"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#03060f]/95 via-[#03060f]/35 to-transparent"
         />
         <div
           aria-hidden="true"
