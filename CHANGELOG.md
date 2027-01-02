@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/RavinLabs/InvariaGate/compare/v0.23.4...v0.24.0) (2027-01-02)
+
+
+### Features
+
+* **auth:** make InvariaGate logo on login panel clickable back to landing page ([033b1c6](https://github.com/RavinLabs/InvariaGate/commit/033b1c609df75382e0d748cf040786590eeab0366ca92a7c28259e7493bb1b9c))
+
+
+### Documentation
+
+* **changelog:** add v0.23.4 release notes [skip ci] ([50d42cd](https://github.com/RavinLabs/InvariaGate/commit/50d42cd8ca05d9f25a7d839b8ff5f4c6ab8740c7ef32edcde5e9514cb89edca0))
+
 ## [0.23.4](https://github.com/RavinLabs/InvariaGate/compare/v0.23.3...v0.23.4) (2027-01-02)
 
 
