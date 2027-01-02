@@ -30,12 +30,18 @@ interface Props {
   onToast: (kind: "info" | "success" | "error" | "warning", title: string, detail?: string) => void;
 }
 
-const TOKEN_KEY = "ig_server_jwt_v1";
-const URL_KEY = "ig_server_url_v1";
+import {
+  DEFAULT_SERVER_URL,
+  SERVER_JWT_STORAGE_KEY,
+  SERVER_URL_STORAGE_KEY
+} from "./LoginPage";
+
+const TOKEN_KEY = SERVER_JWT_STORAGE_KEY;
+const URL_KEY = SERVER_URL_STORAGE_KEY;
 
 export function ProfilePanel({ onToast }: Props) {
   const [serverUrl, setServerUrl] = useState(
-    () => localStorage.getItem(URL_KEY) || "http://127.0.0.1:4200"
+    () => localStorage.getItem(URL_KEY) || DEFAULT_SERVER_URL
   );
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || "");
   const [profile, setProfile] = useState<ServerProfile | null>(null);

@@ -43,9 +43,14 @@ import { LiveInboxRail } from "./components/LiveInboxRail";
 import { IntegrationsPanel } from "./components/IntegrationsPanel";
 import {
   LoginPage,
+  SERVER_JWT_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   type DemoSession
 } from "./components/LoginPage";
+import {
+  OnboardingSetupScreen,
+  isOnboardingDone
+} from "./components/OnboardingSetupScreen";
 import { McpMarketplacePage } from "./components/McpMarketplacePage";
 import { McpProvidersPanel } from "./components/McpProvidersPanel";
 import { AgentRuntimePanel } from "./components/AgentRuntimePanel";
@@ -190,6 +195,15 @@ export default function App() {
       return raw ? (JSON.parse(raw) as DemoSession) : null;
     } catch {
       return null;
+    }
+  });
+  const [onboardingDone, setOnboardingDone] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return true;
+      return isOnboardingDone(JSON.parse(raw) as DemoSession);
+    } catch {
+      return true;
     }
   });
   const [scenariosPaneOpen, setScenariosPaneOpen] = useState(true);
@@ -813,7 +827,35 @@ export default function App() {
       <LoginPage
         onLogin={(next) => {
           setSession(next);
+          setOnboardingDone(isOnboardingDone(next));
           pushToast("success", `Welcome, ${next.name}`, next.role);
+        }}
+      />
+    );
+  }
+
+  if (!onboardingDone) {
+    return (
+      <OnboardingSetupScreen
+        session={session}
+        onComplete={(updated) => {
+          try {
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(updated));
+          } catch {
+            // ignore
+          }
+          setSession(updated);
+          setOnboardingDone(true);
+          pushToast("success", "Workspace Setup Complete", `Welcome, ${updated.name}`);
+        }}
+        onSignOut={() => {
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            sessionStorage.removeItem(SERVER_JWT_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+          setSession(null);
         }}
       />
     );
@@ -1117,6 +1159,7 @@ export default function App() {
                   onClick={() => {
                     try {
                       localStorage.removeItem(SESSION_STORAGE_KEY);
+                      sessionStorage.removeItem(SERVER_JWT_STORAGE_KEY);
                     } catch {
                       // ignore
                     }

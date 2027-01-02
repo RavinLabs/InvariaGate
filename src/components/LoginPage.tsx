@@ -14,10 +14,10 @@ export interface DemoSession {
 
 const DEMO_EMAIL = "operator@invariagate.local";
 const DEMO_PASS = "invaria-demo-2026";
-const DEFAULT_SERVER_URL = "https://invertia.faimatrix.com";
+export const DEFAULT_SERVER_URL = "https://invertia.faimatrix.com";
 export const SESSION_STORAGE_KEY = "invariagate_session_v1";
 export const SERVER_JWT_STORAGE_KEY = "ig_server_jwt_v1";
-const SERVER_URL_STORAGE_KEY = "ig_auth_server_url_v1";
+export const SERVER_URL_STORAGE_KEY = "ig_auth_server_url_v1";
 
 type AuthMode = "password" | "otp";
 
