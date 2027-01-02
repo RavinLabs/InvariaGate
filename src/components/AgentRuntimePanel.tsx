@@ -20,6 +20,10 @@ import {
   type RuntimeConfigMasked,
   type RuntimeProbeResult,
 } from "../api";
+import { isTauriRuntime } from "../lib/sse";
+
+const DESKTOP_ONLY_MSG =
+  "Built-in Omega requires the InvariaGate desktop app (Tauri). Open the desktop window instead of a plain browser tab.";
 
 interface Props {
   onToast: (message: string, type?: "success" | "error" | "info") => void;
@@ -63,6 +67,10 @@ export function AgentRuntimePanel({ onToast }: Props) {
   };
 
   useEffect(() => {
+    if (!isTauriRuntime()) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
     Promise.all([
       api.runtimeGetConfig(),
@@ -88,6 +96,10 @@ export function AgentRuntimePanel({ onToast }: Props) {
   }, []);
 
   const handleSave = async (overrideRuntime?: "invariagate_native" | "omega") => {
+    if (!isTauriRuntime()) {
+      onToast(DESKTOP_ONLY_MSG, "info");
+      return;
+    }
     setSaving(true);
     try {
       const nextRuntime = overrideRuntime ?? activeRuntime;
@@ -133,6 +145,10 @@ export function AgentRuntimePanel({ onToast }: Props) {
   };
 
   const handleTestConnection = async () => {
+    if (!isTauriRuntime()) {
+      onToast(DESKTOP_ONLY_MSG, "info");
+      return;
+    }
     setTesting(true);
     try {
       const saved = await api.runtimeSaveConfig({
@@ -157,6 +173,10 @@ export function AgentRuntimePanel({ onToast }: Props) {
   };
 
   const handleStopBuiltin = async () => {
+    if (!isTauriRuntime()) {
+      onToast(DESKTOP_ONLY_MSG, "info");
+      return;
+    }
     setStartingBuiltin(true);
     try {
       const bi = await api.runtimeStopBuiltinOmega();
@@ -172,6 +192,10 @@ export function AgentRuntimePanel({ onToast }: Props) {
   };
 
   const handleStartBuiltin = async (): Promise<boolean> => {
+    if (!isTauriRuntime()) {
+      onToast(DESKTOP_ONLY_MSG, "info");
+      return false;
+    }
     setStartingBuiltin(true);
     try {
       const res = await api.runtimeStartBuiltinOmega();

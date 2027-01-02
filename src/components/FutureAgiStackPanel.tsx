@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { api, type BuiltinOmegaStatus, type RuntimeConfigMasked, type TrajectSummary } from "../api";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { isTauriRuntime } from "../lib/sse";
 
 type StackTab = "trajectdb" | "learning_kit" | "omega" | "memory" | "evals";
 
@@ -90,6 +91,10 @@ export function FutureAgiStackPanel({
   };
 
   const loadTab = async (target: StackTab) => {
+    if (!isTauriRuntime()) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
