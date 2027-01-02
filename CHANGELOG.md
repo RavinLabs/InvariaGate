@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/RavinLabs/InvariaGate/compare/v0.21.0...v0.22.0) (2027-01-02)
+
+
+### Features
+
+* **auth:** replace wireframe canvas with photorealistic hi-fi sci-fi quantum core wallpaper and live atmospheric motion ([ebf3bcf](https://github.com/RavinLabs/InvariaGate/commit/ebf3bcf84cf48d67a5bb825cf81d70ca157e68902da466d81ff5247c4ac7cd4a))
+
+
+### Documentation
+
+* **changelog:** add v0.21.0 release notes [skip ci] ([77f5113](https://github.com/RavinLabs/InvariaGate/commit/77f51134e699499846b7b01da9686cbdb3dfa674237d14dfbceb6d564c6dd32b))
+
 ## [0.21.0](https://github.com/RavinLabs/InvariaGate/compare/v0.20.0...v0.21.0) (2027-01-02)
 
 
